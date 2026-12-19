@@ -439,13 +439,13 @@ function pause(){
   const place=district(player.x,player.z)+' · '+months[trip.month]
   show('pause',`<section class="trailText">
     ${over(place)}${heading('Pauza')}
-    <div class="row decisions">${button('resume','Pokračovat '+icon('arrow'),'primary')}</div>
     <div class="menuList">
       ${menuItem('basket','Košík','basket','B')}
       ${menuItem('atlas','Atlas hub','book','H')}
       ${menuItem('map','Mapa','map','M')}
       ${menuItem('photo','Fotorežim','camera','P')}
     </div>
+    <div class="row decisions">${button('resume','Pokračovat '+icon('arrow'),'primary')}</div>
     <div class="row menuLinks">
       ${button('help',icon('help')+'Jak hrát','textBtn')}
       ${homeButton()}
