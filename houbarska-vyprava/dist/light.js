@@ -95,7 +95,17 @@ export function grain(){
 // Evaluate the same wind at the branch and at the point where a sun ray
 // crosses the upper canopy. The solid trunk shadows stay registered.
 const breeze=`
-uniform float windStrength;
+uniform float windStrength,windLag;
+// A delayed second sample lets the pressure front cross a stand without
+// moving the root, and makes the contribution independent of the camera.
+float localWind(vec3 p){
+  float delay=.5+.46*sin(dot(p.xz,vec2(.176,.075))-.044*p.y);
+  return mix(windStrength,windLag,delay);
+}
+float bendWind(vec3 p,float t){
+  float flow=dot(p.xz,vec2(.41,.174))-.071*p.y;
+  return localWind(p)*(.78+.20*sin(2.05*t-flow)+.11*sin(t*3.23-.67*flow));
+}
 vec2 breeze(vec3 p,float t){
   float wave=sin(t*1.03+dot(p.xz,vec2(.38,.47))+.17*p.y);
   float gust=.69+.31*sin(.47*t+.18*p.x-.27*p.z);
@@ -112,7 +122,8 @@ float noise2(vec2 q){
 float canopy(vec2 v){
   vec2 crown=v+sunVector.xz*(9./sunVector.y);
   vec2 wind=breeze(vec3(crown.x,9.,crown.y),time);
-  vec2 tips=v-vec2(.067,.029)*wind.x*wind.y;
+  float drift=bendWind(vec3(crown.x,9.,crown.y),time);
+  vec2 tips=v-vec2(1.,.43)*(.018*wind.x*wind.y+.153*drift);
   float n=.46*noise2(v*.41)+.29*noise2(tips*1.34)+.17*noise2(tips*3.8)+.08*noise2(tips*10.);
   float clearing=1.-smoothstep(4.,10.,length(v-vec2(0.,-8.)));
   return smoothstep(.29,.64,n+clearing*.29);
@@ -158,7 +169,7 @@ vec3 lambert(vec3 base, vec3 norm, float direct,float ao,float scatter){
 // The standard Three materials share these uniform objects with the forest,
 // including the frozen clock used for all eight samples of a photograph.
 export function forestLight(shader,light){
-  for(const name of ['sunMatrix','sunDepth','sunPixel','sunVector','shade','noiseMap','time','windStrength'])
+  for(const name of ['sunMatrix','sunDepth','sunPixel','sunVector','shade','noiseMap','time','windStrength','windLag'])
     shader.uniforms[name]=light[name]
   shader.fragmentShader=lighting+shader.fragmentShader
 }
@@ -201,11 +212,35 @@ void main(){
       tint*=2.5;
       float weight=flex*1.4167;
     #endif
-    vec2 wind=breeze(wp,time);
-    float wave=wind.x,gust=wind.y;
-    float strength=weight*(smoothstep(.15,8.,wp.y)*.035+.008);
-    float flicker=sin(time*3.47+dot(wp,vec3(3.21,4.35,1.82)));
-    wp+=strength*gust*vec3(wave+.17*flicker,.24*wave+.15*flicker,.43*wave);
+  #endif
+  #if defined(LEAF) || defined(TIPS) || defined(WOOD)
+    // Wood, shoots and twigs share a slow bend where they join. Low trunks
+    // are fixed. The tips have a second, faster response proportional to flex.
+    vec3 rest=wp;
+    float push=bendWind(rest,time);
+    wp.xz+=vec2(.19,.081)*smoothstep(4.,17.,rest.y)*push;
+  #endif
+  #if defined(LEAF) || defined(TIPS)
+    #ifdef TIPS
+      float spring=.84,rate=2.57,rustle=.062;
+    #else
+      vec2 cell=floor(tex*4.);
+      float tile=cell.x+(3.-cell.y)*4.;
+      bool birch=tile==3.||tile==8.||tile==9.||tile==13.;
+      bool oak=tile==6.||tile==7.||tile==14.;
+      float spring=birch?1.13:(oak?.58:.83);
+      float rate=birch?4.12:(oak?2.36:3.26);
+      float rustle=birch?.245:(oak?.088:.155);
+    #endif
+    vec2 breezeAtRest=breeze(rest,time);
+    float phase=dot(rest,vec3(-.84,.32,-.36));
+    float sweep=sin(time*rate+phase);
+    float flutter=sin(time*(rate*2.35)+dot(rest,vec3(3.21,4.35,1.82)));
+    float drift=.010*breezeAtRest.x*breezeAtRest.y;
+    float reach=weight*spring*(.57+.43*smoothstep(.15,8.,rest.y));
+    float lean=drift+push*(.133+.061*sweep+.10*rustle*flutter);
+    float rise=drift*.25+push*(.026*sweep+.12*rustle*flutter);
+    wp+=reach*vec3(lean,rise,.43*lean+.05*push*rustle*flutter);
   #endif
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
 }`

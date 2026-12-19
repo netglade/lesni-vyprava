@@ -36,7 +36,7 @@ export async function library(){
   white.needsUpdate=true
   const shared={noiseMap:value(grain()),shade:value(white),sunDepth:value(white),crownDepth:value(white),
     sunPixel:value(1),sunMatrix:value(new T.Matrix4().makeScale(0,0,0)),crownMatrix:value(new T.Matrix4().makeScale(0,0,0)),
-    sunVector:value(V(-.48,.76,.44).normalize()),time:value(0),windStrength:value(0),bark:value(maps.bark),barkN:value(maps['bark-n']),
+    sunVector:value(V(-.48,.76,.44).normalize()),time:value(0),windStrength:value(0),windLag:value(0),bark:value(maps.bark),barkN:value(maps['bark-n']),
     ground:value(maps.ground),groundN:value(maps['ground-n']),surface:value(maps.povrchy),moss:value(maps.mech),fibreMap:value(maps.vrstva)}
   for(const key of ['trail','trail-n','needles','needles-n','litter','oak',...barkScans.flatMap(k=>[k,k+'-n'])])
     shared[key.replace('-n','N')]=value(maps[key])

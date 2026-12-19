@@ -246,6 +246,7 @@ export async function makeForest(canvas,world){
   for(const name of ['trail','trail-n','needles','needles-n','oak',...barkScans.flatMap(k=>[k,k+'-n']),'litter'])uniforms[name.replace('-n','N')]={value:maps[name]}
   Object.assign(uniforms,{crownDepth:{value:null},crownMatrix:{value:new T.Matrix4()},sunMatrix:{value:new T.Matrix4()},sunDepth:{value:null},sunVector:{value:direction},sunPixel:{value:0}})
   uniforms.windStrength={value:0}
+  uniforms.windLag={value:0}
   uniforms.focusEye={value:new T.Vector3()}
   uniforms.reach={value:new T.Vector4(0,0,0,0)}
   uniforms.pressLeft={value:new T.Vector3(0,-100,0)}
@@ -388,6 +389,8 @@ export async function makeForest(canvas,world){
       if(player.photo){photoTime??=time;time=photoTime}else photoTime=undefined
       uniforms.time.value=time
       uniforms.windStrength.value=player.photo?windAt(time):wind
+      // Sample the same clock for the trailing edge, even in a frozen photograph.
+      uniforms.windLag.value=windAt(time-.58)
       spores.position.set(.66*sin(time*.27),.42*sin(time*.53),.36*cos(time*.46))
       animals.move(player,time,!!harvest)
       bugs.move(player,time,!!harvest)
