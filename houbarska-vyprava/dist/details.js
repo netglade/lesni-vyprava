@@ -5,6 +5,7 @@ import * as T from './vendor/three.module.min.js'
 import {random,moisture,pathDist,clearing,opening,elevation,distance,glen,radius,sign,terrainSurface} from './ecology.js'
 import {lighting,mossCover} from './light.js'
 import {rainReflection} from './rain.js'
+import {woodAge,weathering} from './deadwood.js'
 const {cos,sin,floor,max}=Math
 const TAU=Math.PI*2
 const living=['fern','sprigs','grass','sorrel']
@@ -58,13 +59,19 @@ export function material(key,uniforms,maps,localWetness=false){
   if(key==='sorrel')defines.SORREL=1
   if(key==='grass')defines.GRASS=1
   if(key==='fallen'||key==='timber')defines.LOG=1
+  if(localWetness&&(defines.LOG||key==='oldoak'||key==='stump'))defines.DEADWOOD=1
+  if(key==='timber')defines.HEAVY_LOG=1
   const mat=new T.ShaderMaterial({defines,side:T.DoubleSide,
-    uniforms:{...uniforms,albedo:{value:maps[key]},alphaTex:{value:maps[key+'-a']},relief:{value:maps[key+'-n']}},
+    uniforms:{...uniforms,albedo:{value:maps[key]},alphaTex:{value:maps[key+'-a']},relief:{value:maps[key+'-n']},sapwood:{value:maps.tramy}},
     vertexShader:`
     varying vec3 wp,N;
     varying vec2 tex;
     varying vec3 variation;
     varying float h,humidity;
+    #ifdef DEADWOOD
+      varying vec3 localWood;
+      varying float decay;
+    #endif
     uniform float time,windStrength;
     uniform vec3 pressLeft,pressRight;
     uniform vec3 focusEye;
@@ -103,9 +110,17 @@ export function material(key,uniforms,maps,localWetness=false){
         fadeLOD=vec2(t,lodEye.z>0.?0.:smoothstep(limits.y-3.,limits.y-.4,d));
       #endif
       #ifdef LOCAL_WETNESS
-        // Landscape instances pack brightness, warmth and site moisture
-        // into one attribute. Studio scans still supply ordinary RGB.
+        // Dead wood carries age in place of warmth. Both LODs share it.
         float warmth=instanceColor.g;
+        #ifdef DEADWOOD
+          decay=instanceColor.g;
+          localWood=position;
+          warmth=.075-.14*decay;
+          N=normalize(mat3(instanceMatrix)*(normal/vec3(
+            dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),
+            dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),
+            dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz))));
+        #endif
         variation=instanceColor.r*vec3(1.+warmth,1.,1.-warmth);
         #ifdef MOSS
           variation=instanceColor.r*vec3(warmth,1.11,.95);
@@ -157,6 +172,7 @@ export function material(key,uniforms,maps,localWetness=false){
       varying float clearance;
     #endif
     uniform sampler2D albedo,alphaTex,relief,moss;
+    ${weathering}
     #ifdef DETAIL_LOD
       uniform vec2 limits;
       flat varying vec2 fadeLOD;
@@ -201,7 +217,9 @@ export function material(key,uniforms,maps,localWetness=false){
         #endif
       #else
         ao=mix(.64+.36*ao,1.,smoothstep(.0,.24,h));
-        #ifdef LOG
+        #ifdef DEADWOOD
+          float lichen=weather(color,n);
+        #elif defined(LOG)
           float lichen=smoothstep(.42,.82,.59*n.y+.59*noise2(wp.xz*4.4)+.21*noise2(wp.xz*27.)-.28);
           color=mix(color,texture2D(moss,wp.xz*1.42).rgb*vec3(.82,.93,.74),lichen*.91);
         #endif
@@ -241,7 +259,7 @@ export function material(key,uniforms,maps,localWetness=false){
             sheen*=.42-.30*smoothstep(1.,5.,distance(wp,cameraPosition));
           #endif
         #else
-          #ifdef LOG
+          #ifdef DEADWOOD
             film*=1.-.91*lichen;
           #endif
           float roughness=mix(.84,.52,film);
@@ -260,6 +278,9 @@ export function material(key,uniforms,maps,localWetness=false){
           #endif
           float contact=detail*(1.-smoothstep(.0,depth*(.27+1.7*edgeNoise),clearance));
           float growth=smoothstep(.33,.69,humidity)*smoothstep(.34,.67,edgeNoise);
+          #if defined(LOG) && defined(DEADWOOD)
+            growth*=logMoss();
+          #endif
           vec3 weights=normalize(N);
           weights*=weights;
           vec3 velvet=texture2D(moss,wp.xz*.55).rgb*weights.y+
@@ -325,7 +346,9 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
     groups.get(id).list.push(entry)
     if(!living.includes(key))duff?.addObstacle({key,x,z,mat:entry.mat,geometry:models[key][index].near})
     if(key==='timber'||key==='fallen'||key==='oldoak'||key==='stump'){
-      hosts.push({key,x,z,mat:entry.mat,geometry:models[key][index].near,s})
+      const age=woodAge(world.seed,x,z)
+      entry.c.g=age
+      hosts.push({key,x,z,mat:entry.mat,geometry:models[key][index].near,s,age})
     }
   }
   function instance(key,x,z,s,az,dy,gain,t,warm){

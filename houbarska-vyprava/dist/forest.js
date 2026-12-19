@@ -23,6 +23,7 @@ import {regrowth} from './regrowth.js'
 import {direction,sunlight} from './sunlight.js'
 import {scans,landscape,barkScans} from './details.js'
 import {meadow} from './meadow.js'
+import {settleLogs,deadwood} from './deadwood.js'
 import {localCover,grass} from './groundcover.js'
 import {selectLeaves} from './vegetation-lod.js'
 import {environment} from './reflection.js'
@@ -378,6 +379,7 @@ export async function makeForest(canvas,world){
   const growth=insectCover()
   const objects=landscape(scene,world,shade,{...uniforms,soilGrid:{value:soilGrid}},library,growth,duff)
   fungi.onWood(objects.hosts)
+  settleLogs(objects.hosts,fungi.sites)
   const shelves=fungi.mesh(scene,uniforms)
   coniferCover(world,rnd,growth)
   sticks(world,group,shade,null,duff);litter(scene,world,uniforms)
@@ -386,6 +388,7 @@ export async function makeForest(canvas,world){
   const {sites}=insectHabitats(world,objects.occupied,growth,objects.hosts)
   for(const s of sites)if(s.kind==='nest')shade.shadow(s.x,s.z,.63,.64)
   const plan=regrowth(world,objects.hosts,sites)
+  deadwood(scene,world,objects,matsMoss,shade,uniforms,maps,plan,sites)
   objects.plantFerns(plan.ferns)
   const scrub=thicket(scene,world,shade,uniforms,seeds,plan)
   const shape=random(world.seed^0x7d36b)

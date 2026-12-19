@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.62
+
+- V lese narazíš na vývraty s odkrytými kořeny, rozeklané pahýly a vějíře ulomených větví.
+- Čerstvě padlé kmeny jsou bez mechu. Na starším dřevě se odlupuje kůra a ve vlhku přibývá mech.
+
 ## v1.0.61
 
 - Na pasece se ve větru vlní trsy trávy a luční květy. Kolem bedel je tráva nižší.
