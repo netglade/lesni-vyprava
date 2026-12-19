@@ -7,7 +7,7 @@ const {PI,sin,cos,min,max,sqrt,abs,hypot,floor}=Math,TAU=2*PI
 const strides={deer:3.14,hare:1.76,squirrel:.84}
 // Distances in metres, speed in metres per second.
 const crossings={
-  deer:{distance:[12.4,21.4],length:[12,20],speed:[5.65,6.75],clearance:.31,height:.66,salt:0x74fd},
+  deer:{distance:[10,16],length:[12,20],speed:[5.65,6.75],clearance:.31,height:.66,salt:0x74fd},
   hare:{distance:[8.6,13.6],length:[9,14],speed:[4.3,5.6],clearance:.18,height:.28,salt:0x8c36},
   squirrel:{distance:[7,9],speed:[3.2,4.2],clearance:.12,salt:0x473b},
   bird:{distance:[7.2,15.3],length:[16,27],speed:[8.2,10.1],clearance:.15,height:2.4,salt:0x15fe}
@@ -591,8 +591,7 @@ function trunkMotion(surface,angle,wrap,high,path,down){
 
 // Measure from the player at the start of the encounter. Once underway the
 // animal keeps its route even if the player walks towards it.
-function squirrelRunFits(player,{x,z,dx,dz,length}){
-  const [near,far]=crossings.squirrel.distance
+function runFits(player,{x,z,dx,dz,length},[near,far]){
   const a=x-player.x,b=z-player.z
   const t=max(0,min(length,-a*dx-b*dz))
   return hypot(a+t*dx,b+t*dz)>=near&&max(hypot(a,b),hypot(a+length*dx,b+length*dz))<=far
@@ -618,7 +617,7 @@ function squirrelClimb(world,player,trunks,hard,all,rnd,down){
     for(const dir of side>0?[1,-1]:[-1,1])for(const offset of [1.29,1.41,1.17,1.5]){
       const angle=view+dir*offset,dx=cos(angle),dz=sin(angle),r=tree.r+.89
       const path={x:tree.x+dx*r,z:tree.z+dz*r,dx,dz,length}
-      if(!squirrelRunFits(player,path)||hypot(path.x+dx*length,path.z+dz*length)>radius+3)continue
+      if(!runFits(player,path,crossings.squirrel.distance)||hypot(path.x+dx*length,path.z+dz*length)>radius+3)continue
       if(!lineClear(path.x-.57*dx,path.z-.57*dz,dx,dz,length+.57,hard,.14))continue
       const climb=trunkMotion(surface,angle,dir*(PI-offset),high,path,down)
       // Account for leaning stems and the curve around the back.
@@ -657,6 +656,7 @@ function crossing(world,obstacles,player,kind,rnd,down){
     const side=(rnd()-.5)*5.8,heading=yaw+(rnd()-.5)*.8
     const dx=face*cos(heading),dz=face*sin(heading)
     const X=x+distance*fX-side*fZ-dx*length*.5,Z=z+distance*fZ+side*fX-dz*length*.5
+    if(kind==='deer'&&!runFits(player,{x:X,z:Z,dx,dz,length},range))continue
     // The highest-detail stand continues beyond the walking boundary. Do
     // not route an animal across unmodelled ground on the far horizon.
     if(hypot(X,Z)>radius+10||hypot(X+dx*length,Z+dz*length)>radius+3)continue

@@ -34,10 +34,14 @@ test('Srnka, zajíc a pták překonají volný průsek, při focení zůstanou v
     if(kind!=='bird')assert.equal(animal.name,kind)
     const start=animal.position.clone()
     const frame=duration/121
-    for(let i=1;i<=120;i++){
-      fauna.move(p,time+=frame)
+    for(let i=0;i<=120;i++){
+      if(i)fauna.move(p,time+=frame)
       animal.updateMatrixWorld(true)
       const {x,z}=animal.position
+      if(kind==='deer'){
+        const distance=Math.hypot(x-p.x,z-p.z)
+        assert.ok(distance>=10&&distance<=16)
+      }
       for(const tree of w.trees)assert.ok((tree.x-x)**2+(tree.z-z)**2>tree.r**2)
       if(i===60){
         const position=animal.position.clone()

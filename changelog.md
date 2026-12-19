@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.64
+
+- Srnka teď přebíhá mezi stromy 10–16 metrů před tebou, takže ji snáz zahlédneš.
+
 ## v1.0.63
 
 - Mladé i vzrostlé duby mají silnější křivolaké větve. Rozbíhají se do stran a na koncích nesou zaoblené trsy listí.
