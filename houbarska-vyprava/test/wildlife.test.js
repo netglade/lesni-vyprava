@@ -130,9 +130,48 @@ test('Veverka vyšplhá na kmen, otočí se, sleze hlavou dolů a pokračuje za 
   fauna.dispose()
 })
 
+test('Veverka sleze z prvního stromu, přeběhne k druhému a vyšplhá na něj',()=>{
+  const scene=new Scene(),p=player(),world=generate(5563,9),fauna=wildlife(scene,world,{})
+  const duration=fauna.preview('squirrel',p,0,'pair')
+  const animal=scene.getObjectByName('squirrel')
+  const height=()=>animal.position.y-elevation(animal.position.x,animal.position.z)
+  const host=()=>world.trees.find(t=>Math.hypot(t.x-animal.position.x,t.z-animal.position.z)<t.r+.35)
+  const first=host()
+  assert.ok(first&&height()>2)
+  let time=0,landed=false,second,ran=0
+  for(let i=1;i<=600;i++){
+    const before=animal.position.clone(),dt=duration/600
+    fauna.move(p,time+=dt)
+    const {x,y,z}=animal.position
+    assert.ok(animal.position.distanceTo(before)<.12)
+    if(height()===0&&!second){
+      if(landed){
+        const speed=Math.hypot(x-before.x,z-before.z)/dt
+        assert.ok(speed>=3.2*1.15&&speed<=4.2*1.15)
+        ran+=speed*dt
+      }
+      landed=true
+    }
+    if(height()>1.1&&!second){
+      const facing=new Vector3(1,0,0).applyQuaternion(animal.quaternion)
+      if(!landed&&y<before.y)assert.ok(facing.y<-.9)
+      if(landed&&height()>2&&y>before.y){
+        second=host()
+        assert.ok(second&&second!==first&&facing.y>.9)
+      }
+    }
+  }
+  assert.ok(ran>1.5&&second)
+  assert.equal(height(),0)
+  for(let i=0;i<600&&animal.visible;i++)fauna.move(p,time+=.1)
+  assert.equal(animal.visible,false)
+  assert.ok(Math.hypot(animal.position.x,animal.position.z)>radius)
+  fauna.dispose()
+})
+
 test('Na volném prostranství bez stromů veverka přeběhne po zemi',()=>{
   const scene=new Scene(),p=player(),fauna=wildlife(scene,{seed:12,month:9,trees:[],rocks:[]},{})
-  const duration=fauna.preview('squirrel',p,0,true)
+  const duration=fauna.preview('squirrel',p,0,'pair')
   assert.ok(duration>1&&duration<4)
   for(let i=1;i<90;i++){
     fauna.move(p,duration*i/90)
