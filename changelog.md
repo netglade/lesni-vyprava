@@ -1,5 +1,11 @@
 # Novinky v Lesní výpravě
 
+## v1.0.59
+
+- Čmeláci přelétají mezi květy u paseky. Podle bzučení poznáš, odkud přilétají.
+- Chrobáci přecházejí pěšiny a lezou po padlých kmenech. Na zemi je občas prozradí šustění, na slunci lesklé krovky.
+- Mravenci s jehličím místy křižují celou pěšinu. Muškám se v protisvětle zalesknou křídla a při průchodu se roj rozestoupí.
+
 ## v1.0.58
 
 - Kapradiny a borůvčí rostou v navazujících trsech a mezi nimi se střídají hloučky různě vysokých stromků.

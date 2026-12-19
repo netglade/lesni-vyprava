@@ -35,9 +35,9 @@ Při chůzi můžeš po 15–30 sekundách zahlédnout kosa nebo sojku, po 35–
 
 Veverka se objeví 7–9 metrů od tebe. Jednou seběhne hlavou dolů po kmeni a odběhne do lesa, příště přiběhne po zemi a vyšplhá do výšky 4–5 metrů, kde se schová na odvrácené straně kmene. Když se za prchajícím zvířetem otočíš, můžeš ho mezi stromy sledovat, dokud nedoběhne nebo nedoletí za hranici mapy. Zvířata nemají značky, nedají se lovit a nevstupují do plnění úkolu.
 
-Na prosluněných místech u cest může při tvém příchodu vzlétnout babočka paví oko. Na pasece hledej čmeláka na květu, na lesních pěšinách chrobáka a ve vlhčích místech drobné mušky. V říjnu hmyzu ubývá, v listopadu už motýla ani čmeláka nepotkáš.
+Na prosluněných místech u cest může při tvém příchodu vzlétnout babočka paví oko. Na okraji paseky se zaposlouchej do bzučení čmeláka, který přelétá mezi květy. Chrobáka při přecházení pěšiny občas prozradí jemné šustění. Hledej ho i na padlých kmenech. Ve vlhčích místech se při průchodu rozestoupí roj mušek. V říjnu hmyzu ubývá, v listopadu už motýla ani čmeláka nepotkáš.
 
-Když na pěšině zahlédneš proud mravenců, přikrč se a sleduj dělnice s jehličím. Dovedou tě k mraveništi u smrku nebo borovice. Mravenci chodí oběma směry a u pěšiny se otáčejí. Jejich trasu prozradí jen pohyb v podrostu. Ve fotorežimu se všechen hmyz zastaví.
+Když na pěšině zahlédneš proud mravenců, přikrč se a sleduj dělnice s jehličím. Dovedou tě k mraveništi u smrku nebo borovice. Mravenci chodí oběma směry a místy přecházejí až na druhý okraj pěšiny. Jejich trasu prozradí jen pohyb dělnic. Ve fotorežimu se všechen hmyz zastaví a ztichne.
 
 Na kůře a odumřelém dřevě můžeš pozorovat i choroše. Tvar a stanoviště vycházejí z popisů České mykologické společnosti. Na břízách najdeš světlý [březovník obecný](https://www.myko.cz/myko-atlas/Piptoporus-betulinus/), hlavně na bucích a břízách šedý [troudnatec kopytovitý](https://www.myko.cz/myko-atlas/Fomes-fomentarius/). Na jehličnanech hledej [troudnatec pásovaný](https://www.myko.cz/myko-atlas/Fomitopsis-pinicola/) s rezavým pásem u okraje. Na starých pařezech a padlém listnatém dřevě rostou tenké vějíře [outkovky pestré](https://www.myko.cz/myko-atlas/Trametes-versicolor/). Tyto čtyři druhy si můžeš vyfotit, do košíku ani určovacího kvízu se nepočítají.
 

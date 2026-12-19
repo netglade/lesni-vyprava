@@ -7,7 +7,7 @@ const step=1/120,reach=.028
 // worker has its own bearing from the entrance instead of a common trail.
 export function colonyWorkers(site){
   const rand=random(Math.floor(site.phase*1e8)),range=(a,b)=>a+(b-a)*rand()
-  const trailCount=Math.ceil(site.length*39)
+  const trailCount=site.trailCount??Math.ceil(site.length*39)
   const workers=[]
   function chooseLeg(a,dir){
     a.dir=dir

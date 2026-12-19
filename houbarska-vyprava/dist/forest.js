@@ -375,7 +375,7 @@ export async function makeForest(canvas,world){
   sticks(world,group,shade);litter(scene,world,uniforms)
   flush()
   const seeds=thicketSeeds(world,growth)
-  const {sites}=insectHabitats(world,objects.occupied,growth)
+  const {sites}=insectHabitats(world,objects.occupied,growth,objects.hosts)
   for(const s of sites)if(s.kind==='nest')shade.shadow(s.x,s.z,.63,.64)
   const plan=regrowth(world,objects.hosts,sites)
   objects.plantFerns(plan.ferns)

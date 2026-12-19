@@ -7,32 +7,23 @@ const {PI,sin,cos,min,max,sqrt,pow,exp,hypot,atan2,abs}=Math,TAU=2*PI
 const limit=(x,a=0,b=1)=>max(a,min(x,b))
 const smooth=(a,b,x)=>{const u=limit((x-a)/(b-a));return u*u*(3-2*u)}
 
-// Time, displacement from the flower in millimetres, then yaw, pitch and
-// bank. The bee pivots in a hover before crossing to the far side of the
-// flower. Unwrapped yaw keeps the turn continuous on the way back.
-const beeKeys=[
- [0,    0,  0,   0, .41,-.45, 0],
- [.14,  0,  1,   0, .41,-.29, 0],
- [.38,  6, 32,  -3, .39, .16,-.05],
- [.66, 47, 57, -22, .47,-.15,-.09],
- [.97, 89, 69, -44, .68, .11,-.04],
- [1.32,91, 67, -48,1.18, .07,-.12],
- [1.59,97, 81, -74,1.39,-.11,-.18],
- [1.93,96,109,-135,1.97,-.13,-.29],
- [2.26,48,124,-175,2.77,-.08,-.24],
- [2.59,-32,119,-177,3.37,-.10,-.18],
- [2.95,-116,97,-143,3.78,-.13,-.19],
- [3.28,-163,80,-82,4.34,-.03,-.21],
- [3.58,-171,77,-38,4.85, .17,-.09],
- [3.95,-167,75,-33,5.51, .08,-.06],
- [4.25,-133,67,  3,5.89,-.13,-.15],
- [4.58,-63, 47, 19,6.34,-.05,-.13],
- [4.89,-22, 32, 10,6.68, .12, .02],
- [5.14,-17, 26,  7,6.56, .06, .04],
- [5.42, -3,  5,  1,6.65,-.19, 0],
- [5.6,   0,  0,  0,TAU+.41,-.45,0]
-]
-export const beeDuration=beeKeys.at(-1)[0]
+// A new curve is fixed at take-off. A close pass aims beside the walker
+// once, so turning or walking away never drags the bee along afterwards.
+function foragingFlight(from,to,side,pass){
+  const across=to.clone().sub(from)
+  const normal=V(-across.z,0,across.x).normalize().multiplyScalar(side)
+  function point(u,h,bend){
+    const p=from.clone().lerp(to,u).addScaledVector(normal,bend)
+    p.y+=h
+    return p
+  }
+  const route=new T.CatmullRomCurve3([
+    from,point(.035,.098,.035),point(.17,.18,.1),
+    pass??point(.53,.26,.15),point(.82,.155,-.035),
+    point(.963,.09,-.043),point(.993,.045,-.009),to
+  ])
+  return {route,duration:1.55+route.getLength()*.94}
+}
 
 // Geometry uses millimetres. Materials and the small primitive buffers are
 // shared for the lifetime of a single forest.
@@ -238,7 +229,7 @@ export function insectModels(maps,seed,trees){
    }
    return m
   }
-  function beetle(root,base){
+  function beetle(root,base,scale){
    const animal=group(root),body=group(animal,0,3.37,0)
    const ebony=shellSurface(0x10111a,.205,.28),steel=shellSurface(0x11151e,.225,.36),edge=mat(0x171731,.28,{metalness:.58}),joint=mat(0x16131e,.325,{metalness:.37})
    const oval=(x,y,z,a,b,c,m)=>egg(body,m,x,y,z,a,b,c)
@@ -295,11 +286,21 @@ export function insectModels(maps,seed,trees){
     }
    }
    const shade=shadow(animal,25,14,.94);shade.position.y=.35
-   return (t,age,{walk})=>{
-    const a=walk*.29+.35,x=72*sin(a),z=23*cos(a)-7
-    const heading=atan2(23*sin(a),72*cos(a))
-    const stop=smooth(0,.2,age)*(1-smooth(1.31,1.9,age)),beat=walk*10.4
-    animal.position.set(x,base(x,z)+.6,z);animal.rotation.y=heading
+   return (t,age,{walk,site})=>{
+    const {span,bark,phase}=site
+    const a=walk*(bark?.072:.148)/span+.31*sin(phase)+(phase<PI?0:PI)
+    const width=bark?.004:.059
+    // A rounded triangle wave gives a steady crossing and slow turns in the duff.
+    const k=.995,gain=span/Math.asin(k),u=k*sin(a)
+    const x=gain*Math.asin(u)/scale,z=width*cos(a)/scale
+    const heading=atan2(width*sin(a),gain*k*cos(a)/sqrt(1-u*u))
+    const stop=smooth(0,.15,age)*(1-smooth(.39,.8,age)),beat=walk*24.6
+    // Follow the slope under all six feet, including the banks of the trail.
+    const dx=cos(heading)*6,dz=-sin(heading)*6
+    const pitch=atan2(base(x+dx,z+dz)-base(x-dx,z-dz),12)
+    const roll=atan2(base(x+dz,z-dx)-base(x-dz,z+dx),12)
+    animal.position.set(x,base(x,z)+.6,z)
+    animal.rotation.set(roll,heading,pitch,'YZX')
     body.position.y=3.37+.077*sin(beat*2)-.35*stop;body.rotation.x=.047*cos(beat)
     for(const {bits,spur,s,j,fuzzlets,elbow,toe} of legs){
      const q=beat+(j+(s<0?1:0))*PI,m=1-j,base=4.8-j*4.14
@@ -320,11 +321,10 @@ export function insectModels(maps,seed,trees){
      }
     }
     feel.forEach((g,i)=>{g.rotation.y=(i===0?-1:1)*(.3*sin(t*5+i)-.83*stop);g.rotation.z=.2*sin(t*6+i)})
+    return animal
    }
   }
-  function bee(root){
-    const flight=new T.CubicInterpolant(beeKeys.map(k=>k[0]),beeKeys.flatMap(k=>k.slice(1)),6)
-    flight.settings={endingStart:T.ZeroSlopeEnding,endingEnd:T.ZeroSlopeEnding}
+  function bee(root,base,scale,site){
     const flower=blossom(root)
     const green=mat(0x69832f)
     curve(flower,green,[[4,-111,-9],[3,-196,3],[-13,-284,0],[0,-405,0]],.96,32)
@@ -337,6 +337,21 @@ export function insectModels(maps,seed,trees){
      blade.rotation.y=a
     }
 
+   // At a few metres the flower head is only a handful of pixels across.
+   // Keep its colour and silhouette without drawing individual pollen grains.
+   const bud=group(root)
+   egg(bud,mat(0xac608a),0,1.8,0,13,5.6,13,false)
+   stick(bud,green,V(0,-401,0),V(0,-2,0),1.2)
+   const blooms=site.flowers.map(({x,z},i)=>{
+     const plant=new T.LOD()
+     plant.addLevel(i?flower.clone():flower,0)
+     plant.addLevel(i?bud.clone():bud,2.4,.08)
+     root.add(plant)
+     const X=(x-site.x)/scale,Z=(z-site.z)/scale
+     plant.position.set(X,base(X,Z),Z)
+     plant.rotation.y=site.phase+i*2.39
+     return plant.position.clone().multiplyScalar(scale)
+   })
    const insect=group(root),body=group(insect),honey=mat(0xbc8021,.86),black=mat(0x151210,.89),tip=mat(0xcabda6,.92)
    const wingpairs=[],feet=[],feel=[]
    egg(body,black,.55,.18,0,3.55,3.63,3.71)
@@ -387,20 +402,59 @@ export function insectModels(maps,seed,trees){
      }
     }
    }
-   return (t,age)=>{
-     const [x,y,z,yaw,pitch,bank]=flight.evaluate(age)
-     const air=smooth(0,.14,age)*(1-smooth(5.42,beeDuration,age))
-     const free=smooth(.12,.48,age)*(1-smooth(5.15,beeDuration,age))
-     // Take-off time is fixed for the whole excursion. It varies the side,
-     // reach and height of successive flights without drawing per frame.
-     const launch=t-age,side=sin(launch)<0?-1:1,span=.93+.14*cos(launch*1.7)
-     const drift=1.6*sin(12*t)+1.2*sin(7*t)
-     insect.position.set(-2.7+x*span+free*drift,
-       9.54+y*(1+.14*sin(launch))+.21*sin(t*3.8)+free*(1.9*sin(10*t)+.8*cos(17*t)),
-       2.15+side*z*span+1.48*sin(t*.72)+free*1.8*cos(13*t))
-     insect.rotation.set(side*bank+.046*sin(6*t),
-       side*(yaw-.41)+(.41+.36*sin(t*.71))*(1-free)+side*.41*free+.038*free*sin(9*t),
-       pitch+.052*sin(3.8*t)+.028*free*sin(15*t),'YXZ')
+   const silhouette=group(insect),detail=new T.LOD()
+   egg(silhouette,black,-1.3,0,0,8.7,4.2,4.1,false)
+   egg(silhouette,honey,1.5,0,0,1.82,4.45,4.32,false)
+   egg(silhouette,honey,-5,0,0,1.54,3.98,3.85,false)
+   egg(silhouette,tip,-8.4,0,0,1.82,2.52,2.6,false)
+   detail.addLevel(body,0);detail.addLevel(silhouette,3.15,.08);insect.add(detail)
+   const pos=blooms[0].clone(),dir=V()
+   let index=0,flight,age=0,rest=1.6+.94*cos(site.phase),yaw=.41,passes=0,wasFar=true
+   function launch(player){
+     const from=blooms[index]
+     index=(index+1)%blooms.length
+     const to=blooms[index],side=sin(site.phase+passes*2.4)<0?-1:1
+     const x=player.x-site.x,z=player.z-site.z
+     let pass
+     if(hypot(x-from.x,z-from.z)<1.9&&passes%3===0){
+       const bearing=player.yaw??0
+       const X=x+.54*side*cos(bearing)+.38*sin(bearing)
+       const Z=z+.54*side*sin(bearing)-.38*cos(bearing)
+       pass=V(X,base(X/scale,Z/scale)*scale+.51,Z)
+     }
+     flight=foragingFlight(from,to,side,pass)
+     passes++;age=0
+   }
+   return (t,_,state)=>{
+     const {player,dt}=state
+     if(!flight&&dt){
+       rest-=dt
+       const d=hypot(player.x-site.x-pos.x,player.z-site.z-pos.z)
+       if(rest<=0||d<1.38&&wasFar)launch(player)
+       wasFar=d>=1.38
+     }
+     let air=0,bank=0,pitch=-.45
+     if(flight){
+       age+=dt
+       const {route,duration}=flight,u=limit(age/duration)
+       air=smooth(0,.13,age)*smooth(0,.2,duration-age)
+       // Slow before landing, hover just above the corolla, then settle.
+       const f=u<.8?.94*smooth(0,.8,u):.94+.06*smooth(.8,1,u)
+       route.getPointAt(f,pos)
+       route.getTangentAt(f,dir)
+       const turn=atan2(-dir.z,dir.x)-yaw
+       const delta=atan2(sin(turn),cos(turn))
+       yaw+=delta*(1-exp(-dt*13))
+       bank=limit(-delta*.55,-.34,.34)*air
+       pitch+=air*(.42+.18*dir.y+.08*sin(11*t))
+       if(u>=1){flight=null;rest=2.3+1.24*sin(t*1.72)}
+     }
+     state.air=air
+     insect.position.copy(pos).multiplyScalar(1/scale)
+     insect.position.x+=-2.7+air*(2.1*sin(t*12)+1.2*sin(7*t))
+     insect.position.y+=9.54+.21*sin(t*3.8)+air*(1.9*sin(10*t)+.8*cos(17*t))
+     insect.position.z+=2.15+1.48*sin(t*.72)+air*1.8*cos(13*t)
+     insect.rotation.set(bank+.046*sin(6*t),yaw+.13*sin(t*.71),pitch+.052*sin(3.8*t),'YXZ')
      head.rotation.z=-.19*(1-air)+.09*sin(3.6*t);head.rotation.y=.17*sin(2*t)
      tongue.scale.y=1-air*.73
      feet.forEach(({origin,s,j})=>{
@@ -416,6 +470,7 @@ export function insectModels(maps,seed,trees){
       g.rotation.z=-.048+.025*cos(t*3.2)
      })
      feel.forEach((g,i)=>{g.rotation.z=-.49+.16*sin(4*t+i);g.rotation.y=.23*cos(3*t+i)})
+     return insect
    }
   }
 
@@ -423,6 +478,7 @@ export function insectModels(maps,seed,trees){
   function midges(root){
    const count=20,body=new T.InstancedMesh(small,dark,count*2)
    const wing=new T.InstancedMesh(small,mat(0xffdf8f,.42,{transparent:true,opacity:.77,emissive:0xffe6ae,emissiveIntensity:1.52}),count*2)
+   wing.material.defines.MIDGE_WING=1
    const fly=new T.Object3D(),piece=new T.Object3D(),matrix=new T.Matrix4()
    for(const m of [body,wing]){
      m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);root.add(m)
@@ -432,11 +488,14 @@ export function insectModels(maps,seed,trees){
      m.setMatrixAt(i,matrix.multiplyMatrices(fly.matrix,piece.matrix))
    }
    fly.scale.setScalar(1.4)
-   return (t,age)=>{
-     const burst=smooth(0,.49,age)*(1-smooth(.5,3.2,age))
+   return (t,age,{across})=>{
+     const burst=smooth(0,.43,age)*(1-smooth(.84,3.2,age))
      for(let i=0;i<count;i++){
-       const a=2.4*i,v=t*(.75+i*.021)+a,r=59+i*1.4+burst*142
+       const a=2.4*i,v=t*(.75+i*.021)+a,r=59+i*1.4+burst*98
        fly.position.set(r*cos(a)+32*cos(3*v)+27*sin(2*v)+11*sin(v*9),r*.62*sin(a)+31*cos(4.1*v)+9*sin(11*v),62*sin(v+i)+14*cos(3.3*v))
+       const scatter=burst*(300+92*sin(i*3.7))*(i%2?1:-1)
+       fly.position.x+=scatter*across.x
+       fly.position.z+=scatter*across.z
        fly.rotation.set(t*54.1+i,1.48*sin(v*3),.4*sin(v*9))
        fly.updateMatrix()
        set(body,2*i,0,0,0,1.37,.37,.38)

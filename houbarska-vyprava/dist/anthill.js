@@ -125,8 +125,9 @@ export function anthill(root,base,scale,site,maps,tools){
        stickPart(2,4.4,3.27,s*1.51,6,2.61+.62*sin(t*8+s+wiggle),s*(2.08+.54*sin(t*13+wiggle+s)),.089)
      }
      if(ag.carry){
-       const tilt=sin(wiggle),length=8.6+2.2*cos(wiggle)
-       stickPart(3,3.8-2.7*tilt,2.4,-5.1,3.8+4.5*tilt,3.6+sin(t*3+wiggle),length,.47)
+       const tilt=sin(wiggle),long=size>1.14,reach=long?1.7:1
+       stickPart(3,3.8-2.7*tilt,2.4,-5.1*reach,3.8+4.5*tilt,3.6+sin(t*3+wiggle),
+         (8.6+2.2*cos(wiggle))*reach,long?.64:.47)
      }
    }
    pool.forEach((g,i)=>{

@@ -46,6 +46,7 @@ function mix(){
 export function sound(on,changed,gesture=false){
   const switching=!ctx||enabled!==on
   enabled=on
+  if(!on)quietInsects()
   if(!ctx){
     if(!on)return
     try{ctx=new AudioContext()}catch{return}
@@ -53,6 +54,70 @@ export function sound(on,changed,gesture=false){
   }
   if(on&&gesture&&ctx.state!=='running')ctx.resume().catch(()=>{})
   if(switching)mix()
+}
+// One local voice per audible animal. Its source follows the moving model,
+// including while a bee crosses between two flower patches in stereo.
+const voices=new Set()
+export function quietInsects(){
+  for(const stop of voices)stop()
+}
+export function insectVoice(kind){
+  const bee=kind==='bee',reach=bee?5.8:2.55
+  let volume,pan,buzz,next=0
+  function stop(){
+    if(!volume)return
+    const t=ctx.currentTime
+    volume.gain.setTargetAtTime(0,t,.024)
+    buzz?.stop(t+.14)
+    volume=pan=buzz=null
+    voices.delete(stop)
+  }
+  function start(t){
+    volume=ctx.createGain();volume.gain.value=0
+    pan=ctx.createStereoPanner()
+    volume.connect(pan).connect(master)
+    voices.add(stop)
+    if(bee){
+      buzz=ctx.createOscillator()
+      const partials=new Float32Array([0,1,.54,.32,.16,.12,.08,.04,.025])
+      buzz.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(partials.length),partials))
+      buzz.frequency.value=158
+      buzz.connect(volume);buzz.start(t)
+    }else next=t
+  }
+  function rustle(t){
+    for(let i=0;i<3;i++){
+      const src=ctx.createBufferSource(),band=ctx.createBiquadFilter(),g=ctx.createGain()
+      const at=t+i*(.044+.027*Math.random()),end=at+.052+.054*Math.random()
+      src.buffer=buf;band.type='bandpass'
+      band.frequency.value=1750+Math.random()*2400
+      g.gain.setValueAtTime(0,at)
+      g.gain.linearRampToValueAtTime(.043/(1+.53*i),at+.013)
+      g.gain.exponentialRampToValueAtTime(.0001,end)
+      src.connect(band).connect(g).connect(volume)
+      src.start(at,Math.random()*4,end-at)
+    }
+    next=t+.63+1.32*Math.random()
+  }
+  function follow(player,point,activity){
+    if(!master||!isPlaying()||!activity)return stop()
+    const dx=point.x-player.x,dz=point.z-player.z
+    const d=Math.hypot(dx,dz,point.y-player.y)
+    if(d>=reach)return stop()
+    const t=ctx.currentTime
+    if(!volume)start(t)
+    const right=dx*Math.cos(player.yaw)+dz*Math.sin(player.yaw)
+    pan.pan.setTargetAtTime(right/Math.max(.35,Math.hypot(dx,dz)),t,.048)
+    const level=(1-d/reach)/(1+.46*d)
+    if(bee){
+      buzz.frequency.setTargetAtTime(147+24*activity+5*Math.sin(t*9)+3*Math.sin(t*21),t,.038)
+      volume.gain.setTargetAtTime(.053*activity*level*(1+.09*Math.sin(t*33)),t,.047)
+    }else{
+      volume.gain.setTargetAtTime(level,t,.04)
+      if(t>=next)rustle(t)
+    }
+  }
+  return {follow,stop}
 }
 function note(from,to,delay,duration,volume,pan=0){
   if(!master||!isPlaying())return

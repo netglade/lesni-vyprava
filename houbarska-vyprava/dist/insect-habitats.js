@@ -1,5 +1,6 @@
 import {area,clearing,cross,distance,glen,loopRadius,moisture,pathDist,radius,random,sign,start,terrainSurface,trail} from './ecology.js'
 import {footprints} from './groundcover.js'
+import {Matrix4,Ray,Vector3} from './vendor/three.module.min.js'
 
 const {cos,sin,PI,hypot}=Math
 const tau=2*PI
@@ -31,7 +32,7 @@ export function antPath(nest,u,lane=0){
 
 // Called after the trunks, rocks and dead wood have been laid out. Do not
 // draw from the streams used for mushrooms, collisions or vegetation.
-export function insectHabitats(world,wood,cover){
+export function insectHabitats(world,wood,cover,hosts=[]){
   const {seed,month,trees,rocks,finds}=world
   const rand=random(seed^0x61b51e),range=(a,b)=>a+(b-a)*rand()
   const sites=[],blocked=footprints(),roots=footprints(),ground=terrainSurface()
@@ -66,8 +67,10 @@ export function insectHabitats(world,wood,cover){
     return {x:trail(z),z}
   }
   const conifers=trees.filter(t=>t.h>8&&(t.type==='borovice'||t.type==='smrk'))
+  const alternatives=new Map()
   function colony(outer){
     let best,cost=Infinity,tried=0
+    const candidates=[]
     for(let i=0;i<600&&tried<14;i++){
       const end=path(outer?2:rand()<.61?0:1),angle=rand()*tau
       const length=range(3.1,5.25),dx=length*cos(angle),dz=length*sin(angle)
@@ -91,10 +94,11 @@ export function insectHabitats(world,wood,cover){
         penalty+=hidden+Math.max(0,moisture(p.x,p.z)-.39)*2
       }
       const score=penalty/points.length
+      candidates.push({nest,score})
       if(score<cost){best=nest;cost=score}
       tried++
     }
-    if(best)sites.push(best)
+    if(best){sites.push(best);alternatives.set(best,candidates)}
   }
   colony(false)
   if(!sites.length||rand()<.42)colony(true)
@@ -144,11 +148,126 @@ export function insectHabitats(world,wood,cover){
     return {x,z:cross(x)+range(-2,2)}
   },p=>(glen(p.x,p.z)>.35||moisture(p.x,p.z)>.61)&&free(p.x,p.z,.78))
   visitors(true)
-  // Four flowers share a small clearing. Where two are closer than eight
-  // metres, keep their display ranges disjoint for the shared bee model.
+  // Keep the original population draws (including all butterfly positions
+  // and phases) independent of searches for better views and longer runs.
+  const fits=(p,site)=>inside(p)&&sites.every(q=>q===site||
+    distance(p,q)>(site.kind===q.kind&&site.kind!=='bee'?site.range+q.range:5))
+  for(const [site,candidates] of alternatives){
+    const trailCount=Math.ceil(site.length*39)
+    let best=Infinity,chosen=site
+    for(const {nest,score} of candidates){
+      if(!fits(nest,site))continue
+      // Reward a clear view of the mound between the trunks from the trail.
+      const {x,z,dx,dz,length}=nest
+      let obscured=0
+      for(let j=0;j<20;j++){
+        const u=j/20,X=x+u*dx,Z=z+u*dz
+        if(cover?.at(X,Z)||!free(X,Z,.38))obscured++
+      }
+      const cost=score+obscured*.06+.11*length
+      if(cost<best){best=cost;chosen=nest}
+    }
+    Object.assign(site,chosen,{trailCount})
+    // Continue through the centre to the opposite verge only where the
+    // whole run is walkable. Space the same workers over the longer curve.
+    for(let d=.96;d<=1.9;d+=.14){
+      const length=site.length+d,factor=length/site.length
+      const ext={...site,length,dx:site.dx*factor,dz:site.dz*factor}
+      if(pathDist(ext.x+ext.dx,ext.z+ext.dz)<.84)continue
+      let prev=ext,clear=true
+      const steps=Math.ceil(length/.066)
+      for(let j=1;j<=steps;j++){
+        const p=antPath(ext,j/steps)
+        if(!free(p.x,p.z,.34)||roots.near(p.x,p.z,.08)||
+          Math.abs(ground(p.x,p.z)-ground(prev.x,prev.z))>.52*distance(prev,p)){clear=false;break}
+        prev=p
+      }
+      if(clear){Object.assign(site,ext);break}
+    }
+  }
+  const swarms=sites.filter(s=>s.kind==='midges')
+  if(swarms.length>1&&!swarms.some(s=>pathDist(s.x,s.z)<.2)){
+    for(const s of swarms.slice(1)){
+      const p={x:s.x,z:cross(s.x)}
+      if(fits(p,s)&&free(p.x,p.z,.78)&&moisture(p.x,p.z)>.61){s.z=p.z;break}
+    }
+  }
   const bees=sites.filter(s=>s.kind==='bee')
-  for(const a of bees)for(const b of bees)if(a!==b){
-    a.range=Math.min(a.range,distance(a,b)*.49)
+  // Reserve some foraging patches by the trail at the clearing's edge.
+  let near=bees.filter(s=>pathDist(s.x,s.z)<1.9).length
+  for(const s of bees){
+    if(near>=bees.length/2||pathDist(s.x,s.z)<1.9)continue
+    for(let j=0;j<100;j++){
+      const z=range(-17,0),x=trail(z)+(rand()<.5?-1:1)*range(.84,1.88)
+      if(clearing(x,z)<5.2||clearing(x,z)>=7.9||!free(x,z,.51)||!fits({x,z},s))continue
+      s.x=x;s.z=z;near++;break
+    }
+  }
+  for(const s of bees){
+    s.flowers=[{x:s.x,z:s.z}]
+    for(let i=0;i<120&&s.flowers.length<3;i++){
+      const a=range(0,tau),r=range(1.02,1.93),x=s.x+r*cos(a),z=s.z+r*sin(a)
+      if(pathDist(x,z)<.62||clearing(x,z)>8.2||!free(x,z,.23))continue
+      if(s.flowers.every(p=>distance(p,{x,z})>=1&&distance(p,{x,z})<=2))s.flowers.push({x,z})
+    }
+    s.range=8
+  }
+  const beetles=sites.filter(s=>s.kind==='beetle')
+  const logs=hosts.filter(h=>h.key==='timber'&&pathDist(h.x,h.z)<4&&h.s>.75)
+    .sort((a,b)=>pathDist(a.x,a.z)-pathDist(b.x,b.z))
+  for(const s of beetles.slice(-Math.round(beetles.length/5))){
+    while(logs.length){
+      const log=logs.shift()
+      if(!fits(log,s)||area(log.x,log.z)==='okraj')continue
+      const run=barkRun(log)
+      if(run&&fits(run,s)){Object.assign(s,run);break}
+    }
+  }
+  for(const s of beetles){
+    s.range=Math.min(3.8,...beetles.filter(q=>q!==s).map(q=>.49*distance(s,q)))
+    if(s.bark)continue
+    // Find a clear transverse line, including on bends and the outer loop.
+    let best=-1
+    s.angle=s.phase;s.span=.27
+    for(let j=0;j<18;j++){
+      const angle=s.phase+j*PI/18,dx=cos(angle),dz=-sin(angle)
+      for(let span=1.34;span>.35;span-=.12){
+        const edge=Math.min(pathDist(s.x+dx*span,s.z+dz*span),pathDist(s.x-dx*span,s.z-dz*span))
+        if(edge<=best)break
+        let clear=true
+        for(let i=-10;i<=10;i++)if(!free(s.x+dx*span*i/10,s.z+dz*span*i/10,.16)){clear=false;break}
+        if(clear){best=edge;s.angle=angle;s.span=span;break}
+      }
+    }
   }
   return {sites}
+}
+
+// Trace the actual bark once at generation time. The scan is not a cylinder.
+function barkRun({x,z,mat,geometry,s}){
+  const axis=new Vector3(1,0,0).transformDirection(mat),angle=Math.atan2(-axis.z,axis.x)
+  const frame=new Matrix4().makeRotationY(-angle).multiply(new Matrix4().makeTranslation(-x,0,-z)).multiply(mat)
+  const {position}=geometry.attributes,indices=geometry.index.array
+  const vertices=Array.from({length:position.count},(_,i)=>new Vector3().fromBufferAttribute(position,i).applyMatrix4(frame))
+  const ray=new Ray(new Vector3(0,mat.elements[13]+2,0),new Vector3(0,-1,0)),hit=new Vector3()
+  const step=s*.015,bark=new Array(97).fill(-Infinity)
+  // Only triangles crossing the vertical section along the log can be hit.
+  for(let i=0;i<indices.length;i+=3){
+    const a=vertices[indices[i]],b=vertices[indices[i+1]],c=vertices[indices[i+2]]
+    if(Math.min(a.z,b.z,c.z)>0||Math.max(a.z,b.z,c.z)<0)continue
+    const lo=Math.max(0,48+Math.ceil(Math.min(a.x,b.x,c.x)/step))
+    const hi=Math.min(96,48+Math.floor(Math.max(a.x,b.x,c.x)/step))
+    for(let j=lo;j<=hi;j++){
+      ray.origin.x=(j-48)*step
+      if(ray.intersectTriangle(a,b,c,false,hit))bark[j]=Math.max(bark[j],hit.y)
+    }
+  }
+  let start=0,first=0,last=0
+  for(let i=0;i<bark.length;i++){
+    if(!Number.isFinite(bark[i]))start=i+1
+    else if(Math.abs(bark[i]-bark[i-1])>step)start=i
+    if(i-start>last-first){first=start;last=i}
+  }
+  const span=(last-first)*step/2,d=((last+first)/2-48)*step
+  if(span>.14)return {x:x+d*cos(angle),z:z-d*sin(angle),angle,span,bark:bark.slice(first,last+1)}
 }

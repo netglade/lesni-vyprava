@@ -4,7 +4,7 @@ import {reach} from './aim.js'
 import {walkPath,obstacles,relativeBearing} from './walk.js'
 import {icon,setupIcons} from './icons.js'
 import {windAt} from './wind.js'
-import {sound,isPlaying,step,chime,slice,setWind} from './audio.js'
+import {sound,isPlaying,step,chime,slice,setWind,quietInsects} from './audio.js'
 const $=q=>document.querySelector(q)
 setupIcons()
 import {conditions,collectible,byId,generate,start,sign,distance,elevation,GOAL,radius,district,months,under} from './ecology.js'
@@ -243,7 +243,7 @@ function animate(now){
   const menu=!home.hidden&&loading.hidden
   const gust=menu&&!modal.open?windAt(now*.001):0
   title.frame(now,menu,modal.open,gust)
-  if(!actionTime&&!running)setWind(gust)
+  if(!actionTime&&!running){setWind(gust);quietInsects()}
   if(actionTime){
     actionTime.elapsed+=Math.max(0,Math.min(58,now-actionTime.last))*actionTime.rate
     actionTime.last=now

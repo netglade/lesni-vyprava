@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {area,clearing,distance,generate,glen,moisture,pathDist,radius,start,terrainSurface} from '../dist/ecology.js'
 import {antPath,insectCover,insectHabitats} from '../dist/insect-habitats.js'
 import {insects} from '../dist/insects.js'
-import {beeDuration,insectModels} from '../dist/insect-models.js'
+import {insectModels} from '../dist/insect-models.js'
 import {colonyWorkers} from '../dist/ant-workers.js'
 import {clearLine,obstacles} from '../dist/walk.js'
 import {landscape,readModels} from '../dist/details.js'
@@ -28,10 +28,14 @@ test('Počty motýlů, čmeláků a chrobáků se mění s měsícem, sběr stan
     for(const s of sites){
       assert.ok(Math.hypot(s.x,s.z)<radius-2&&distance(s,start)>3.8)
       for(const q of sites)if(s!==q){
-        if(s.kind===q.kind)assert.ok(distance(s,q)>s.range+q.range)
+        if(s.kind===q.kind&&s.kind!=='bee')assert.ok(distance(s,q)>s.range+q.range)
         if(s.kind!==q.kind||s.kind==='bee')assert.ok(distance(s,q)>5)
       }
-      if(s.kind==='bee')assert.ok(s.range>2.4&&clearing(s.x,s.z)<7.9&&pathDist(s.x,s.z)>.65)
+      if(s.kind==='bee'){
+        assert.ok(s.range>=7.8&&clearing(s.x,s.z)<7.9&&pathDist(s.x,s.z)>.65)
+        assert.ok(s.flowers.length>=2)
+        for(const a of s.flowers)for(const b of s.flowers)if(a!==b)assert.ok(distance(a,b)>=1&&distance(a,b)<=2)
+      }
       if(s.kind==='butterfly')assert.ok(pathDist(s.x,s.z)<.01)
       if(s.kind==='beetle')assert.ok(pathDist(s.x,s.z)<.28&&area(s.x,s.z)!=='okraj')
       if(s.kind==='midges')assert.ok(glen(s.x,s.z)>.35||moisture(s.x,s.z)>.61)
@@ -41,44 +45,57 @@ test('Počty motýlů, čmeláků a chrobáků se mění s měsícem, sběr stan
   for(const month of [6,7,8,10,11])checkPopulation(insectHabitats(generate(5347,month)).sites,month)
 })
 
-test('Nová stanoviště zachovávají polohu původního mraveniště i všech rojů',()=>{
+test('Přelety a delší stezky zachovávají všechny motýly a původní počet dělnic',()=>{
   const {sites}=insectHabitats(generate(529,9))
-  const fixed=sites.filter(s=>s.kind==='nest'||s.kind==='midges')
-  // Reference positions from v1.0.53, before the second placement pass.
-  assert.deepEqual(fixed.map(s=>[s.kind,+s.x.toFixed(5),+s.z.toFixed(5)]),[
-    ['nest',9.92260,6.66144],
-    ['midges',-36.02301,-4.52082],
-    ['midges',-25.19772,1.63813],
-    ['midges',-8.83242,5.47883]
+  const butterflies=sites.filter(s=>s.kind==='butterfly')
+  // Reference locations and population before the longer routes.
+  assert.deepEqual(butterflies.map(s=>[+s.x.toFixed(5),+s.z.toFixed(5)]),[
+    [-1.49761,8.79023],[24.87653,6.50740],[-6.64337,-32.86506],[7.62936,42.46600],
+    [-34.11438,7.92678],[41.39704,-9.40005],[37.82447,-22.65645],[-17.47159,2.37521]
   ])
+  assert.equal(colonyWorkers(sites.find(s=>s.kind==='nest')).workers.length,155+36)
+  assert.ok(sites.filter(s=>s.kind==='bee'&&pathDist(s.x,s.z)<1.9).length>=2)
+  assert.ok(sites.some(s=>s.kind==='midges'&&pathDist(s.x,s.z)<.2))
 })
 
 test('Proud mravenců vede souvisle z pěšiny k jehličnanu a projde jím hráč i mezi kládami',()=>{
   const data=readFileSync(new URL('../dist/art/les.bin',import.meta.url))
   const models=readModels(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+  let crossings=0,logs=0
   for(const seed of [529,624,181]){
     const world=generate(seed,9),growth=insectCover()
     const detail=landscape(new Scene(),world,{shadow(){}},{},{models,maps:{}},growth)
-    const {sites}=insectHabitats(world,detail.occupied,growth),barriers=[...obstacles(world),...detail.obstacles]
+    const {sites}=insectHabitats(world,detail.occupied,growth,detail.hosts),barriers=[...obstacles(world),...detail.obstacles]
     checkPopulation(sites,9)
+    for(const s of sites.filter(s=>s.bark)){
+      logs++
+      assert.ok(s.span>.14&&s.bark.every(Number.isFinite))
+      assert.ok(detail.hosts.some(h=>h.key==='timber'&&distance(h,s)<1.1))
+    }
     const colonies=sites.filter(s=>s.kind==='nest')
     assert.ok(colonies.length>=1&&colonies.length<=2)
     for(const s of colonies){
       assert.ok(world.trees.some(t=>['borovice','smrk'].includes(t.type)&&distance(s,t)<2.1))
       assert.ok(moisture(s.x,s.z)<=.62&&pathDist(s.x,s.z)>2)
       let p=antPath(s,1)
-      assert.ok(pathDist(p.x,p.z)<.001)
-      assert.ok(distance(p,s)>3&&distance(p,s)<5.3)
+      const edge=pathDist(p.x,p.z)
+      assert.ok(edge<.001||edge>=.84)
+      if(edge>=.84)crossings++
+      assert.ok(distance(p,s)>3&&distance(p,s)<7.2)
+      let closest=edge
       for(let j=99;j>=0;j--){
         const q=antPath(s,j/100)
+        closest=Math.min(closest,pathDist(q.x,q.z))
         assert.ok(clearLine(p,q,barriers,.26))
         assert.ok(world.finds.every(f=>distance(f,q)>.32))
         p=q
       }
+      assert.ok(closest<.06)
       assert.equal(distance(p,s),0)
     }
     detail.dispose()
   }
+  assert.ok(crossings>0&&logs>0)
 })
 
 test('Mravenci se rozcházejí do stran, zastavují a vracejí se k hnízdu různými oblouky',()=>{
@@ -122,36 +139,44 @@ test('Pohyb dělnic nezávisí na snímkové frekvenci a při pauze se zastaví'
   assert.deepEqual(slow.workers,fast.workers)
 })
 
-test('Čmelák letí hlavou napřed, přibrzdí ve vzduchu a dosedne na stejný květ',()=>{
-  const flower=new Scene()
-  const fly=insectModels({babocka:new Texture()},529,[]).bee(flower)
-  const insect=flower.children[1],forward=new Vector3(),previous=new Vector3(),step=new Vector3()
-  const sides=new Set()
-  for(const startTime of [2.4,4.1]){
-    fly(startTime,0)
-    const rest=insect.position.clone()
-    previous.copy(rest)
-    let flight=0,backwards=0,hover=0,highest=0
-    for(let frame=1;frame<=Math.round(beeDuration*60);frame++){
-      const age=frame/60
-      fly(startTime+age,age)
-      step.subVectors(insect.position,previous)
-      previous.copy(insect.position)
-      // Geometry is in millimetres. Check the travel direction on the
-      // moving sections, allowing a pivot while hovering or landing.
-      assert.ok(step.length()<6)
-      if(step.length()>1.3){
-        flight++
-        if(step.dot(forward.set(1,0,0).applyQuaternion(insect.quaternion))<0)backwards++
-      }
-      if(step.length()<.7&&insect.position.y>55)hover++
-      if(age===2.5)sides.add(Math.sign(insect.position.z))
-      highest=Math.max(highest,insect.position.y-rest.y)
+test('Čmelák letí hlavou napřed, prolétne kolem hráče a dosedá na různé květy',()=>{
+  const root=new Scene(),scale=.00113
+  const site={x:0,z:0,phase:1,flowers:[{x:0,z:0},{x:1.55,z:0},{x:.74,z:1.2}]}
+  const fly=insectModels({babocka:new Texture()},529,[]).bee(root,()=>0,scale,site)
+  const state={player:{x:.83,z:.63,yaw:0},dt:1/60}
+  const forward=new Vector3(),previous=new Vector3(),step=new Vector3(),landed=new Set()
+  let flight=0,backwards=0,hover=0,passed=false
+  for(let frame=0;frame<1200;frame++){
+    const insect=fly(frame/60,0,state)
+    const p=insect.position.clone().multiplyScalar(scale)
+    step.subVectors(p,previous)
+    previous.copy(p)
+    assert.ok(step.length()<.04)
+    if(step.length()>.004){
+      flight++
+      if(step.dot(forward.set(1,0,0).applyQuaternion(insect.quaternion))<0)backwards++
     }
-    assert.ok(highest>95&&hover>5&&flight>165&&backwards<flight*.07)
-    assert.ok(rest.distanceTo(insect.position)<4)
+    if(!state.air)landed.add(site.flowers.findIndex(f=>distance(f,p)<.01))
+    if(step.length()<.0015&&p.y>.05)hover++
+    if(p.y>.45&&distance(p,state.player)<.75)passed=true
   }
-  assert.equal(sides.size,2)
+  assert.ok(passed&&hover>5&&flight>200&&backwards<flight*.07)
+  assert.deepEqual(landed,new Set([0,1,2]))
+})
+
+test('Chrobák přejde mezi kraji pěšiny a drží se povrchu oběma směry',()=>{
+  const root=new Scene(),scale=.00138,site={phase:0,span:1.23}
+  const base=(x,z)=>.16*x-.13*z
+  const move=insectModels({babocka:new Texture()},529,[]).beetle(root,base,scale)
+  const xs=[]
+  for(let i=0;i<400;i++){
+    const walk=i/10
+    const bug=move(walk,100,{walk,site})
+    const {x,y,z}=bug.position
+    assert.ok(Math.abs(y-base(x,z)-.6)<.01)
+    xs.push(x*scale)
+  }
+  assert.ok(Math.min(...xs)<-1&&Math.max(...xs)>1)
 })
 
 test('Vzlet při přiblížení, pohyb dělnic po stezce, fotorežim a omezení vzdálených modelů',()=>{
@@ -177,6 +202,27 @@ test('Vzlet při přiblížení, pohyb dělnic po stezce, fotorežim a omezení 
   assert.ok(body.getWorldPosition(position).equals(fixed))
   for(let i=0;i<130;i++)move(p)
   assert.ok(Math.abs(body.getWorldPosition(position).y-y)<.002)
+  // Approach sideways. The two halves must move either side of the
+  // walker, then re-form the same swarm with all twenty midges.
+  const swarm=sites.find(p=>p.kind==='midges')
+  const flies=get('midges').children[0].children[0]
+  function spread(){
+    const xs=[]
+    assert.equal(flies.count,40)
+    for(let i=0;i<flies.count;i+=2){
+      position.fromArray(flies.instanceMatrix.array,i*16+12).applyMatrix4(flies.matrixWorld)
+      xs.push(position.x-swarm.x)
+    }
+    return xs
+  }
+  const walker={...swarm,z:swarm.z+1.4,yaw:Math.PI/2}
+  move(walker)
+  assert.ok(spread().every(x=>Math.abs(x)<.2))
+  walker.z=swarm.z+.9
+  for(let i=0;i<12;i++)move(walker)
+  assert.ok(spread().filter(x=>x<-.17).length>=8&&spread().filter(x=>x>.17).length>=8)
+  for(let i=0;i<60;i++)move(walker)
+  assert.ok(spread().every(x=>Math.abs(x)<.2))
   for(const site of sites){
     move(site)
     scene.traverseVisible(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite)))
