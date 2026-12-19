@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lesní výprava · Houby v lese</title>
+<style>
+/*FONTS*/
+*{box-sizing:border-box}
+:root{--ink:#19392f;--dim:#51665a;--edge:#d6ceb7;--fir:#164936;--gold:#ffda90;--paper:#fbf6e8;--rust:#994926;color:var(--ink);background:#f1eddf;font:620 16px/1.45 Nunito,sans-serif}
+body,figure,h1,h2,p{margin:0}
+header{background:#113a2c;color:#fff4d9}
+.wrap{width:min(94%,1410px);margin:auto}
+header .wrap,.heading,nav,.options,.controls,.brand,.headings,.strip,.under{display:flex;align-items:center;gap:12px}
+header .wrap,.heading,.controls,.under{justify-content:space-between}
+header .wrap{padding:13px 0}
+.brand{font:550 22px Fraunces,Georgia,serif}
+.brand svg{height:30px}
+.eyebrow,header small,.tag,.counter{letter-spacing:1.55px;font-weight:850;font-size:12px;text-transform:uppercase}
+header small{color:var(--gold)}
+h1,h2{font:520 clamp(27px,2.7vw,39px)/1.14 Fraunces,Georgia,serif;letter-spacing:-.7px}
+h2{font-size:28px}
+button{color:inherit;border:1px solid transparent;background:none;font:800 15px/1.24 Nunito,sans-serif;cursor:pointer;border-radius:22px;min-height:40px;padding:8px 15px}
+button:hover{background:#e2decc}
+button:focus-visible,input:focus-visible{outline:3px solid #bc7839;outline-offset:3px}
+button[aria-pressed=true]{color:white;background:var(--fir)}
+button:disabled{opacity:.5;cursor:default}
+.heading{padding:19px 0;flex-wrap:wrap}
+nav{gap:4px;flex-wrap:wrap}
+nav button{border-color:var(--edge)}
+main{padding-bottom:30px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) clamp(278px,24vw,334px);gap:22px}
+#view,.panel,.thumb,.tile{border:1px solid var(--edge);border-radius:14px;overflow:hidden}
+#view{position:relative;background:#173226;aspect-ratio:1.6;align-self:start;--left:50%}
+#view img{position:absolute;width:100%;height:100%;inset:0;object-fit:cover}
+#then{clip-path:inset(0 calc(100% - var(--left)) 0 0)}
+.tag{position:absolute;top:15px;left:15px;display:inline-flex;align-items:center;gap:7px;color:var(--paper);background:#0b241dcc;padding:6px 12px;border-radius:5px;font-size:11px;pointer-events:none}
+#label{left:auto;right:15px;background:#fff5daed;color:#173c2f}
+#ruler{position:absolute;top:0;bottom:0;left:var(--left);width:2px;box-shadow:0 0 5px #0f20149c;background:#fff6e3;pointer-events:none}
+#ruler span{display:grid;place-items:center;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--paper);color:#163f2e;font-size:21px;border-radius:50%;width:40px;height:40px;box-shadow:0 1px 5px #102f2180}
+#slide{position:absolute;inset:0;width:100%;height:100%;cursor:ew-resize;opacity:0;margin:0}
+#view:focus-within{outline:3px solid #bc7839;outline-offset:2px}
+.panel{display:flex;flex-direction:column;justify-content:center;gap:14px;padding:clamp(14px,1.6vw,24px);background:#fcf7e9}
+.eyebrow{color:var(--rust)}
+.options{flex-direction:column;gap:7px;align-items:stretch}
+.options button{border-radius:10px;text-align:left;display:flex;align-items:center;gap:12px;border-color:#d7cfb9;padding:12px}
+.options i{border-radius:50%;width:32px;height:32px;display:grid;place-items:center;flex:none;color:var(--fir);background:#e7ebd8;font:730 17px Fraunces,serif}
+.options small{display:block;color:var(--dim);font-size:13px;font-weight:620;line-height:1.33;margin-top:3px}
+.options button[aria-pressed=true] small{color:#e0e9d8}
+.options button[aria-pressed=true] i{background:var(--gold)}
+#split{border-color:#8e9c85;border-radius:8px}
+.controls{margin:14px 0 10px}
+.controls nav{gap:5px}
+.controls button{font-size:14px;min-height:36px;border-color:#b1b8a2}
+.counter,.under{color:var(--dim)}
+#number{white-space:nowrap}
+.strip{gap:11px;align-items:stretch}
+.thumb{position:relative;padding:0;flex:1;background:#183c2d;border:2px solid transparent;border-radius:10px}
+.thumb img{width:100%;height:clamp(76px,8.5vw,120px);display:block;object-fit:cover}
+.thumb b{position:absolute;inset:auto 0 0;text-align:left;color:white;background:linear-gradient(transparent,#071f18ce);padding:19px 12px 9px}
+.thumb[aria-pressed=true]{border-color:#fff6db;box-shadow:0 0 0 3px var(--fir)}
+.under{margin:14px 1px 0;font-size:14px}
+.under button{border-color:#a6af98}
+.under span{max-width:76ch}
+#all{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tile{display:block;position:relative;cursor:zoom-in;padding:0;background:#254331}
+.tile img{display:block;width:100%;aspect-ratio:1.6}
+.tile:hover{outline:2px solid var(--fir)}
+[hidden]{display:none!important}
+#sheet{padding:22px 0}
+#sheet h1{font-size:35px}
+#sheet .matrix{display:grid;margin-top:18px;gap:7px 10px;grid-template-columns:174px repeat(3,minmax(0,1fr));align-items:stretch}
+#sheet .row{display:flex;justify-content:center;flex-direction:column;gap:6px;padding:8px 10px 8px 0}
+#sheet .row strong{font:540 22px/1.14 Fraunces,Georgia,serif}
+#sheet .row p{font-size:14px;color:var(--dim)}
+#sheet img{display:block;width:100%;border-radius:8px}
+#sheet .headings{font:540 22px Fraunces,Georgia,serif;justify-content:center;padding-bottom:4px}
+#sheet .row:last-of-type{background:none}
+@media(min-width:1000px) and (max-height:850px){.wrap{max-width:min(1370px,calc(124vh + 200px))}.thumb img{height:90px}.panel{gap:12px;padding:16px}.options button{padding:10px}.heading{padding:14px 0}}
+@media(max-width:1050px){
+.stage{gap:12px;grid-template-columns:minmax(0,1fr) 248px}.panel{gap:8px;padding:12px}.options button{padding:9px;gap:8px}.options small{font-size:12px}.panel h2{font-size:23px}.options i{width:26px;height:26px}.options{gap:5px}
+}
+@media(max-width:890px){
+.stage{display:flex;flex-direction:column}#view{width:100%}.panel{display:grid;grid-template-columns:1fr auto;align-items:center}.panel h2{display:none}.options{grid-column:1/-1;flex-direction:row;order:3;display:grid;grid-template-columns:1fr 1fr}.options button{font-size:14px}.heading{padding:14px 0}.heading nav{gap:4px}.heading nav button,.controls button{padding:7px 11px;font-size:14px}#split{min-height:32px;padding:6px 10px;font-size:13px}.under{flex-wrap:wrap}.strip{gap:7px}.thumb b{font-size:13px;padding:14px 7px 7px}.tag{top:9px;left:9px;padding:5px 8px;font-size:9px;letter-spacing:1px}#label{right:9px}
+}
+@media(max-width:580px){
+header small{font-size:9px;letter-spacing:.8px}.brand{font-size:17px;gap:6px}.brand svg{height:23px}header .wrap{padding:10px 0}
+.heading{gap:10px}.heading nav{width:100%;justify-content:space-between}.heading nav button{flex:1;min-height:34px;padding:6px 4px;font-size:14px}
+.panel{padding:9px}.panel .eyebrow{font-size:10px;letter-spacing:.6px}.options button{font-size:13px;gap:6px;padding:8px 6px}.options small{font-size:11px}.options i{width:21px;height:21px;font-size:13px}
+.controls{margin:12px 0 9px}.counter{font-size:10px;letter-spacing:.65px}.controls nav{gap:3px}.controls button{padding:6px 9px;font-size:12px;min-height:32px}.thumb img{height:76px}.thumb b{font-size:12px}#all{grid-template-columns:1fr}.under{font-size:13px}.under button{min-height:32px;font-size:13px}
+}
+</style>
+<body>
+<header><div class="wrap"><div class="brand"><svg viewBox="0 0 39 36" fill="none" stroke="#efd297" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19C3 10 10 4 21 4c8 0 15 6 15 13-7 4-25 5-33 2Z M15 21c1 6-4 9-2 11 2 2 11 1 13-1s-3-7-3-11M8 14c2-3 5-5 8-5M8 24l4-1M28 22l4 2"/></svg>Lesní výprava</div><small>Srovnání v lese</small></div></header>
+<main class="wrap">
+<section id="gallery">
+  <div class="heading"><h1 id="name">Bedla vysoká</h1><nav id="species" aria-label="Druh houby"></nav></div>
+  <div class="stage">
+    <figure id="view"><img id="photo"><img hidden id="then"><span class="tag" hidden id="before">Ve hře</span><span class="tag" id="label">Ve hře</span><div id="ruler" hidden><span>↔</span></div><input hidden type="range" min="0" max="100" value="50" id="slide" aria-label="Hranice mezi aktuální hrou a návrhem"></figure>
+    <aside class="panel">
+      <div class="eyebrow">Vzhled ve hře</div>
+      <h2>Světlo a hlína</h2>
+      <div class="options" id="options"></div>
+      <button id="split">Porovnat s hrou</button>
+    </aside>
+  </div>
+  <div id="all" hidden></div>
+  <div class="controls"><div id="number" class="counter"></div><nav id="layout" aria-label="Rozložení"><button id="one">Jeden záběr</button><button id="grid">Všechny varianty</button></nav></div>
+  <div class="strip" id="views"></div>
+  <div class="under"><span id="hint"></span><button id="expand">Celá obrazovka ⤢</button></div>
+</section>
+<section id="sheet" hidden></section>
+</main>
+<script>
+const frames=/*FRAMES*/
+const $=s=>document.querySelector(s)
+const titles=['Bedla vysoká','Klouzek obecný','Hřib žlutomasý · babka']
+const short=['Bedla','Klouzek','Babka']
+const looks=['Ve hře','Stín korun','Hlína u země','Stín i hlína']
+const tips=['Současná podoba bez úprav.','Světlo na houbě reaguje na stín stromů.','Na spodku třeně ulpívá hlína. Klobouk zůstává stejný.','Stín stromů, jemné stopy hlíny a tmavší báze třeně.']
+const captions=[['U pěšiny','Na mýtině','V podřepu'],['Ve stínu','U borovice','V podřepu'],['V jehličí','Mezi listy','V podřepu']]
+const letters=['0','A','B','C']
+const labels=looks.map((s,i)=>i?letters[i]+' · '+s:s)
+let species=0,scene=0,version=0,split=false,grid=false
+function button(parent,html,action,cls=''){
+  const b=document.createElement('button');b.innerHTML=html;b.className=cls;b.onclick=action;$(parent).append(b);return b
+}
+const tabs=short.map((s,i)=>button('#species',s,()=>{species=i;draw()}))
+const options=looks.map((s,i)=>button('#options','<i>'+letters[i]+'</i><span>'+s+'<small>'+tips[i]+'</small></span>',()=>choose(i)))
+const thumbs=[0,1,2].map(i=>button('#views','<img alt=""><b></b>',()=>{scene=i;draw()},'thumb'))
+const tiles=labels.map((s,i)=>button('#all','<img alt=""><span class="tag">'+s+'</span>',()=>{grid=false;split=false;choose(i)},'tile'))
+function active(b,yes){b.setAttribute('aria-pressed',String(yes))}
+function choose(i){version=i;if(i===0)split=false;draw()}
+function draw(){
+  const imgs=frames[species][scene]
+  $('#name').textContent=titles[species]
+  $('#number').textContent='Záběr '+(1+scene)+' / 3'
+  tabs.forEach((b,i)=>active(b,i===species))
+  options.forEach((b,i)=>active(b,i===version))
+  thumbs.forEach((b,i)=>{
+    active(b,i===scene)
+    b.querySelector('img').src=frames[species][i][0]
+    b.querySelector('b').textContent=captions[species][i]
+  })
+  $('#photo').src=imgs[version];$('#photo').alt=titles[species]+' · '+captions[species][scene]+' · '+labels[version]
+  $('#label').textContent=labels[version]
+  $('#then').src=imgs[0];$('#then').alt=titles[species]+' ve hře'
+  for(const key of ['#then','#before','#slide','#ruler'])$(key).hidden=!split
+  $('#split').textContent=split?'Skrýt předěl':'Porovnat s hrou'
+  active($('#split'),split)
+  $('.stage').hidden=grid;$('#all').hidden=!grid
+  if(grid)tiles.forEach((b,i)=>b.querySelector('img').src=imgs[i])
+  active($('#grid'),grid);active($('#one'),!grid)
+  $('#hint').textContent=grid?'Vyber záběr pro zobrazení ve větším rozlišení.':split?'Posouvej předěl po snímku. Vlevo je aktuální hra, vpravo vybraný návrh.':'Přepínej klávesami 0, A, B, C. Šipkami projdeš další záběry.'
+}
+$('#split').onclick=()=>{if(!version)version=3;split=!split;draw()}
+$('#slide').oninput=e=>$('#view').style.setProperty('--left',e.target.value+'%')
+$('#one').onclick=()=>{grid=false;draw()}
+$('#grid').onclick=()=>{grid=true;split=false;draw()}
+$('#expand').hidden=!document.fullscreenEnabled
+$('#expand').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+document.onfullscreenchange=()=>$('#expand').textContent=document.fullscreenElement?'Zavřít celou obrazovku':'Celá obrazovka ⤢'
+document.onkeydown=e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.target===$('#slide'))return
+  const i=letters.indexOf(e.key.toUpperCase())
+  if(i>=0){grid=false;choose(i)}
+  if(['ArrowRight','ArrowLeft'].includes(e.key)){scene=(scene+(e.key==='ArrowRight'?1:2))%3;draw()}
+}
+function overview(current){
+  $('#gallery').hidden=true
+  const sheet=$('#sheet')
+  sheet.hidden=false
+  sheet.innerHTML='<h1>'+(current?'Houby v současné hře':'Jak se mění houby ve stínu')+'</h1><div class="matrix"><div></div>'+['Bedla vysoká','Klouzek obecný','Babka'].map(s=>'<div class="headings">'+s+'</div>').join('')+'</div>'
+  const rowNames=current?['Ve stínu','Na světle','V podřepu']:looks
+  for(let i=0;i<rowNames.length;i++){
+    const row=document.createElement('div')
+    row.className='row'
+    row.innerHTML=(current||!i?'':'<div class="eyebrow">Varianta '+letters[i]+'</div>')+'<strong>'+rowNames[i]+'</strong>'+(current?'':'<p>'+tips[i]+'</p>')
+    $('.matrix').append(row)
+    for(let j=0;j<3;j++){
+      const img=new Image()
+      img.src=frames[j][current?i:0][current?0:i];img.alt=titles[j]+' · '+rowNames[i];$('.matrix').append(img)
+    }
+  }
+}
+draw()
+if(['#porovnani','#dnes'].includes(location.hash))overview(location.hash==='#dnes')
+</script></body></html>

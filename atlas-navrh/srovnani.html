@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas hub · Druhý návrh</title>
+<style>
+/*FONTS*/
+*{box-sizing:border-box}
+:root{--ink:#19392e;--muted:#58695d;--rule:#d8d1bc;--paper:#f8f2e1;--rust:#97432b;font:600 16px/1.45 Nunito,sans-serif;color:var(--ink);background:#eee9d9}
+body,h1,h2,p,figure{margin:0}
+header{background:#123a2d;color:#fff4d8}
+.wrap,main{width:min(94%,1210px);margin:auto}
+.wrap,.top,.tools,.group,.bottom,.pair,.boardLabel,.heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wrap{padding:14px 0}
+.brand{display:flex;align-items:center;gap:12px;font:550 22px Fraunces,Georgia,serif}
+.brand svg{height:30px}
+header small,figcaption,.eyebrow,.boardLabel{font-size:12px;text-transform:uppercase;letter-spacing:1.75px;font-weight:850}
+header small{color:#eac67e}
+main{padding:19px 0 24px}
+button,select{background:transparent;font:750 15px Nunito,sans-serif;color:inherit;cursor:pointer;border:1px solid transparent;border-radius:20px;padding:8px 14px;min-height:38px;white-space:nowrap}
+select{max-width:100%;border:1px solid #879887;background:#faf6e9;padding-right:25px}
+button:hover,select:hover{background:#e2dcc7}
+button[aria-pressed=true],button.on{color:white;background:#225742}
+button:focus-visible,select:focus-visible,figure:focus-visible{outline:3px solid #ca8739;outline-offset:3px}
+.group{gap:3px;justify-content:flex-start;flex-wrap:wrap}
+#overview,#back{border-color:#97a494}
+.top{margin-bottom:15px;flex-wrap:wrap}
+.heading{justify-content:flex-start;gap:18px}
+h1{font:520 clamp(27px,3vw,40px)/1.16 Fraunces,Georgia,serif;letter-spacing:-.7px}
+#latin{font:italic 17px Georgia,serif;color:var(--muted);margin:3px 0 0}
+.sheet{background:var(--paper);border:1px solid #dbd3bc;border-radius:14px;box-shadow:0 3px 0 #d9d0b8,0 12px 30px #4e452710;overflow:hidden}
+.tools{flex-wrap:wrap;padding:16px 24px;border-bottom:1px solid var(--rule)}
+.pair{position:relative;gap:0;justify-content:stretch;touch-action:none;cursor:grab}
+.pair:active{cursor:grabbing}
+.pair:focus-visible{outline:2px solid #ca8739;outline-offset:-2px}
+.pair:after{content:'';position:absolute;inset:0 auto 0 50%;background:var(--rule);width:1px}
+figure{position:relative;width:50%;height:clamp(340px,51vh,580px);overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+figcaption{position:absolute;top:15px;left:20px;z-index:1;background:#e6dfcd;color:#5a564d;padding:5px 13px;border-radius:5px}
+figcaption.new{background:#dce7d6;color:#18462e}
+.bottom{border-top:1px solid var(--rule);padding:11px 20px;flex-wrap:wrap}
+#zoom button{font:500 24px/1 Nunito;padding:4px 11px}
+#zoom output{min-width:55px;text-align:center;font-size:14px}
+.hint{color:var(--muted);font-size:14px}
+footer{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;margin:19px 2px 0}
+footer p{max-width:780px}
+a{color:var(--ink);text-underline-offset:4px}
+#reference{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:180px;font-size:14px}
+#notes{color:#354e3e}
+#loading{margin:100px auto;text-align:center}
+.eyebrow{display:block;color:var(--rust);margin-bottom:4px}
+figcaption:has(select){padding:0;background:none}
+#baseline{background:#e6dfcd;color:#504c41;border:0;border-radius:5px;font:inherit;letter-spacing:inherit;text-transform:uppercase;padding:4px 7px;min-height:28px}
+#board{display:grid;gap:12px}
+#board article{display:grid;grid-template-columns:21% repeat(3,minmax(0,1fr));align-items:stretch;background:var(--paper);border-radius:11px;overflow:hidden;border:1px solid #d5cdb6;cursor:pointer}
+#board article:hover,#board article:focus-visible{border-color:#50795e}
+h2{font:520 25px/1.1 Fraunces,Georgia,serif;letter-spacing:-.4px}
+#board .description{align-self:center;padding:18px 22px}
+#board p{font-size:15px;margin-top:12px;color:#526357}
+#board .sample{border-left:1px solid var(--rule);min-width:0}
+.boardLabel{justify-content:center;padding:15px 0 2px;color:var(--muted)}
+.sample:last-child{background:#eaf0df}
+.sample:last-child .boardLabel{color:#176442}
+#board img{display:block;width:100%;aspect-ratio:1.26;object-fit:cover}
+[hidden]{display:none!important}
+@media(max-width:900px){.top{gap:8px}.hint{display:none}.tools,.bottom{padding:12px}.group{gap:1px}button,select{font-size:14px;padding:7px 10px}.brand{font-size:20px}#board h2{font-size:20px}}
+@media(max-width:680px){
+header small{font-size:9px;letter-spacing:1px;max-width:92px;text-align:right}.brand{font-size:clamp(14px,4.35vw,17px);gap:6px;white-space:nowrap}.brand svg{height:23px}
+main{padding:11px 0}.top{margin-bottom:10px}.tools{gap:9px}
+.bottom{justify-content:center;gap:5px}#species{flex:1;min-width:0}#species button{display:none}select{max-width:100%}
+figure{height:clamp(210px,65vw,320px)}figcaption{left:10px;top:10px;font-size:10px}
+header .wrap{padding:12px 0}footer{flex-direction:column;gap:8px;font-size:15px}
+#reference{align-items:flex-start}#board article{grid-template-columns:repeat(3,minmax(0,1fr))}
+#board .description{grid-column:1/-1;padding:13px;border-bottom:1px solid var(--rule)}
+#board p{font-size:14px;margin-top:3px}
+#board .boardLabel{font-size:clamp(9px,2.4vw,11px);letter-spacing:.3px;padding:10px 0}
+#board img{aspect-ratio:1.08;object-fit:contain}
+#baseline{font-size:10px;letter-spacing:.6px;padding:3px}
+#latin{font-size:15px}.top select{width:100%}.tools h1{font-size:26px}
+}
+@media(max-width:365px){.brand svg{display:none}#overview{font-size:12px;padding:7px}#choose{font-size:13px;padding:7px 4px}}
+</style>
+<body>
+<header><div class="wrap"><div class="brand"><svg viewBox="0 0 39 36" fill="none" stroke="#efd297" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19C3 10 10 4 21 4c8 0 15 6 15 13-7 4-25 5-33 2Z M15 21c1 6-4 9-2 11 2 2 11 1 13-1s-3-7-3-11M8 14c2-3 5-5 8-5M8 24l4-1M28 22l4 2"/></svg>Lesní výprava <span style="opacity:.45">/</span> Atlas hub</div><small>Druhý návrh</small></div></header>
+<main>
+<p id="loading">Načítám oba modely…</p>
+<section id="viewer" hidden>
+<div class="top"><div class="group" id="species"><select aria-label="Druh houby" id="choose"></select></div><button id="overview">Přehled změn ↗</button></div>
+<div class="sheet">
+<div class="tools"><div><h1></h1><p id="latin"></p></div><div class="group" id="age" aria-label="Podoba plodnice"></div></div>
+<div class="pair" tabindex="0" role="group" aria-label="Táhni nebo použij šipky pro společné otáčení modelů"><figure><figcaption><select aria-label="Verze vlevo" id="baseline"><option value="before">Původní</option><option value="first" selected>První návrh</option></select></figcaption></figure><figure><figcaption class="new">Nyní</figcaption></figure></div>
+<div class="bottom"><div class="group" id="angles"><button>Z boku</button><button>Shora</button><button>Zespodu</button></div><div class="hint">Tažením otáčíš oba modely současně.</div><div class="group" id="zoom"><button aria-label="Oddálit">−</button><output>100 %</output><button aria-label="Přiblížit">+</button><button id="reset" aria-label="Obnovit pohled">↺</button></div></div>
+</div>
+<footer><div><span class="eyebrow">Čeho si všimnout</span><p id="notes"></p></div><div id="reference"><a id="myko" rel="noopener" target="_blank">Atlas ČMS ↗</a><a id="photo" rel="noopener" target="_blank">Fotografie druhu ↗</a></div></footer>
+</section>
+<section id="summary" hidden><div class="top"><h1>Čtyři upravené modely</h1><button id="back">Zpět do 3D</button></div><div id="board"></div></section>
+</main>
+<script>/*APP*/</script></body></html>

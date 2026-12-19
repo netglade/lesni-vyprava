@@ -1,0 +1,102 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {Scene,Raycaster,Vector3} from '../dist/vendor/three.module.min.js'
+import {generate,elevation,start,random} from '../dist/ecology.js'
+import {wildlife} from '../dist/wildlife.js'
+
+const player=()=>({...start,yaw:-.065,y:elevation(start.x,start.z)+1.32})
+test('Zvěř vzniká až při průchodu, klid, focení a sběr nespouštějí nové setkání',()=>{
+  const scene=new Scene(),p=player(),fauna=wildlife(scene,generate(5563,9),{})
+  const creatures=scene.children[0]
+  for(let i=0;i<120000;i++){
+    const paused=i>80000
+    p.photo=i>40000&&!paused
+    if(p.photo||paused)p.x=(i%2)*.03
+    fauna.move(p,.2*i,paused)
+  }
+  assert.equal(creatures.children.length,0)
+  assert.equal(fauna.preview('other',p,0),0)
+  fauna.dispose()
+  assert.equal(scene.children.length,0)
+})
+
+test('Srnka, zajíc a pták překonají volný průsek, při focení zůstanou v klidu a nepřijímají zásahy',()=>{
+  const scene=new Scene(),w=generate(490123,9),p=player(),fauna=wildlife(scene,w,{})
+  for(const kind of ['deer','bird','hare']){
+    let time=0
+    const duration=fauna.preview(kind,p,time)
+    assert.ok(duration>1&&duration<5)
+    const animal=scene.children[0].children.find(node=>node.visible)
+    if(kind==='hare')assert.equal(animal.name,'hare')
+    const start=animal.position.clone()
+    const frame=duration/121
+    for(let i=1;i<=120;i++){
+      fauna.move(p,time+=frame)
+      animal.updateMatrixWorld(true)
+      const {x,z}=animal.position
+      for(const tree of w.trees)assert.ok((tree.x-x)**2+(tree.z-z)**2>tree.r**2)
+      if(i===60){
+        const position=animal.position.clone()
+        const ray=new Raycaster(new Vector3(x,animal.position.y+2,z),new Vector3(0,-1,0))
+        assert.deepEqual(ray.intersectObject(animal,true),[])
+        for(let j=0;j<20;j++)fauna.move({...p,photo:true},time+=frame)
+        for(let j=0;j<20;j++)fauna.move(p,time+=frame,true)
+        assert.deepEqual(animal.position,position)
+        animal.traverse(m=>{
+          assert.ok(m.matrixWorld.elements.every(Number.isFinite))
+          if(m.geometry){
+            const g=m.geometry
+            assert.ok(g.index.array.every(v=>v<g.attributes.position.count))
+            for(const a of Object.values(g.attributes))assert.ok(a.array.every(Number.isFinite))
+          }
+        })
+      }
+    }
+    assert.ok(animal.position.distanceTo(start)>(kind==='hare'?8.8:11))
+    fauna.move(p,time+frame*2)
+    assert.equal(animal.visible,false)
+  }
+  fauna.dispose()
+  assert.equal(scene.children.length,0)
+})
+
+test('První setkání přijdou brzy, další mají delší rozestupy měřené chůzí',()=>{
+  const scene=new Scene(),p=player(),w=generate(490123,9)
+  const fauna=wildlife(scene,w,{},[],random(55))
+  const sightings={bird:[],hare:[],deer:[]}
+  let prev=null
+  for(let i=0;i<=7200;i++){
+    p.x=start.x+.02*(i%2)
+    fauna.move(p,i*.125)
+    const active=scene.children[0].children.filter(m=>m.visible)
+    assert.ok(active.length<=1)
+    const name=active[0]?.name
+    if(name&&name!==prev){
+      sightings[name==='jay'||name==='blackbird'?'bird':name].push(i*.125)
+    }
+    prev=name
+  }
+  for(const [kind,firstMin,firstMax,min,max] of [
+    ['bird',15,30,45,90],['hare',60,90,180,360],['deer',110,130,300,600]
+  ]){
+    const times=sightings[kind]
+    assert.ok(times.length>=2,kind)
+    assert.ok(times[0]>=firstMin&&times[0]<=firstMax+.125,kind+' '+times)
+    for(let i=1;i<times.length;i++){
+      const gap=times[i]-times[i-1]
+      assert.ok(gap>=min&&gap<=max+4,kind+' '+gap)
+    }
+  }
+  fauna.dispose()
+})
+
+test('Při pohledu do země se setkání odloží a po zvednutí hlavy se zkusí znovu',()=>{
+  const scene=new Scene(),p=player(),fauna=wildlife(scene,generate(490123,9),{},[],random(123))
+  for(let i=0;i<=1400;i++){
+    p.x=start.x+.015*(i%2);p.pitch=i<1350?-1.42:0
+    fauna.move(p,i*.1)
+    if(i<1350)assert.equal(scene.children[0].children.length,0)
+  }
+  assert.ok(scene.children[0].children.length>0)
+  fauna.dispose()
+})

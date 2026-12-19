@@ -1,0 +1,535 @@
+import * as T from './vendor/three.module.min.js'
+import {elevation,random,sign,radius} from './ecology.js'
+import {lighting} from './light.js'
+
+const {PI,sin,cos,min,max,sqrt,abs,hypot,floor}=Math,TAU=2*PI
+const clip=x=>max(0,min(1,x))
+const smooth=(a,b,x)=>{const u=clip((x-a)/(b-a));return u*u*(3-2*u)}
+const mix=(a,b,t)=>a+(b-a)*t
+const swatch=hex=>[(hex>>16)/255,(hex>>8&255)/255,(hex&255)/255]
+const shade=(c,k)=>c.map(x=>x*k)
+const tone=(a,b,t)=>a.map((x,i)=>mix(x,b[i],t))
+
+function group(parent,x=0,y=0,z=0){
+  const g=new T.Group()
+  g.position.set(x,y,z);parent.add(g)
+  return g
+}
+
+// All skin and feather colours pass through the same forest shadow and
+// atmospheric perspective as the trunks. No invisible meshes catch input.
+function surface(uniforms){
+  return new T.ShaderMaterial({side:T.DoubleSide,forceSinglePass:true,transparent:true,
+    uniforms:{...uniforms,visibility:{value:0}},
+    vertexShader:`
+    attribute vec3 pigment;
+    varying vec3 wp,N,base;
+    void main(){
+      wp=(modelMatrix*vec4(position,1.)).xyz;
+      N=normalize(mat3(modelMatrix)*normal);
+      base=pigment;
+      gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+    }`,
+    fragmentShader:lighting+`
+    varying vec3 wp,N,base;
+    uniform float visibility;
+    void main(){
+      if(visibility<.002)discard;
+      vec3 n=normalize(N);
+      if(!gl_FrontFacing)n=-n;
+      vec3 c=lambert(base,n,sunAt(wp,n)*.86,.94,.13);
+      float rim=1.-abs(dot(n,normalize(cameraPosition-wp)));
+      c+=base*max(0.,dot(n,sunVector))*rim*rim*.22;
+      gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),visibility);
+      #include <colorspace_fragment>
+    }`})
+}
+
+function mesh(parent,mat,p,c,ix){
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+  g.setAttribute('pigment',new T.Float32BufferAttribute(c,3))
+  g.setIndex(ix);g.computeVertexNormals()
+  const m=new T.Mesh(g,mat)
+  m.raycast=()=>{}
+  parent.add(m)
+  return m
+}
+
+// Cross sections run along the animal's sagittal plane, in metres. Staggered
+// colour rings leave the throat pale and put a darker line along the spine.
+function loft(parent,mat,sections,paint,n=16){
+  const p=[],c=[],ix=[]
+  for(let i=0;i<sections.length;i++){
+    const [x,y,h,w]=sections[i]
+    const a=sections[max(0,i-1)],b=sections[min(sections.length-1,i+1)]
+    const angle=Math.atan2(b[1]-a[1],b[0]-a[0])
+    for(let j=0;j<n;j++){
+      const u=cos(TAU*j/n),v=sin(TAU*j/n),z=w*v
+      p.push(x-h*u*sin(angle),y+h*u*cos(angle),z)
+      c.push(...paint(i,u,v))
+      if(i){
+        const q=i*n+j,r=i*n+(j+1)%n
+        ix.push(q-n,r-n,q,q,r-n,r)
+      }
+    }
+  }
+  return mesh(parent,mat,p,c,ix)
+}
+function oval(parent,mat,x,y,z,l,h,w,c){
+  const bands=Array.from({length:11},(_,i)=>{
+    const a=PI*i/10
+    return [-cos(a)*l,0,h*sin(a),w*sin(a)]
+  })
+  const m=loft(parent,mat,bands,()=>c,12)
+  m.position.set(x,y,z)
+  return m
+}
+
+// A contact patch stretches and softens during flight. Its vertices follow the
+// ground under the belly instead of tilting with the bounding animal.
+function groundShadow(root,mat,length,width){
+  const g=new T.PlaneGeometry(length,width,12,6).rotateX(-PI*.5)
+  const shadow=new T.ShaderMaterial({transparent:true,depthWrite:false,
+    uniforms:{visibility:mat.uniforms.visibility,strength:{value:0}},
+    vertexShader:`
+      varying vec2 st;
+      void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+    `,
+    fragmentShader:`
+      varying vec2 st;
+      uniform float strength,visibility;
+      void main(){
+        float r=length(st-.5);
+        gl_FragColor=vec4(.008,.006,.003,visibility*strength*(1.-smoothstep(.0,.49,r)));
+      }`})
+  const m=new T.Mesh(g,shadow);m.raycast=()=>{};root.add(m)
+  const p=g.attributes.position
+  return (terrain,air)=>{
+    for(let i=0;i<p.count;i++)p.setY(i,terrain(p.getX(i),p.getZ(i))+.014)
+    p.needsUpdate=true
+    shadow.uniforms.strength.value=.48-.25*air
+  }
+}
+
+// A different joint sequence for foreleg (elbow, carpus) and hind leg
+// (stifle, hock). The planted hoof travels backwards at ground speed in the
+// local frame, while the carpus folds and reaches ahead during suspension.
+function leg(root,mat,front,side,coat){
+  const z=side*(front?.071:.089),skin=shade(coat,side>0?.81:.70)
+  const dark=swatch(0x30271f)
+  function bone(length,profile,col){
+    const g=loft(root,mat,profile.map(([t,r,w])=>[t*length,0,r,w||r*.83]),(i,u)=>shade(col,.91+.11*u),12)
+    return (a,b)=>{
+      const x=b[0]-a[0],y=b[1]-a[1]
+      g.position.set(a[0],a[1],z)
+      g.rotation.z=Math.atan2(y,x)
+      g.scale.x=hypot(x,y)/length
+    }
+  }
+  const upper=bone(.21,front?
+    [[-.15,0],[-.02,.051],[.25,.071],[.69,.050],[.95,.034],[1.09,.020],[1.13,0]]:
+    [[-.34,0],[-.15,.082],[.12,.111],[.41,.096],[.86,.053],[1.04,.034],[1.13,0]],skin)
+  const lower=bone(.24,[[-.14,0],[-.03,.034],[.24,front?.030:.045],[.77,.018],[1,.023],[1.08,0]],shade(skin,.93))
+  const cannon=bone(.202,[[-.09,0],[0,.021],[.2,.015],[.81,.013],[.96,.018],[1.07,0]],shade(skin,.86))
+  const toe=bone(.047,[[-.18,0],[.06,.018],[.52,.022],[.9,.015],[1,0]],dark)
+  const offset=(front?.79:.025)+side*.047
+  return (phase,stride,hip,terrain)=>{
+    const t=(phase-offset+1.5)%1-.5,stand=.076
+    const u=clip((t<0?t+1-stand:t-stand)/(1-2*stand)),a=u*PI
+    const anchor=front?.268:-.277
+    const dx=abs(t)<=stand?-stride*t:
+      stride*mix(-stand,stand,smooth(.10,.85,u))-(front?.12:.16)*sin(2*a)
+    const x=anchor+dx
+    const ground=terrain(x,z)
+    const lift=sin(a)*sin(a)*(front?.325:.296)
+    const foot=[x,ground+lift+.009]
+    const ankle=[x-.027-lift*.055,foot[1]+.044]
+    const direction=front?-1:1
+    const elbow=[hip[0]+direction*(front?.064:.103)+dx*.28,hip[1]-(front?.185:.201)+lift*.1]
+    const mx=ankle[0]-elbow[0],my=ankle[1]-elbow[1]
+    const d=max(.001,hypot(mx,my)),bend=min(.198,sqrt(max(.0005,.233*.233-d*d*.25)))
+    const knee=[elbow[0]+mx*.54+direction*bend*my/d,elbow[1]+my*.54-direction*bend*mx/d]
+    upper(hip,elbow);lower(elbow,knee);cannon(knee,ankle);toe(ankle,foot)
+  }
+}
+
+function roe(parent,mat,autumn){
+  const root=group(parent),body=group(root),neck=group(body,.238,.024)
+  const coat=tone(swatch(0xa5663b),swatch(0x796351),autumn)
+  const pale=swatch(0xe4d6b7),nose=swatch(0x211c19)
+  const fur=(i,u,v)=>shade(coat,.98+.085*cos(i*.83+u*1.72)-.19*max(0,u)**8+.022*sin(i*7+v*21))
+  loft(body,mat,[
+    [-.478,.006,0,0],[-.459,.006,.091,.068],[-.397,.006,.137,.116],
+    [-.319,.008,.163,.143],[-.221,.006,.15,.149],[-.124,.003,.136,.128],
+    [.006,-.012,.154,.136],[.126,-.027,.179,.148],[.223,-.019,.172,.147],
+    [.302,-.018,.148,.115],[.346,.002,.112,.088],[.386,.006,0,0]
+  ],(i,u,v)=>{
+    const rump=smooth(3.1,1.3,i+.58*u)*smooth(.78,.28,u)
+    const belly=smooth(-.59,-.98,u)*.61
+    return tone(fur(i,u,v),pale,max(rump,belly))
+  },24)
+  loft(neck,mat,[
+    [-.048,-.064,.095,.089],[.021,-.016,.121,.106],[.082,.054,.094,.084],
+    [.127,.108,.085,.068],[.16,.172,.074,.059],[.187,.235,.056,.053],[.193,.275,.038,.045]
+  ],(i,u,v)=>tone(fur(i,u,v),pale,smooth(-.52,-.96,u)*smooth(1,5,i)*.65))
+  const head=group(neck,.181,.235)
+  loft(head,mat,[
+    [-.047,.015,0,0],[-.027,.023,.052,.041],[.016,.025,.073,.064],
+    [.061,.014,.069,.061],[.096,-.003,.049,.048],[.142,-.02,.038,.036],
+    [.174,-.027,.033,.031],[.19,-.029,.022,.023],[.2,-.028,0,0]
+  ],(i,u,v)=>tone(shade(fur(i,u,v),1.-.24*smooth(3,6,i)),pale,
+    smooth(-.29,-.94,u)*.86+smooth(4,7,i)*.12))
+  oval(head,mat,.186,-.017,0,.022,.017,.031,nose)
+  const ears=[]
+  for(const s of [-1,1]){
+    oval(head,mat,.072,.022,s*.055,.019,.016,.009,swatch(0x74513c))
+    oval(head,mat,.075,.023,s*.061,.012,.010,.0065,swatch(0x171210))
+    oval(head,mat,.08,.026,s*.067,.0028,.0023,.0012,pale)
+    const ear=group(head,-.003,.065,.037*s)
+    loft(ear,mat,[[0,0,.013,.012],[.001,.038,.017,.026],[.001,.076,.013,.031],[-.008,.109,.009,.021],[-.017,.144,0,0]],
+      (i,u)=>tone(shade(coat,i===4?.31:.64),pale,smooth(-.2,-.85,u)*smooth(4.1,2.4,i)*.90))
+    ears.push(ear)
+  }
+  const legs=[-1,1].flatMap(side=>[true,false].map(front=>({front,pose:leg(root,mat,front,side,coat)})))
+  const shadow=groundShadow(root,mat,1.48,.67)
+  return {root,pose(path,t,elapsed){
+    const {x,z,dx,dz,length}=path
+    const px=x+dx*length*t,pz=z+dz*length*t,py=elevation(px,pz)
+    root.position.set(px,py,pz);root.rotation.y=-Math.atan2(dz,dx)
+    const terrain=(u,v)=>elevation(px+dx*u-dz*v,pz+dz*u+dx*v)-py
+    const stride=length/Math.round(length/3.14),phase=t*length/stride%1
+    const air=sin(PI*clip((phase-.104)/.607))**2
+    const slope=terrain(.5,0)-terrain(-.5,0)
+    const angle=.126*sin(TAU*(phase+.064))+Math.atan(slope)*.74
+    body.rotation.z=angle
+    body.position.y=.615+.237*air-.042*cos(TAU*phase)+.014*sin(elapsed*3.2)
+    neck.rotation.z=-.246-.59*angle+.048*cos(TAU*phase)
+    head.rotation.z=-.07-.38*angle+.056*sin(TAU*phase+.3)
+    head.rotation.y=.108*sin(2.1*elapsed+.4)
+    for(let i=0;i<ears.length;i++){
+      ears[i].rotation.x=(i*2-1)*(.46+.13*cos(elapsed*4.8+i*2))
+      ears[i].rotation.z=.56+.132*sin(TAU*phase+i*.69)
+    }
+    for(const {front,pose} of legs){
+      const offset=front?.251:-.293
+      pose(phase,stride,[offset*cos(angle),body.position.y+offset*sin(angle)+(front?-.009:.035)],terrain)
+    }
+    shadow(terrain,air)
+  }}
+}
+
+// The hare lands on its forefeet, swings the long rear feet forward on
+// either side, then pushes off with both hind legs almost together.
+function hareLeg(root,mat,front,side,coat){
+  const z=side*(front?.036:.062)
+  function segment(radius,colour){
+    const m=oval(root,mat,0,0,z,.5,radius,radius*.79,colour)
+    return (a,b)=>{
+      const dx=b[0]-a[0],dy=b[1]-a[1]
+      m.position.set((a[0]+b[0])*.5,(a[1]+b[1])*.5,z)
+      m.scale.x=hypot(dx,dy)+radius*.82
+      m.rotation.z=Math.atan2(dy,dx)
+    }
+  }
+  const upper=segment(front?.028:.059,shade(coat,.88))
+  const calf=segment(front?.016:.024,shade(coat,.82))
+  const paw=segment(front?.012:.015,swatch(0xb49571))
+  const contact=(front?.86:.09)+side*(front?.028:.012)
+  return (phase,stride,hip,terrain)=>{
+    const t=(phase-contact+1.5)%1-.5,stand=front?.053:.063
+    const u=clip(((t< -stand?t+1:t)-stand)/(1-2*stand))
+    const swing=sin(PI*u),reach=front?.098:.163
+    const dx=abs(t)<=stand?-stride*t:
+      stride*mix(-stand,stand,smooth(.14,.86,u))-reach*sin(TAU*u)
+    const x=(front?.194:-.021)+dx
+    const floor=terrain(x,z)+.01
+    // At landing the spine drops faster than the feet unfold. Reserve
+    // space for the hock below the hip, including on an uphill stride.
+    const toe=[x,floor+min(swing*swing*(front?.19:.136),max(0,hip[1]-floor-(front?.096:.141)))]
+    const angle=(front?.19:.25)+swing*(front?1.31:.87)+.33*sin(TAU*u)
+    const len=front?.06:.119
+    const ankle=[x-len*cos(angle),toe[1]+len*sin(angle)]
+    const vx=ankle[0]-hip[0],vy=ankle[1]-hip[1],d=max(.001,hypot(vx,vy))
+    const bend=(front?-1:1)*sqrt(max(.00009,(front?.117:.158)**2-.25*d*d))
+    const knee=[hip[0]+.5*vx-bend*vy/d,hip[1]+min(front?-.046:-.056,.5*vy+bend*vx/d)]
+    upper(hip,knee);calf(knee,ankle);paw(ankle,toe)
+  }
+}
+
+function hare(parent,mat){
+  const root=group(parent),body=group(root),head=group(body,.198,.067)
+  const coat=swatch(0x9f7751),cream=swatch(0xe4d5b9),dark=swatch(0x29221e)
+  const fur=(i,u,v)=>tone(shade(coat,1-.28*max(0,u)**3+.085*sin(17*i+v*23)),cream,smooth(-.46,-.91,u))
+  loft(body,mat,[[-.247,.004,0,0],[-.224,.013,.067,.062],[-.163,.031,.109,.089],
+    [-.09,.025,.113,.09],[-.005,.002,.095,.079],[.074,-.005,.086,.07],
+    [.138,.005,.083,.061],[.18,.042,.063,.052],[.209,.067,.04,.034]],fur,24)
+  loft(head,mat,[[-.05,.012,0,0],[-.027,.023,.052,.045],[.018,.027,.063,.054],
+    [.063,.013,.049,.043],[.104,-.001,.032,.031],[.121,.001,0,0]],fur,20)
+  oval(head,mat,.114,.006,0,.01,.008,.015,dark)
+  const tail=group(body,-.218,.023)
+  loft(tail,mat,[[-.091,.028,0,0],[-.057,.022,.025,.023],[-.015,.005,.03,.027],[.012,0,0,0]],
+    (i,u)=>tone(cream,dark,smooth(-.12,.41,u)))
+  const ears=[]
+  for(const s of [-1,1]){
+    oval(head,mat,.045,.037,.046*s,.019,.014,.006,cream)
+    oval(head,mat,.047,.038,.051*s,.012,.011,.005,dark)
+    oval(head,mat,.05,.042,.056*s,.0023,.0023,.001,cream)
+    const ear=group(head,-.012,.063,.023*s)
+    loft(ear,mat,[[0,0,.012,.01],[.001,.042,.016,.018],
+      [-.003,.094,.014,.021],[-.008,.129,.01,.016],[-.014,.151,.006,.009],[-.016,.158,0,0]],
+      (i,u)=>tone(tone(coat,cream,smooth(-.1,-.82,u)*.86),dark,smooth(2.94,3.8,i)))
+    ears.push(ear)
+  }
+  const legs=[-1,1].flatMap(s=>[false,true].map(front=>({front,pose:hareLeg(root,mat,front,s,coat)})))
+  const shadow=groundShadow(root,mat,.81,.35)
+  return {root,pose(path,t,elapsed){
+    const {x,z,dx,dz,length}=path,px=x+dx*length*t,pz=z+dz*length*t,py=elevation(px,pz)
+    root.position.set(px,py,pz);root.rotation.y=-Math.atan2(dz,dx)
+    const terrain=(u,v)=>elevation(px+dx*u-dz*v,pz+dz*u+dx*v)-py
+    const jumps=Math.round(length/1.76),phase=t*jumps%1
+    const air=sin(PI*clip((phase-.14)/.68))**2
+    const angle=.218*sin(TAU*phase)+Math.atan2(terrain(.27,0)-terrain(-.27,0),.54)*.82
+    body.rotation.z=angle
+    body.position.y=.194+air*(.158+.029*cos(elapsed*6))-.017*cos(TAU*phase)
+    head.rotation.z=-.51*angle-.096
+    tail.rotation.z=.11-.34*air
+    for(let i=0;i<ears.length;i++){
+      ears[i].rotation.z=.49+.24*i+.56*air+.082*sin(7*elapsed+i)
+      ears[i].rotation.x=(i*2-1)*(.18+.075*sin(TAU*phase+i))
+    }
+    for(const {front,pose} of legs){
+      const x=front?.133:-.144
+      pose(phase,length/jumps,[x*cos(angle),body.position.y+x*sin(angle)+(front?-.019:.018)],terrain)
+    }
+    shadow(terrain,air)
+  }}
+}
+
+// Separate humerus and wrist transforms produce a short folded upstroke and
+// a full-length power stroke. Hand feathers overlap the trailing secondaries.
+function flightFeathers(parent,mat,side,jay){
+  const shoulder=group(parent,.022,.025,side*.022)
+  const wrist=group(shoulder,.005,0,side*.123)
+  const charcoal=swatch(0x302e32),blue=swatch(0x587ca4),cream=swatch(0xdcd6c7)
+  const brown=swatch(jay?0x86614d:0x403a37)
+  function panel(bone,feathers,mantle){
+    const p=[],c=[],ix=[]
+    for(const [x,z,tipX,tipZ,width,k] of feathers){
+      const vx=tipX-x,vz=tipZ-z,len=hypot(vx,vz)
+      const normalX=vz/len,normalZ=-vx/len
+      const start=p.length/3
+      for(let j=0;j<=5;j++){
+        const t=j/5,w=width*(.36+.99*sin(PI*t*.84))*smooth(1,.78,t)
+        const height=.004*sin(t*PI)+.00086*k
+        for(const lateral of [-1,0,1]){
+          const offset=w*lateral
+          p.push(mix(x,tipX,t)+offset*normalX,height-.0027*abs(lateral)-.006*t*t,
+            side*(mix(z,tipZ,t)+offset*normalZ))
+          const band=mantle?
+            (jay&&k>2&&j===2?blue:jay&&j===3?cream:j<3?brown:charcoal):
+            (jay&&j===1&&k>2?blue:charcoal)
+          c.push(...shade(band,(lateral?.84:1.04)+.09*sin(k*9)))
+        }
+        if(j){
+          const q=start+j*3
+          for(const d of [0,1])ix.push(q+d-3,q+d,q+d-2,q+d-2,q+d,q+d+1)
+        }
+      }
+    }
+    mesh(bone,mat,p,c,ix)
+  }
+  panel(shoulder,Array.from({length:8},(_,i)=>{
+    const t=i/7
+    return [.033-.006*t,.123*t,-.097-.017*t,.014+t*.153,.018,i]
+  }),true)
+  panel(wrist,Array.from({length:10},(_,i)=>{
+    const t=i/9
+    return [.027-.045*t,t*.016,.017-.157*t,.155-.108*t*t,.017,10-i]
+  }),false)
+  return (stroke,fold)=>{
+    shoulder.rotation.x=-side*stroke
+    shoulder.rotation.y=side*(.06-.18*fold)
+    wrist.rotation.x=side*fold*.73
+    wrist.rotation.y=-side*(.05+.47*fold)
+  }
+}
+
+function bird(parent,mat,jay){
+  const root=group(parent),body=group(root)
+  const color=swatch(jay?0xab7961:0x332d2b)
+  const cream=swatch(jay?0xe2ddcc:0x574b3f),dark=swatch(0x252327)
+  loft(body,mat,[[-.128,-.003,0,0],[-.103,.004,.022,.023],[-.068,.011,.036,.034],
+    [-.021,.001,.052,.044],[.025,0,.053,.043],[.066,.018,.036,.032],[.091,.033,0,0]],
+    (i,u)=>tone(color,cream,i===1&&jay?.96:smooth(-.21,-.9,u)*.86))
+  const head=group(body,.083,.045)
+  oval(head,mat,0,0,0,.045,.04,.036,color)
+  for(const s of [-1,1]){
+    oval(head,mat,.012,.008,s*.031,.007,.006,.003,dark)
+    if(jay)oval(head,mat,.021,-.013,s*.026,.016,.005,.004,swatch(0x2d2622))
+  }
+  loft(head,mat,[[.028,.002,.013,.012],[.057,-.001,.008,.009],[.085,-.004,0,0]],
+    ()=>jay?dark:swatch(0xcc8d2a),10)
+  const tail=group(body,-.087,.009)
+  for(let i=-2;i<=2;i++){
+    const feather=oval(tail,mat,-.063,0,i*.011,.083,.003,.013,shade(dark,1+.083*i))
+    feather.rotation.y=i*.123
+  }
+  const flap=[-1,1].map(s=>flightFeathers(body,mat,s,jay))
+  const size=jay?1:.817
+  body.scale.setScalar(size)
+  return {root,pose(path,t,elapsed){
+    const {x,z,dx,dz,length,high,arch}=path
+    const px=x+dx*length*t,pz=z+dz*length*t
+    const cycle=elapsed*TAU*(jay?5.3:7.7)
+    const glide=smooth(.3,.48,t)*(1-smooth(.53,.69,t))
+    const stroke=mix(.96*sin(cycle)+.097,.16,glide)
+    const climb=arch*PI*cos(t*PI)+.66*cos(t*TAU-.4)
+    root.position.set(px,high+arch*sin(PI*t)+.112*sin(t*TAU-.4)-.024*stroke,pz)
+    root.rotation.y=-Math.atan2(dz,dx)
+    body.rotation.z=Math.atan(climb/length)-.049+.051*cos(cycle)*(1-glide)
+    body.rotation.x=.24*sin(t*TAU+.8)
+    tail.rotation.z=.091-.067*stroke
+    head.rotation.z=-body.rotation.z*.72
+    for(const wing of flap)wing(stroke,(1-glide)*(.5+.5*cos(cycle-.3)))
+  }}
+}
+
+function lineClear(x,z,dx,dz,length,obstacles,margin){
+  return !obstacles.some(p=>{
+    const a=p.x-x,b=p.z-z
+    const t=max(0,min(length,a*dx+b*dz))
+    return (a-dx*t)**2+(b-dz*t)**2<(p.r+margin)**2
+  })
+}
+
+// Resolve a real, unobstructed crossing. Prefer an opening between two
+// foreground trees and a concealed start/end. The camera never tracks it.
+function crossing(world,obstacles,player,kind,rnd){
+  const {x,z,yaw}=player,fX=sin(yaw),fZ=-cos(yaw)
+  const roaming=kind!=='bird',small=kind==='hare'
+  const clearance=small?.18:roaming?.31:.15
+  const height=small?.28:roaming?.66:2.4
+  const candidates=p=>(x-p.x)**2+(z-p.z)**2<45*45
+  const trunks=world.trees.filter(candidates)
+  const hard=roaming?[...trunks,...world.rocks.filter(r=>r.r>(small?.1:.22)&&candidates(r)),...obstacles.filter(candidates),{...sign,r:.49}]:trunks
+  const face=rnd()<.5?-1:1
+  let best=null,highScore=-Infinity
+  for(let i=0;i<96;i++){
+    const distance=small?8.6+rnd()*5:roaming?12.4+rnd()*9:7.2+rnd()*8.1
+    const length=small?9+rnd()*5:roaming?12+rnd()*8:16+rnd()*11
+    const side=(rnd()-.5)*5.8,heading=yaw+(rnd()-.5)*.8
+    const dx=face*cos(heading),dz=face*sin(heading)
+    const X=x+distance*fX-side*fZ-dx*length*.5,Z=z+distance*fZ+side*fX-dz*length*.5
+    // The highest-detail stand continues beyond the walking boundary. Do
+    // not route an animal across unmodelled ground on the far horizon.
+    if(max(hypot(X,Z),hypot(X+dx*length,Z+dz*length))>radius+10)continue
+    if(!lineClear(X,Z,dx,dz,length,hard,clearance))continue
+    let visible=0,hidden=0,ceiling=-Infinity
+    for(let j=0;j<=10;j++){
+      const u=length*j*.1,px=X+dx*u,pz=Z+dz*u,d=hypot(px-x,pz-z)
+      const floor=elevation(px,pz)
+      ceiling=max(ceiling,floor)
+      if(j===0||j===10||j>=3&&j<=7){
+        const open=lineClear(x,z,(px-x)/d,(pz-z)/d,d,small?hard:trunks,.025)
+        if(j===0||j===10){if(!open)hidden++;continue}
+        if(!open||abs(Math.atan2(floor+height-player.y,d)-(player.pitch??0))>.50)continue
+        let above=true
+        for(let q=.17;q<=.87;q+=.18){
+          if(elevation(mix(x,px,q),mix(z,pz,q))+.08>mix(player.y,floor+height,q)){above=false;break}
+        }
+        if(above)visible+=j===5?2:1
+      }
+    }
+    const score=visible+hidden*1.17+length*.101-distance*.16
+    if(score>highScore&&visible>=2){
+      highScore=score
+      best={x:X,z:Z,dx,dz,length,high:ceiling+1.83+rnd()*.83,arch:.33+rnd()*.72}
+    }
+  }
+  return best
+}
+
+// Arrival clocks count only time spent moving through the woods. The current
+// crossing, once begun, continues if the player stops to watch. No player
+// collision, picking target, sound cue, marker or reward is registered.
+// Pose an isolated animal at a particular phase of its normal stride or flight.
+export function animalStudy(scene,uniforms,name,phase,autumn){
+  const coat=surface(uniforms)
+  coat.uniforms.visibility.value=1
+  const model=name==='deer'?roe(scene,coat,autumn):name==='hare'?hare(scene,coat):bird(scene,coat,name==='jay')
+  const ground=name==='deer'||name==='hare'
+  const length=ground?(name==='deer'?3.14:1.76):18
+  const t=ground?phase:phase===0?.5:.2
+  model.pose({x:-length*t,z:0,dx:1,dz:0,length,high:0,arch:.65},t,phase/(name==='jay'?5.3:7.7))
+  model.root.position.set(0,0,0)
+  for(const part of model.root.children)if(part.material?.uniforms?.strength)part.visible=false
+}
+
+export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.seed^0x73c512ad)^floor(Math.random()*0x7fffffff))){
+  // Seconds of walking. Give the first outing its own, shorter lead-in.
+  const clocks=[
+    {kind:'deer',left:mix(110,130,rand()),min:300,max:600},
+    {kind:'hare',left:mix(60,90,rand()),min:180,max:360},
+    {kind:'bird',left:mix(15,30,rand()),min:45,max:90}
+  ]
+  let last=null,active=null
+  const root=group(scene),coat=surface(uniforms),models=new Map()
+  root.name='Lesní zvěř'
+  function show(kind,p,time,rnd){
+    const deer=kind==='deer'
+    const path=crossing(world,obstacles,p,kind,rnd)
+    if(!path)return 0
+    const name=kind==='bird'?(rnd()<.58?'jay':'blackbird'):kind
+    if(!models.has(name)){
+      const model=deer?roe(root,coat,clip((world.month-8)/3)):name==='hare'?hare(root,coat):bird(root,coat,name==='jay')
+      model.root.name=name;models.set(name,model)
+    }
+    const model=models.get(name)
+    if(active)active.model.root.visible=false
+    model.root.visible=true;coat.uniforms.visibility.value=0
+    const duration=path.length/(deer?5.65+1.1*rnd():kind==='hare'?4.3+1.3*rnd():8.2+rnd()*1.9)
+    active={model,path,elapsed:0,duration}
+    model.pose(path,0,0)
+    last={x:p.x,z:p.z,time}
+    return duration
+  }
+  return {
+    move(player,time,paused=false){
+      const dt=last?time-last.time:0
+      const walking=last&&(player.x-last.x)**2+(player.z-last.z)**2>1e-10
+      last={x:player.x,z:player.z,time}
+      if(player.photo||paused||dt<=0||dt>.35)return
+      if(walking)for(const clock of clocks)clock.left-=dt
+      if(active){
+        active.elapsed+=dt
+        const {model,path,elapsed,duration}=active
+        const u=clip(elapsed/duration)
+        if(u>=1){model.root.visible=false;active=null;return}
+        model.pose(path,u,elapsed)
+        const d=hypot(player.x-model.root.position.x,player.z-model.root.position.z)
+        coat.uniforms.visibility.value=smooth(0,.141,u)*(1-smooth(.828,1,u))*smooth(3.2,6.1,d)
+      }else if(walking){
+        for(const clock of clocks){
+          if(clock.left>0)continue
+          // A blocked crossing gets a short retry instead of losing the
+          // encounter for a full interval. Only one animal crosses at once.
+          if(show(clock.kind,player,time,rand)){
+            clock.left=mix(clock.min,clock.max,rand())
+            break
+          }
+          clock.left=2+rand()*2
+        }
+      }
+    },
+    preview(kind,player,time){
+      if(!clocks.some(clock=>clock.kind===kind))return 0
+      return show(kind,player,time,random(world.seed^(kind==='deer'?0x74fd:kind==='hare'?0x8c36:0x15fe)))
+    },
+    dispose(){
+      scene.remove(root)
+      root.traverse(m=>{m.geometry?.dispose();if(m.material&&m.material!==coat)m.material.dispose()})
+      coat.dispose();models.clear();active=null
+    }
+  }
+}

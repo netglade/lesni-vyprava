@@ -1,0 +1,120 @@
+import {readHands} from '../dist/glove.js'
+import {shoots,thicket} from '../dist/thicket.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {Scene} from '../dist/vendor/three.module.min.js'
+import {readModels,landscape} from '../dist/details.js'
+import {mossCover} from '../dist/light.js'
+import {generate,collectible,distance,sign,start,moisture} from '../dist/ecology.js'
+import {obstacles,walkPath,clearLine} from '../dist/walk.js'
+
+const data=readFileSync(new URL('../dist/art/les.bin',import.meta.url))
+const models=readModels(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+
+test('Skeny jsou čitelné a vzdálené modely mají méně trojúhelníků',()=>{
+  const counts={fern:4,sprigs:12,grass:11,block:6,sorrel:11,twig:3,stump:1,oldoak:1,fallen:1,timber:1}
+  for(const [name,count] of Object.entries(counts)){
+    assert.equal(models[name].length,count,name)
+    for(const {near,far} of models[name]){
+      // UV seams on the tiny twigs prevent useful simplification. They
+      // disappear at 9.5 metres instead of storing a duplicate mesh.
+      if(name==='twig')assert.equal(far,null)
+      if(['block','stump','oldoak','fallen','timber'].includes(name))assert(far.index.count<near.index.count)
+      for(const g of [near,far].filter(Boolean)){
+        const p=g.attributes.position
+        assert.equal(g.index.count%3,0)
+        assert(g.index.array.every(i=>i<p.count))
+        assert(p.data.array.every(Number.isFinite))
+        assert(g.boundingSphere.radius>0&&g.boundingSphere.radius<5)
+      }
+    }
+  }
+})
+
+test('Navigace k houbám a zpět se vyhne pařezům a ležícím kmenům',()=>{
+  for(let m=6;m<=11;m++){
+    const world=generate(13459*m,m),scene=new Scene()
+    const detail=landscape(scene,world,{shadow(){}},{},{models,maps:{}})
+    assert(detail.obstacles.length>3)
+    const obs=[...obstacles(world),...detail.obstacles]
+    detail.move(start,true);detail.move(start)
+    detail.closeTo(start,world.finds[0])
+    assert(scene.children.every(o=>o.count<=o.instanceMatrix.count))
+    let p=start
+    for(const target of [...world.finds.filter(collectible).filter((_,j)=>j%8===0).slice(0,6),sign]){
+      const route=walkPath(p,target,obs,1.98)
+      assert.ok(route,m+' / '+target.index)
+      for(const q of route){
+        assert(clearLine(p,q,obs,.219))
+        p=q
+      }
+      assert(distance(p,target)<=2.01)
+      detail.move(p)
+    }
+    detail.dispose()
+  }
+})
+
+test('Rukavice mají souvislý povrch a všechny polohy prstů zachovají počet vrcholů',()=>{
+  const data=readFileSync(new URL('../dist/art/hands.bin',import.meta.url))
+  const hands=readHands(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+  for(const [i,g] of hands.entries()){
+    const n=g.attributes.position.count
+    assert.ok(n>35000)
+    assert.equal(g.morphAttributes.position.length,i?3:1)
+    assert.ok(g.index.array.every(v=>v<n))
+    for(const a of [...Object.values(g.attributes),...g.morphAttributes.position,...g.morphAttributes.normal]){
+      assert.equal(a.count,n);assert.ok(a.array.every(Number.isFinite))
+    }
+    const parent=Int32Array.from({length:n},(_,i)=>i)
+    function root(v){while(parent[v]!==v){parent[v]=parent[parent[v]];v=parent[v]}return v}
+    const ix=g.index.array
+    for(let j=0;j<ix.length;j+=3){
+      const a=root(ix[j]);parent[root(ix[j+1])]=a;parent[root(ix[j+2])]=a
+    }
+    assert.equal(new Set(parent.map(v=>root(v))).size,1)
+  }
+})
+
+test('Podrost je opakovatelný a při pohybu zůstává v mezích připravených polí',()=>{
+  for(const kind of ['grass','bilberry','sapling']){
+    const a=shoots(kind,137),b=shoots(kind,137)
+    assert.deepEqual(a.attributes.position.array,b.attributes.position.array)
+    assert.ok(a.index.array.every(i=>i<a.attributes.position.count))
+    for(const attr of Object.values(a.attributes))assert.ok(attr.array.every(Number.isFinite))
+  }
+  const scene=new Scene(),world=generate(123,10)
+  const scrub=thicket(scene,world,{shadow(){}},{})
+  for(const [x,z,yaw] of [[0,25,-.06],[15,11,.52],[-14,-10,-1.2],[15,11,3.14]]){
+    scrub.move({x,z,yaw})
+    assert.equal(scene.children.length,9)
+    for(const mesh of scene.children){
+      assert.ok(mesh.count>=0&&mesh.count<=mesh.instanceMatrix.count)
+      assert.ok(mesh.instanceMatrix.array.every(Number.isFinite))
+    }
+  }
+  scrub.dispose()
+})
+
+test('Na suchém podkladu nepřibude kolem houby mech, na vlhkém se trsy obnoví',()=>{
+  const world=generate(661,9),scene=new Scene()
+  const dry=world.finds.find(f=>moisture(f.x,f.z)<.2)
+  const wet=world.finds.find(f=>mossCover(f.x,f.z,world.month)>.9&&distance(f,dry)>5)
+  assert.ok(dry&&wet)
+  // Isolate both specimens from any neighbouring beds inside the draw radius.
+  world.finds=[dry,wet]
+  const detail=landscape(scene,world,{shadow(){}},{},{models,maps:{}})
+  function sprouts(f){
+    detail.closeTo(f)
+    return scene.children.filter(m=>m.material.defines.MOSS)
+      .map(m=>m.instanceMatrix.array.slice(0,16*m.count))
+  }
+  assert.equal(mossCover(dry.x,dry.z,world.month),0)
+  assert.equal(mossCover(0,-8,world.month),0)
+  const before=sprouts(wet)
+  assert.ok(before.some(a=>a.length>0))
+  assert.deepEqual(sprouts(dry),[])
+  assert.deepEqual(sprouts(wet),before)
+  detail.dispose()
+})

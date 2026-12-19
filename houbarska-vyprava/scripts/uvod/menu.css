@@ -1,0 +1,144 @@
+/* Each miniature is a size container, just like the running menu. */
+#home {background:#0e1915;color:#fff9e9;--bar:54px}
+#choices {height:100%;overflow:auto;padding:0 4vw 18px}
+#choices header,.reviewGrid {width:min(100%,1520px,calc((100dvh - 174px) * 1.778));min-width:min(100%,740px);margin:auto}
+#choices header {height:72px;display:flex;align-items:center;justify-content:space-between}
+#choices strong {font:530 28px Fraunces,Georgia,serif;letter-spacing:-.04em}
+#choices header span {text-transform:uppercase;font-size:11px;letter-spacing:.17em;font-weight:720;color:#c1c9be}
+.reviewGrid {display:grid;grid-template-columns:1fr 1fr;gap:12px 24px}
+.reviewGrid figure {position:relative;margin:0}
+.sample {position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:4px;box-shadow:0 0 0 1px #fff1;container-type:size}
+.reviewGrid figcaption button {width:100%;justify-content:flex-start;gap:.7em;height:40px;font-size:16px;font-weight:690}
+.reviewGrid figcaption button::after {content:"";position:absolute;inset:0}
+.reviewGrid figcaption button:active {transform:none}
+.reviewGrid b {font-weight:770;font-size:.81em;letter-spacing:.05em;color:#d7b87d}
+.reviewGrid .arrow {margin-left:auto;opacity:.7}
+.reviewGrid figure:is(:hover,:focus-within) .sample {outline:2px solid #e8c78b;outline-offset:3px}
+.reviewGrid figure:is(:hover,:focus-within) button {color:#ffd99a;outline:none}
+#review {position:absolute;inset:auto 0 0;height:var(--bar);display:flex;align-items:center;justify-content:space-between;padding:0 2vw}
+#review div {display:flex;align-items:center;gap:10px;position:absolute;left:50%;transform:translateX(-50%)}
+#review output {white-space:pre;display:block;text-align:center;min-width:175px;font-weight:700;font-size:15px}
+#review button {outline-offset:-3px;font-size:14px;min-height:44px;min-width:44px;opacity:.86}
+#review button:is(:hover,[aria-pressed=true]) {color:#ffdc95;opacity:1}
+#review .arrow,.reviewGrid .arrow {width:25px}
+#prev svg {transform:rotate(180deg)}
+#live {position:absolute;inset:0 0 var(--bar);container-type:size;--hit:44px;--normal:16px;--small:14px}
+:fullscreen #live {bottom:0}
+:fullscreen #review {display:none}
+@media(max-width:740px){
+ #choices {padding:0 15px 20px}
+ #choices header {height:60px}
+ #choices strong {font-size:23px}
+ #choices header span {font-size:9px;letter-spacing:.11em}
+ .reviewGrid {grid-template-columns:1fr;gap:10px}
+ #review span {display:none}
+ #review div {gap:0}
+ #review output {min-width:0;width:clamp(124px,40vw,175px);font-size:clamp(12px,3vw,15px)}
+}
+@media(max-height:500px){#home {--bar:44px}#live {--hit:36px;--normal:14px;--small:13px}}
+
+.scene,.scene::before,.scene::after,.menu {position:absolute;inset:0}
+.scene {background:var(--photo) var(--pos,center) center/cover no-repeat;--body:max(var(--normal,0px),1.43cqw);--sub:max(var(--small,0px),1.22cqw);--hitbox:max(var(--hit,0px),3.42cqw);--pad:3cqw;--gold:#ffda8f}
+.scene::before {content:"";background:var(--shade);pointer-events:none}
+.scene .brand,.scene .links,.scene nav,.scene .tools {display:flex;align-items:center}
+.scene .menu {display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.scene .brand,.scene .links {flex-direction:column;align-items:inherit}
+.scene :is(h1,.demoTitle) {font-family:Fraunces,Georgia,serif;font-size:min(9.25cqw,17cqh);font-variation-settings:'opsz' 100,'SOFT' 28,'WONK' 1;font-weight:565;line-height:.91;letter-spacing:-.005em;word-spacing:.06em;color:inherit;text-shadow:0 .03em .21em #050e0c65}
+.scene :is(h1,.demoTitle) span {font-size:inherit;display:block}
+.scene button {color:inherit;min-height:var(--hitbox);line-height:1.2;font-size:inherit;font-weight:735;gap:.56em;white-space:nowrap}
+.scene :is(.start,.demoStart) {font-size:var(--body);min-width:0;min-height:max(var(--hitbox),3em);margin:0;letter-spacing:-.01em;line-height:1.18}
+.scene :is(.start,.demoStart) .arrow {width:1.58em;height:1.1em}
+.scene nav {gap:1.8em;font-size:var(--sub)}
+.scene nav button {text-shadow:0 1px 5px #05130deb}
+.scene nav svg {width:1.21em;height:1.21em}
+.scene .tools {position:absolute;top:var(--pad);right:var(--pad);gap:.68cqw;font-size:var(--sub)}
+.scene .tools button {width:var(--hitbox);border-radius:50%;background:#0c1a14a6;border:1px solid #fff4;backdrop-filter:blur(8px)}
+.scene .tools svg {width:1.24em;height:1.24em}
+.scene :is(.seal,.blaze,.boot,.twig) {display:none}
+.scene :is(.tools,nav) button:hover {color:var(--gold)}
+.scene .tools button:hover {background:#0c1a14eb}
+.scene :is(.start,.demoStart):hover {transform:translateY(-2px);filter:brightness(1.09)}
+.scene button:focus-visible {outline:2px solid currentColor;outline-offset:4px}
+.clean .scene > *,.clean .scene::before,.clean .scene::after {visibility:hidden}
+
+/* 1 — A Czech hiking blaze marks the trail. */
+.v1 .scene {--shade:linear-gradient(90deg,#051910bf,#07190f68 27%,transparent 61%),linear-gradient(0deg,#07160c33,transparent 25%);--pos:69%}
+.v1 .menu {left:7.3cqw}
+.v1 .blaze {display:block;height:auto;width:min(2.94cqw,5.3cqh);margin:0 0 3.2cqh .4cqw;filter:drop-shadow(0 2px 6px #0005);transform:rotate(-4deg)}
+.v1 .links {margin:6.3cqh 0 0 .35cqw;gap:1.8cqh}
+.v1 :is(.start,.demoStart) {background:#ffcf79;color:#14251c;gap:2.05em;padding:0 1.4em;font-weight:825;border-radius:.34em;box-shadow:0 3px 15px #10190933}
+.v1 nav svg {color:var(--gold)}
+
+/* 2 — Leave an open band of sunlit canopy between title and controls. */
+.v2 .scene {--shade:linear-gradient(180deg,#06150fc7,#07191269 32%,transparent 55%,#07140b36 65%,#06150fc7);--pos:42%}
+.v2 .menu {align-items:center;justify-content:space-between;inset:10cqh 0 7cqh}
+.v2 .seal {display:block;width:min(13cqw,26cqh);filter:drop-shadow(0 2px 5px #091c13a8);margin-bottom:1.8cqh}
+.v2 :is(h1,.demoTitle) {font-size:min(8.7cqw,16cqh);font-weight:475;letter-spacing:0}
+.v2 :is(h1,.demoTitle) span {display:inline}
+.v2 .links {gap:1.5cqh}
+.v2 :is(.start,.demoStart) {background:#102c23d9;border:1px solid #ffedbece;padding:0 2.2em;box-shadow:0 .4em 1.4em #020d0655;border-radius:4em;backdrop-filter:blur(12px)}
+.v2 .boot {display:flex;color:var(--gold)}
+.v2 .arrow {display:none}
+.v2 nav {gap:2em}
+
+/* 3 — Title and controls stay outside the mushroom's silhouette. */
+.v3 .scene {--shade:linear-gradient(180deg,#07170fd1,transparent 41%,transparent 61%,#060f09d9),linear-gradient(90deg,#09150c55,transparent 56%);--pos:78%}
+.v3 .menu {inset:7.5cqh 6cqw 8cqh;justify-content:space-between}
+.v3 :is(h1,.demoTitle) {font-size:min(6.7cqw,14cqh);font-weight:550;letter-spacing:-.012em;word-spacing:.1em}
+.v3 :is(h1,.demoTitle) span {display:inline-block;font-weight:395;transform:skewX(-11deg);color:#ffe0a2}
+.v3 .links {flex-direction:row;align-items:center;gap:2.65cqw}
+.v3 :is(.start,.demoStart) {flex-direction:row-reverse;gap:1em;font-size:max(var(--normal,0px),1.58cqw)}
+.v3 :is(.start,.demoStart) .arrow {background:#fff8e6;border-radius:50%;color:#142a21;padding:.78em;width:3.1em;height:3.1em}
+.v3 nav {border-left:1px solid #fff8;padding-left:2.6cqw;height:1.65em}
+
+/* 4 — A light page in the right margin with an ink birch twig. */
+.v4 .scene {--pos:35%;--paper:#f6f1dc;--ink:#16362b;--shade:none}
+.v4 .menu {inset:0 0 0 auto;width:30cqw;align-items:center;color:var(--ink);background:var(--paper);box-shadow:-.4cqw 0 1.9cqw #10231040}
+.v4 .menu::before {content:"";position:absolute;top:0;bottom:0;right:99.85%;width:1cqw;background:var(--paper);clip-path:polygon(35% 0,100% 0,100% 100%,25% 100%,36% 98%,46% 94%,31% 91%,51% 85%,38% 81%,56% 78%,22% 70%,46% 69%,51% 65%,27% 62%,58% 58%,33% 55%,40% 53%,17% 49%,35% 44%,20% 39%,52% 32%,18% 24%,36% 21%,15% 13%,43% 9%,29% 7%,49% 4%)}
+.v4 .twig {display:block;height:auto;width:min(9.8cqw,16.3cqh);margin-bottom:2.6cqh;transform:rotate(5deg)}
+.v4 :is(h1,.demoTitle) {font-size:min(5.85cqw,11cqh);font-weight:620;text-align:center;text-shadow:none}
+.v4 .links {margin-top:5.8cqh;gap:1.3cqh}
+.v4 :is(.start,.demoStart) {background:#1b4835;color:var(--paper);padding:0 1.4em;gap:1.3em;border-radius:.28em}
+.v4 .tools {right:auto;left:var(--pad)}
+.v4 nav button {text-shadow:none}
+.v4 nav button:hover {color:#955722}
+.v4 nav {gap:1.4em}
+
+@container (max-aspect-ratio: 6/5) {
+ .scene {--pad:4cqw;--body:max(17px,2.4cqw);--sub:max(14px,2cqw);--hitbox:max(42px,5cqw)}
+ .scene .tools {gap:8px}
+ .v1 .menu {justify-content:space-between;inset:10cqh 0 6cqh 7cqw}
+ .v1 :is(h1,.demoTitle) {font-size:min(16cqw,14cqh)}
+ .v1 .blaze {width:min(7cqw,5.2cqh)}
+ .v1 .scene {--shade:linear-gradient(180deg,#0b1c15ab,transparent 58%,#08180dda),linear-gradient(90deg,#06150f55,transparent 90%)}
+ .v2 .menu {inset:14cqh 0 6cqh}
+ .v2 .seal {width:min(30cqw,22cqh)}
+ .v2 :is(h1,.demoTitle) {font-size:min(16cqw,13cqh);text-align:center}
+ .v2 :is(h1,.demoTitle) span {display:block}
+ .v3 .menu {inset:12cqh 0 5cqh 6cqw}
+ .v3 .links {flex-direction:column;align-items:flex-start;gap:1.6cqh}
+ .v3 :is(h1,.demoTitle) {font-size:min(14cqw,13cqh)}
+ .v3 :is(h1,.demoTitle) span {display:block;margin-left:.06em}
+ .v3 .scene {--pos:84.5%}
+ .v3 nav {border-left:0;padding:0;height:auto}
+ .v3 :is(.start,.demoStart) {font-size:var(--body)}
+ .v4 .menu {width:100%;height:clamp(195px,32cqh,370px);inset:auto 0 0;justify-content:center}
+ .v4 .menu::before {inset:auto 0 99.5%;width:100%;height:7px;clip-path:polygon(0 60%,8% 30%,19% 46%,31% 25%,40% 43%,51% 32%,56% 13%,63% 31%,81% 18%,92% 38%,100% 24%,100% 100%,0 100%)}
+ .v4 .twig {width:14cqw;margin:0 2cqw 0 0}
+ .v4 :is(h1,.demoTitle) {font-size:min(8.5cqw,6.6cqh)}
+ .v4 :is(h1,.demoTitle) span {display:inline}
+ .v4 .brand {flex-direction:row}
+ .v4 .links {margin-top:2.6cqh;gap:.7cqh}
+ .v4 .tools {left:auto;right:var(--pad)}
+}
+@container (min-aspect-ratio:6/5) and (max-width:980px) {
+ #live.v4 .menu {width:38cqw}
+}
+@container (min-aspect-ratio:6/5) and (max-height:430px) {
+ #live .scene {--pad:2cqw;--hitbox:36px;--body:14px;--sub:13px}
+ #live.v4 .menu {width:max(245px,33cqw)}
+ #live.v4 .twig {width:12cqh}
+ #live.v3 .links {gap:2cqw}
+ #live.v3 nav {gap:1.3em}
+ #live.v2 .menu {inset:7cqh 0 4cqh}
+}

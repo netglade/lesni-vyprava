@@ -1,0 +1,117 @@
+# Lesní výprava
+
+Česká 3D hra o hledání hub. Začínáš u rozcestníku U Tří smrků. Hlavní pěšinu poznáš podle červené turistické značky na kmeni nebo dřevěném sloupku za každou křižovatkou. Vlevo od cesty pod smrky si můžeš hned prohlédnout první dvojici plodnic. Nasbírej nejméně šest jedlých hub a vrať se k rozcestníku. Na výpravu máš neomezený čas.
+
+## Jak hrát
+
+Tlačítkem **Hurá do lesa** začneš výpravu nebo se vrátíš do té rozehrané. Vítr a ptačí volání zní v nabídce stejně jako v lese. Při změně záběru i vstupu do výpravy zvuk plynule pokračuje. Pokud prohlížeč čeká na první interakci, klikni na les nebo na ikonu reproduktoru vpravo nahoře. Ztlumení si hra pamatuje i po zavření.
+
+- Pohyb ovládáš klávesami **WASD**. Podržením **Shift** zrychlíš. Rozhlížej se tažením myši nebo šipkami. Na telefonu slouží k pohybu páčka a k rozhlížení tah druhým prstem.
+- Stiskni **C** pro podřep s nožem. Namiř bílou tečku na viditelnou část houby v dosahu. Když se tečka změní v kroužek, stiskni **E** nebo klikni na klávesu pod ním. Na dotykové obrazovce klepni na lupu. Můžeš také kliknout na klobouk nebo třeň. Prohlédni si ji ze všech stran, přibliž kolečkem nebo tlačítkem a vyzkoušej pohled pod klobouk.
+- Zkus určit druh kliknutím nebo klávesami **1–3**. „Nápověda“ ukáže jeden znak houby. Volba „Nevím“ prozradí druh. Při nesprávné odpovědi můžeš porovnat znaky obou druhů. Přes „Atlas“ si prohlédneš podrobnosti a vrátíš se ke stejnému nálezu. Po volbě „Do košíku“ nůž přeřízne třeň. Spodní část s podhoubím zůstane v zemi i po návratu do uložené výpravy. Zachová se tvar, případné poškození i hmotnost každé sebrané plodnice.
+- **P** přepne do fotorežimu. Rozhlížej se tažením a kolečkem přibliž záběr. Střed snímku určuje vzdálenost zaostření. **Enter** stáhne snímek ve formátu PNG. Klepnutím na obraz nebo klávesou **P** se vrátíš do hry. Fotorežim najdeš také v Nastavení během pauzy.
+- **B** otevře košík. Košíkem můžeš otáčet tažením nebo šipkami, přibližovat ho dvěma prsty či klávesami **+** a **−**. Dvojklik nebo **Home** obnoví pohled. V košíku je vidět až dvanáct posledních úlovků. Tlačítko „Co je uvnitř?“ ukáže všechny nálezy. Každý si můžeš otevřít v deníku.
+- **H** otevře atlas hub. Mezi druhy listuj šipkami vedle čísla stránky. Pod tlačítkem „Pod kloboukem“ přepneš podobu houby. Znaky, stanoviště a možné záměny jsou přímo na stránce.
+- **M** otevře mapu s polohou, směrem pohledu a cestou zpět. **R** přivolá nápovědu. Kliknutím na zlatou šipku spustíš automatickou chůzi k nálezu nebo zpět k rozcestníku. Ovládáním pohybu můžeš cestu přerušit.
+- Po sběru se na dvě sekundy ukáže stav košíku. Po šesté houbě se vlevo od „Zpět k rozcestníku“ otáčí šipka podle směru pohledu. Když míří nahoru, jdi rovně. U rozcestníku ukončíš výpravu klávesou **E**. Podrobné statistiky si můžeš rozbalit přes „Výsledky“.
+- **Tab** nebo **Esc** otevře pauzu s košíkem, atlasem, mapou a nastavením. Na telefonu klepni na pauzu vpravo nahoře. První výprava začíná v září. Další lze podniknout od června do listopadu. Vybíráš-li jiný měsíc, rozehraná výprava se nahradí. Objevené druhy zůstanou v atlasu.
+
+Ukládání používá místní úložiště prohlížeče. Stejné zařízení a stejná adresa umožní pokračovat v rozehrané výpravě. V soukromém okně se postup po jeho zavření může ztratit. Hra nepoužívá mikrofon, kameru ani skutečnou polohu.
+
+## Jak vzniká les
+
+Hratelná část má průměr 112 metrů a rozlohu přibližně 0,99 hektaru. Okružní pěšina spojuje obě mlaziny, západní vlhký žleb a borový hřbet na východě. Terén i stromy pokračují za hranicí výpravy. Vzdálené koruny mají trvale úspornější geometrii. Smrky rozprostírají větve do šířky, borovice větví výše, břízy mají jemné převisy a buky s duby se liší stavbou rozsoch. U pěšin porost nechává prostor pro průchod.
+
+Zvedni pohled šipkou nahoru nebo tažením až téměř kolmo k obloze. V březovém háji se nad tmavými převislými pruty střídají lehčí vrstvy zeleně. Dole mají listy bříz vlastní prostorově prohnuté čepele a řapíky. Výš v korunách listnáčů tvoří výhony prohnuté plochy s průhlednými výřezy. Způsob vykreslení každé větve zůstává stejný při příchodu i při odchodu. Buk rozprostírá větve do plochých pater a dub tvoří skupiny laločnatých listů. Horní patro má samostatnou mapu stínů, která vznikne při vstupu do lesa. Pohyb jemných výhonů ve větru už stínovou mapu nepřepočítává. [Zdroje a výroba textur](VYTVARNE-PODKLADY.md#listoví-a-jehličí).
+
+Smrkové větvičky rostou převážně do stran. Starší větve se lehce prohýbají, konce se zvedají za světlem. U mladých smrčků vyrůstají větve v nepravidelných patrech. U kmínku mají silnější oblou základnu s kresbou kůry a ke špičce se postupně zužují. Borovice má trsy delších jehlic kolem koncových pupenů. Od mlazin až k obzoru mají oba druhy prostorové větvení. Drobné skupinky jehlic kreslí několik úzkých, různě stočených ploch okolo každého výhonu. Jednotlivé jehlice v korunách proto z bezprostřední blízkosti stále mohou působit ploše.
+
+Pod jehličnany se mezi krátkými smrkovými a dlouhými borovými jehlicemi kupí šišky, úlomky kůry a větvičky. Na vlhčích místech opadem prorůstají polštáře mechu. Pod hustými korunami na suchém svahu bývá jehličí souvislé. Přechody závisí na vláze, druhu a blízkosti stromů i na tom, jak hustě rostou. [Původní návrhy povrchů](scripts/podlozi/) lze pořád porovnat samostatně.
+
+Kořenové náběhy jsou součástí kmene. Síla, směr a délka větvících se kořenů se mění podle stromu a svahu. V blízkosti hub a na cestě se noří pod zem. U některých vzrostlých buků a smrků zůstávají pod kořeny malé dutiny. Mech na kůře reaguje na vlhkost a orientaci povrchu. Mezi kořeny se drží opad, drobné větvičky a trsy ostřice. Podklady pro tyto tvary jsou v [přehledu fotografií](FOTOGRAFIE.md).
+
+Při chůzi můžeš po 15–30 sekundách zahlédnout kosa nebo sojku, po 60–90 sekundách zajíce a zhruba po dvou minutách srnku. Další ptáci přelétají po 45–90 sekundách, zajíci přebíhají po 3–6 minutách a srnky po 5–10 minutách chůze. Když se díváš přímo do země nebo mezi stromy není volná trasa, setkání se může opozdit. Zvířata nemají značky, nedají se lovit a nevstupují do plnění úkolu.
+
+Na kůře a odumřelém dřevě můžeš pozorovat i choroše. Tvar a stanoviště vycházejí z popisů České mykologické společnosti. Na břízách najdeš světlý [březovník obecný](https://www.myko.cz/myko-atlas/Piptoporus-betulinus/), hlavně na bucích a břízách šedý [troudnatec kopytovitý](https://www.myko.cz/myko-atlas/Fomes-fomentarius/). Na jehličnanech hledej [troudnatec pásovaný](https://www.myko.cz/myko-atlas/Fomitopsis-pinicola/) s rezavým pásem u okraje. Na starých pařezech a padlém listnatém dřevě rostou tenké vějíře [outkovky pestré](https://www.myko.cz/myko-atlas/Trametes-versicolor/). Tyto čtyři druhy si můžeš vyfotit, do košíku ani určovacího kvízu se nepočítají.
+
+Terén, cesty a hlavní porosty tvoří základ mapy. Při nové výpravě se mění jednotlivé stromy, kameny, podrost, nálezy a tvar plodnic. První skupinku u cesty hra udržuje na dosah pro snazší seznámení s ovládáním. Mimo cestu vybírá druhy podle měsíce, porostu, vybraných hostitelských stromů, paseky a u části druhů i místní vlhkosti. Některé rostou ve skupinkách. Vlhkost odhaduje z polohy a výšky terénu. Pro lištičku simuluje opad pod jehličnany, pro bedlu světlou travnatou paseku.
+
+Každá houba má vlastní číselný klíč pro geometrii, kresbu, zbarvení a stav. Zkus v atlasu přepnout mezi dospělou plodnicí, mladou houbou a požerkem. U hřibu žlutomasého a hřibu hnědého lze navíc zvolit nedohub. Podívej se i na rourky. Mladé či napadené plodnice zůstávají v lese.
+
+U mladého klouzku si zespodu prohlédni světlý závoj přes póry a u dospělého blanitý prsten. U bedly se podívej na šupiny kolem tmavého hrbolu a jemnou kresbu na třeni. U babky je nejlépe shora vidět, jak se na klobouku tvoří pukliny. Atlas tlumí odlesky podle druhu houby, osvětlení při chůzi lesem a v košíku zůstává samostatné.
+
+**Hra slouží k procvičování. Skutečné houby podle ní neurčuj ani nekonzumuj.** Zastoupení druhů, četnost nálezů, hmotnosti i hranice měsíců jsou herní zjednodušení. Atlas zahrnuje třináct vybraných druhů a pouze některé záměny. U lištičky pomerančové se hodnocení jedlosti liší, proto ji hra nechává v lese. Modely mají zvýrazněné znaky a jsou při chůzi mírně zvětšené. U houby ve skutečném lese může být důležité i to, co se skrývá pod zemí. Animace nože ukazuje sběr po herním určení druhu.
+
+Podkladem k heslům je [atlas České mykologické společnosti](https://www.myko.cz/myko-atlas/). Odkaz na příslušné heslo je u každého druhu v atlasu a v souboru `dist/atlas.js`. K napadení plodnic viz [hřib žlutomasý](https://www.myko.cz/myko-atlas/Xerocomellus-chrysenteron/), [nedohub zlatovýtrusý](https://www.myko.cz/myko-atlas/Hypomyces-chrysospermus/) a [přehled rizik](https://www.myko.cz/houby/jedovate-houby/).
+
+## Místní spuštění
+
+Je potřeba současný prohlížeč s WebGL 2 a zapnutou hardwarovou akcelerací. Přenosná verze `Lesni-vyprava.html` obsahuje celou hru v jediném souboru. Otevři ji v prohlížeči, který dovoluje spouštění místních skriptů. Po úpravě zdrojů ji můžeš znovu vytvořit příkazem `node scripts/offline.mjs`, který ji uloží o úroveň výše.
+
+Pro spuštění zdrojové verze stačí Node.js 20 nebo novější. V adresáři projektu spusť `npm start` a otevři [místní hru](http://127.0.0.1:3148/). Pro jiný port nastav proměnnou `PORT`. Soubor `dist/index.html` na rozdíl od přenosné verze potřebuje HTTP server. Server využívá pouze vestavěné moduly Node.js.
+
+Složka `dist` obsahuje úplnou statickou hru včetně knihoven, písem a textur. Není potřeba sestavovací krok ani připojení k internetu během místní hry. Síť vyžadují externí odkazy a případné opětovné stažení materiálů. Výkon závisí na grafickém čipu. Rozlišení se při pomalém vykreslování automaticky sníží. Při zapnutém omezení pohybu v systému je animace sběru zkrácená.
+
+Spusť `npm test` pro kontrolu reprodukovatelnosti, sezónnosti, vhodných stanovišť, průchodnosti lesa, omezení sběru a geometrie. Testy kontrolují pravidla programu. Správnost určení skutečné houby musí posoudit odborník.
+
+## Grafika a zvuk
+
+Při spuštění hry a návratu z výpravy se v hlavní nabídce objeví nový pohled do lesa. Pěšina, březový háj, hřib v mechu a paseka se střídají v náhodném pořadí. Po 12 sekundách se začne další záběr plynule prolínat s předchozím. Prolnutí trvá 3 sekundy a obě scény se během něj dál hýbou. Hra si v místním úložišti pamatuje, které záběry ještě zbývají. Po všech čtyřech začne nová série jiným záběrem, než kterým skončila předchozí. V atlasu, v nápovědě a na skryté kartě se střídání pozastaví.
+
+Při otevření nabídky se za prvním statickým záběrem načtou a vykreslí všechny čtyři živé scény. Sdílejí jedno plátno WebGL, textury větví i paměť pro vykreslování. Během prolínání se žádné další podklady nenačítají.
+
+Každý pohled spojuje záběr z fotorežimu ve 4K (3840 × 2160) s větvemi z téhož lesa. WebGL rozhýbává jehličí a listy podle výšky a místních poryvů větru. Hloubková mapa určuje, které výhony zůstanou za kmeny. Z mezer v korunách se počítá rozptyl světla. Animace běží nejvýše třicetkrát za sekundu, při otevření atlasu či nápovědy se pozastaví a před načtením výpravy uvolní své grafické prostředky. Při omezení pohybu v systému nebo nedostupném WebGL zůstane po celou dobu zobrazený jeden snímek.
+
+Podklady v `dist/art` jsou už připravené. Pro obnovu všech čtyř pohledů lze spustit `node scripts/uvod/les.mjs dist /tmp/uvod` s dostupným balíčkem Playwright, Chromem a nástrojem cwebp. Na konec příkazu lze přidat jména vybraných záběrů (`pesina`, `brizy`, `hrib`, `paseka`). Pro každý záběr skript uloží kompletní snímek, pozadí bez blízkých výhonů, jejich 3D geometrii a mapu hloubky. Všechny čtyři soubory patří k sobě. Při změně kamery nebo lesa zkontroluj také polohu průsvitu, místo zaostření a ořez na telefonu v `dist/title-scenes.js`.
+
+[Fotografie českých lesů, hub, houbaření a detailů stromů](FOTOGRAFIE.md) obsahuje odkazy na výtvarné předlohy. Mapa je vymyšlená. Kombinuje vlhké smrčiny se světlejšími porosty bříz a borovic, bučinou, doubravou a pasekou.
+
+Při pohledu zblízka je vidět, jak kůra kolem suku přechází do krátkého pahýlu. Jeho základna se přizpůsobí povrchu konkrétního kmene. Suché větve se mohou rozpadat na jemné větvičky nebo končit nepravidelným lomem. Na povrchu kořenů se kresba kůry stáčí po jejich délce, postranní kořeny navazují na společnou síť a část dřeva překrývá půda. Použité skeny a postup převodu jsou v [přehledu výtvarných podkladů](VYTVARNE-PODKLADY.md#kůra-a-obnažené-dřevo).
+
+Při vstupu do lesa se z geometrie stromů, pařezů, kamenů a kapradin vypočítá mapa stínů. Kmeny a nízké větve v ní mají přednost. Hustotu vyššího patra koruny doplňuje proměnlivá maska, takže opar a světlo zůstávají čitelné i na méně výkonné grafice. Větve se dělí na menší výhony s různým sklonem. Jehličí a listy na nich používají průhledné textury. Mech vyrůstá v nepravidelných trsech podle místní vlhkosti a povrchu půdy. Spadané listí a jehličí se hromadí podle stromů, směru větru a prohlubní v terénu nezávisle na tom, kde rostou houby. Občas překryjí třeň nebo se zachytí na kraji klobouku. Pod smrky a borovicemi převažuje jehličí, pod listnáči se na podzim hromadí víc listů. Při sběru se opad kolem třeně přitlačí k zemi. Podrost tvoří skupiny malých smrků, mladé listnáče, borůvčí, trsy trávy a kapradiny. Spadané listí přebírá světlo a stín z okolního lesa. Fotorežim skládá osm mírně posunutých vzorků obrazu pro vyhlazení jemných detailů. Během chůze se uplatní nižší úroveň detailu, zejména u vzdálených pařezů, kamenů a padlých stromů.
+
+Při chůzi, focení i sběru se po celou dobu zobrazuje stejný 3D model houby. V posledních metrech viditelnosti mezi 15 a 19 metry plodnice postupně mizí. Za touto hranicí se nové modely připravují předem a při návratu se obnovují podle klíče konkrétního nálezu.
+
+Rukavice mají společný povrch dlaně a prstů. Rozestup palce a ukazováku se řídí průřezem třeně v místě úchopu. Zápěstí a rukáv se pohybují samostatně. Při podřepu nůž před sběrem klesne a po uložení houby se znovu zvedne.
+
+- Vlastní procedurální 3D modely hub, rukou, nože, terénu a stromů. Zvuky lesa, kroků a sběru vznikají přes Web Audio.
+- [Původní grafické podklady a zadání pro ImageGen](VYTVARNE-PODKLADY.md) zahrnují dřívější titulní ilustraci a sady textur pro vegetaci a povrchy.
+- Fotografické materiály a světelné prostředí od [Poly Haven](https://polyhaven.com/license) pod licencí CC0. [Forest Leaves 02](https://polyhaven.com/a/forest_leaves_02) a [Brown Leather](https://polyhaven.com/a/brown_leather) vytvořil Rob Tuytel, [Pine Bark](https://polyhaven.com/a/pine_bark) Dimitrios Savva a [Forest Slope](https://polyhaven.com/a/forest_slope) Andreas Mischok. Skript `scripts/textures.mjs` slouží k opětovnému stažení textur a jejich normálových map.
+- Three.js r180 včetně HDRLoader používá licenci MIT. Písma Fraunces a Nunito Sans používají SIL Open Font License. Licenční texty jsou ve složce `dist/vendor`.
+
+### Podklady pro podrost, stromy a lesní půdu
+
+Další modely a materiály jsou ze sbírky [Poly Haven pod licencí CC0](https://polyhaven.com/license). Autoři jsou uvedeni podle údajů knihovny. Pro hru se modely převádějí do vlastního balíčku, větve stromů používají výřezy z fotografických textur.
+
+- [Fern 02](https://polyhaven.com/a/fern_02) · Rob Tuytel, Rico Cilliers
+- [Moss 01](https://polyhaven.com/a/moss_01) · Rob Tuytel
+- [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) · Rob Tuytel
+- [Tree Stump 02](https://polyhaven.com/a/tree_stump_02) · Rob Tuytel
+- [Dead Tree Trunk](https://polyhaven.com/a/dead_tree_trunk) · Rob Tuytel
+- [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02) · Jenelle van Heerden, Rico Cilliers
+- [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) · Kless Gyzen
+- [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) · Rob Tuytel, Rico Cilliers
+- [Shrub Sorrel 01](https://polyhaven.com/a/shrub_sorrel_01) · Rico Cilliers
+- [Dry Branches Medium 01](https://polyhaven.com/a/dry_branches_medium_01) · Rico Cilliers
+- [Forest Ground 05](https://polyhaven.com/a/forest_ground_05) · Charlotte Baglioni
+- [Forest Ground 03](https://polyhaven.com/a/forrest_ground_03) · Rob Tuytel
+- [Jolcham Oak Bark 01](https://polyhaven.com/a/jolcham_oak_bark_01) · Charlotte Baglioni
+- [Knotted Pine Bark](https://polyhaven.com/a/knotted_pine_bark) · Dimitrios Savva
+- [Forest Leaves 04](https://polyhaven.com/a/forest_leaves_04) · Rob Tuytel
+- [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) · Rob Tuytel, Rico Cilliers
+- [Pine Tree 01](https://polyhaven.com/a/pine_tree_01) · Rob Tuytel, Rico Cilliers
+
+### Obnova dat
+
+Připravené soubory v adresáři `dist/art` stačí pro spuštění hry i testů. Chceš-li vytvořit balíček skenů znovu, potřebuješ `curl`, `cwebp` a vývojové závislosti z `npm ci`. Následující příkazy spusť z kořene projektu. První stáhne vybrané podklady, druhý připraví modely včetně jednodušších verzí a zkomprimuje textury.
+
+```sh
+node scripts/scans.mjs /tmp/lesni-scans
+node scripts/pack-scans.mjs /tmp/lesni-scans
+node scripts/hands.mjs
+npm test
+node scripts/offline.mjs
+node --experimental-vm-modules scripts/check-offline.mjs
+```
+
+Příkaz `node scripts/hands.mjs` obnoví oba povrchy rukavic do `dist/art/hands.bin`. Poslední příkaz porovná zabalená data se zdroji, ověří moduly a načte HDR mapu. Při zkoušce rychlosti vykreslování přidej k místní adrese `?statistika=1`. Ukazatel vypisuje snímky za sekundu a relativní kvalitu automaticky škálovaného obrazu. Pro kontrolu jednotlivých fází animace přidej `?zpomalenySber`. Sběr pak trvá trojnásobek běžné doby. Přednost má nastavení omezeného pohybu v systému.

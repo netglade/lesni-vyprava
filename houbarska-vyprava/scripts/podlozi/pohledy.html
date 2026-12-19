@@ -1,0 +1,32 @@
+<!doctype html><html lang="cs"><meta charset="utf-8"><title>Lesní výprava · Pod jehličnany</title>
+<style>body{background:#121c16;margin:0;color:white}canvas{display:block;width:1280px;height:720px}output{position:absolute;top:10px;left:10px;background:#1a221a;padding:12px}output[data-ok]{opacity:0;pointer-events:none}</style>
+<canvas id="world"></canvas><output>Zakládám svět</output>
+<script type="module">
+import {makeForest} from './forest.js'
+import {generate,elevation} from './ecology.js'
+const el=document.querySelector('output'),cv=document.querySelector('canvas'),world=generate(661,9)
+const view=await makeForest(cv,world)
+const coords=[
+ [-5.28,18.2,-.54,-.74,1.42],
+ [-5.82,17.92,-.81,-.64,.49],
+ [-6.06,19.475,-.255,-1.29,.418],
+ [-6.3,23.4,-.42,-.59,1.42],
+ [31.5,13.3,2.4,-.702,1.42],
+ [32.17,14.23,2.514,-.775,.46],
+ [-6.19,17.71,-.44,-.71,.265]]
+const poses=coords.map(([x,z,yaw,pitch,h])=>({x,z,yaw,pitch,y:elevation(x,z)+h,zoom:1,photo:true}))
+let recording=false
+async function take(i){
+  if(recording||i<0||i>34)return
+  recording=true;delete el.dataset.ok;el.textContent='Exponuji'
+  const p=poses[Math.floor(i/5)]
+  view.proposal(i%5)
+  for(let n=0;n<9;n++){
+    view.render(p,8.35,1)
+    await new Promise(requestAnimationFrame)
+  }
+  el.dataset.ok='1';el.textContent='Snímek '+i+' hotov';recording=false
+}
+window.addEventListener('keydown',e=>take('0123456789abcdefghijklmnopqrstuvwxyz'.indexOf(e.key)))
+take(1)
+</script></html>

@@ -1,0 +1,434 @@
+import {floorSample} from './litter-field.js'
+import {sprigVertex} from './conifers.js'
+import {leafLight} from './leaf-light.js'
+import {woodLighting} from './bark.js'
+import {contact} from './sunlight.js'
+import * as T from './vendor/three.module.min.js'
+import {random,moisture,pathDist,clearing} from './ecology.js'
+
+// Bake soft ground contact and bounce occlusion once per expedition.
+export function makeShade(world){
+  const c=document.createElement('canvas'),s=3072
+  c.width=c.height=s
+  const p=c.getContext('2d')
+  p.fillStyle='white';p.fillRect(0,0,s,s)
+  p.translate(s/2,s/2);p.scale(s/144,s/144)
+  function shadow(x,z,r,d){
+    const g=p.createRadialGradient(x,z,0,x,z,r)
+    g.addColorStop(0,'rgba(0,0,0,'+d+')');g.addColorStop(.38,'rgba(0,0,0,'+(d*.53)+')');g.addColorStop(1,'rgba(0,0,0,0)')
+    p.fillStyle=g;p.fillRect(x-r,z-r,r*2,r*2)
+  }
+  for(const {x,z,r} of [...world.trees,...world.rocks]){shadow(x,z,r*3.42,.61);shadow(x,z,r*1.64,.63)}
+  for(const {x,z,scale} of world.finds)shadow(x,z,.18*scale,.29)
+  const map=new T.CanvasTexture(c);map.flipY=false
+  return {map,shadow}
+}
+
+// CPU counterpart of noise2 below. Sample the same texels as the terrain
+// shader so close-up shoots follow the green swath across several finds.
+const grainData=new Uint8Array(256*256),rand=random(7615)
+for(let n=0;n<grainData.length;n++)grainData[n]=rand()*255
+const sample=(i,j)=>grainData[(i&255)+256*(j&255)]/255
+const {lerp,smoothstep}=T.MathUtils
+export function noise(x,z){
+  const i=Math.floor(x),j=Math.floor(z),u=smoothstep(x-i,0,1),v=smoothstep(z-j,0,1)
+  return lerp(lerp(sample(i,j),sample(i+1,j),u),lerp(sample(i,j+1),sample(i+1,j+1),u),v)
+}
+// Match the slow moisture and stand-density gradients in GROUND. The
+// three fractions denote dry needles, mixed duff and wet moss cushions.
+export function litterWeights(x,z,wet,stand,pine,gust=noise(x*.68,z*.68),trough=noise(x*1.81,z*1.81)){
+  const basin=noise(x*.291-z*.073,z*.291+x*.073)
+  const water=wet+.124*(basin-.5)+.086*(gust-.5)+.052*(trough-.5)
+  const dry=smoothstep(stand,.335,.756)*(1-smoothstep(water,.22,.476))*(1-.66*pine)
+  const damp=smoothstep(water+.094*(stand-.45)-.035*pine,.465,.72)
+  return [dry*(1-damp),(1-dry)*(1-damp),damp]
+}
+
+export function mossCover(x,z,month,trees){
+  const wet=moisture(x,z)
+  if(wet<.26||pathDist(x,z)<.76||clearing(x,z)<8.7)return 0
+  const autumn=Math.max(0,month-8)/3
+  const tufts=noise(x*.76,z*.76)*.52+wet*.43+noise(x*3.8,z*3.8)*.16
+  const damp=noise(x*.53,z*.53)*.56+noise(x*1.45,z*1.45)*.26+noise(x*4,z*4)*.12+
+    wet*.4-.15-autumn*.09
+  const general=smoothstep(wet,.36,.63)*smoothstep(tufts,.49,.69)*smoothstep(damp,.32,.54)
+  if(!trees)return general
+  const [leaves,fir,needles,stand]=floorSample(trees,x,z)
+  const cover=fir+needles-fir*needles
+  if(cover<.015)return general
+
+  // The cut-outs use the same metre-scale masks as the shader. Ignore
+  // individual loose needles and estimate the mean colour of the scans.
+  const pine=smoothstep(needles-.47*fir,.12,.86)
+  const gust=noise(x*.68,z*.68),trough=noise(x*1.81,z*1.81)
+  const fleck=noise(x*12.7,z*12.7),grain=noise(x*4.44,z*4.44)
+  const drift=.48*gust+.29*trough+.16*grain+.07*fleck
+  const settled=smoothstep(cover+.79*(drift-.5)+.04-leaves*(.075+.13*autumn),.105,.74)
+  if(!settled)return general
+  const [dry,mixed,moss]=litterWeights(x,z,wet,stand,pine,gust,trough)
+  const edge=.056+.28*gust+.31*trough+.24*grain+.17*wet+.065*fleck
+  const base=dry*smoothstep(edge,.705,.824)+mixed*smoothstep(edge+.018,.535,.74)
+  let cushions=0
+  if(moss>0){
+    const clods=noise(x*2.84+trough*.87,z*4.63-gust*.87)
+    const u=x+(trough-.5)*.24,v=z+(clods-.5)*.24
+    const hills=noise(u*1.16+6.7,v*1.16-3.1)
+    const lobes=noise((.8*u-.6*v)*3.13-2.2,(.6*u+.8*v)*3.13+9.3)
+    const sponge=.38*hills+.23*lobes+.19*gust+.12*grain+.08*clods
+    const level=sponge+.023+.16*(wet-.41)-.068*pine
+    cushions=moss*smoothstep(level+.12*(fleck-.5)-.007,.335,.518)
+  }
+  return lerp(general,(base+cushions)*smoothstep(wet,.26,.53),settled)
+}
+
+export function grain(){
+  const map=new T.DataTexture(grainData,256,256,T.RedFormat)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipMapLinearFilter
+  map.generateMipmaps=true;map.needsUpdate=true
+  return map
+}
+
+export const lighting=contact+`
+uniform sampler2D shade,noiseMap;
+uniform float time,autumn;
+float noise2(vec2 q){
+  vec2 i=floor(q),f=fract(q);
+  f=f*f*(3.-2.*f);
+  return texture2D(noiseMap,(i+f+.5)/256.).r;
+}
+float canopy(vec2 v){
+  float n=.46*noise2(v*.41)+.29*noise2(v*1.34)+.17*noise2(v*3.8)+.08*noise2(v*10.);
+  float clearing=1.-smoothstep(4.,10.,length(v-vec2(0.,-8.)));
+  return smoothstep(.29,.64,n+clearing*.29);
+}
+vec3 exposed(vec3 c,vec3 p){
+  float d=distance(cameraPosition,p);
+  float glare=max(0.,dot(normalize(p-cameraPosition),sunVector));
+  float up=smoothstep(.18,.86,(p.y-cameraPosition.y)/max(.01,d));
+  float mist=1.-exp(-mix(.00069,.00028,up)*d*d);
+  vec3 air=mix(vec3(.255,.355,.39),vec3(.56,.546,.458),pow(glare,4.));
+  air*=.75+.3*smoothstep(-1.,7.,p.y);
+  return mix(c,air,mist);
+}
+float sunAt(vec3 p,vec3 normal){
+  vec2 q=p.xz-sunVector.xz*p.y/sunVector.y;
+  float light=sunlightAt(p,normal)*(.15+.85*canopy(q));
+  #ifdef WOOD
+    light*=1.-.49*smoothstep(3.,10.,p.y);
+  #endif
+  return light;
+}
+vec3 lambert(vec3 base, vec3 norm, float direct,float ao,float scatter){
+  float nr=dot(norm,sunVector);
+  float d=max(.0,nr)*.89+.12+scatter*max(.0,-nr);
+  vec3 bounce=mix(vec3(.45,.44,.407),vec3(.75,.828,.94),norm.y*.5+.5);
+  vec3 key=vec3(1.67,1.435,1.06)*sqrt(d)*(direct);
+  return base*(bounce*ao+key*(.26+.74*ao));
+}
+`
+
+const vert=`
+varying vec3 wp,tint,N;
+varying vec2 tex;
+uniform float time;
+attribute vec3 tone;
+#ifdef GROUND
+  attribute float stand;
+  varying float standDensity;
+#endif
+#ifdef TIPS
+  ${sprigVertex}
+#endif
+#if defined(LEAF) || defined(TIPS)
+  attribute float flex;
+#endif
+#ifdef WOOD
+  attribute vec4 barkInfo;
+  varying vec4 foot;
+#endif
+void main(){
+  wp=position;N=normal;tint=tone;tex=uv;
+  #ifdef GROUND
+    standDensity=stand;
+  #endif
+  #ifdef WOOD
+    foot=barkInfo;
+  #endif
+  #if defined(LEAF) || defined(TIPS)
+    #ifdef TIPS
+      mat3 basis=frame();
+      wp=sprigPosition(basis);
+      N=basis*normal;
+      tint*=sprigTint.rgb;
+      float weight=sprigRoot.w+flex*.52*min(1.,sprigAxis.w);
+    #else
+      tint*=2.5;
+      float weight=flex*1.4167;
+    #endif
+    float wave=sin(time*1.03+dot(wp.xz,vec2(.38,.47))+.17*wp.y);
+    float gust=.69+.31*sin(.47*time+.18*wp.x-.27*wp.z);
+    float strength=weight*(smoothstep(.15,8.,wp.y)*.035+.008);
+    float flicker=sin(time*3.47+dot(wp,vec3(3.21,4.35,1.82)));
+    wp+=strength*gust*vec3(wave+.17*flicker,.24*wave+.15*flicker,.43*wave);
+  #endif
+  gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+}`
+const frag=lighting+`
+#ifdef WOOD
+  varying vec4 foot;
+#endif
+uniform sampler2D moss,surface,leaves,ground,groundN,bark,barkN,trail,trailN,needles,needlesN,oak,litter,opacityMap;
+varying vec3 wp,tint,N;
+varying vec2 tex;
+${leafLight}
+#ifdef GROUND
+uniform sampler2D fibreMap;
+varying float standDensity;
+
+// Two rotated copies of the needle scan. The alpha channel represents
+// loose needles above the compacted layers and determines their overlap.
+vec4 crossedFibres(vec2 uv,vec2 gx,vec2 gy,mat2 turn,float fusion,out vec2 rake){
+  vec2 rotated=turn*(uv+vec2(.352,.685))*1.12;
+  vec2 rx=turn*gx,ry=turn*gy;
+  vec4 a=textureGrad(fibreMap,uv,gx,gy);
+  vec4 b=textureGrad(fibreMap,rotated,rx,ry);
+  float pick=smoothstep(.24,.76,fusion+(a.a-b.a)*.39);
+  vec2 ds=vec2(.00133,0.);
+  // Only the visible layer needs its two offset height samples.
+  rake=vec2(0.);
+  if(pick>.001){
+    vec2 h=vec2(textureGrad(fibreMap,uv+ds.xy,gx,gy).g,textureGrad(fibreMap,uv+ds.yx,gx,gy).g);
+    rake+=pick*(a.g-h);
+  }
+  if(pick<.999){
+    vec2 h=vec2(textureGrad(fibreMap,rotated+ds.xy,rx,ry).g,textureGrad(fibreMap,rotated+ds.yx,rx,ry).g);
+    rake+=(1.-pick)*((b.g-h)*turn);
+  }
+  return mix(b,a,pick);
+}
+#endif
+#ifdef WOOD
+  ${woodLighting}
+#endif
+void main(){
+  vec3 norm=normalize(N);
+  vec2 q=wp.xz;
+  float ao=texture2D(shade,q*(1./144.)+.5).r;
+  vec3 c;
+  #ifdef GROUND
+    vec2 soil=vec2(q.x,-q.y);
+    vec2 bedUV=soil*.452;
+    vec3 rich=texture2D(ground,bedUV).rgb;
+    vec3 green=texture2D(moss,q*.46+.02*rich.rg).rgb;
+    vec3 fall=texture2D(litter,soil*.72).rgb;
+
+    // The green and blue vertex channels carry wind-blown deposits from
+    // individual spruces and pines. Both can contribute in a mixed stand.
+    float cover=tint.g+tint.b-tint.g*tint.b;
+    float pine=smoothstep(.12,.86,tint.b-.47*tint.g);
+    float gust=noise2(q*.68);
+    float trough=noise2(q*1.81);
+    float fleck=noise2(q*12.7);
+    float grain=noise2(q*4.44);
+    float drift=.48*gust+.29*trough+.16*grain+.07*fleck;
+    vec2 warp=vec2(gust-.5,trough-.5)*vec2(.078,.033);
+    // Keep the registered normal and albedo maps in the same frame.
+    // The finer, darker short needles are visible in the spruce stands.
+    mat2 turn=mat2(.8,.6,-.6,.8);
+    vec2 firUV=turn*(soil+warp)*.676;
+    vec2 pineUV=(soil-warp)*.484+vec2(.23,.52);
+    vec2 fx=dFdx(firUV)*.81,fy=dFdy(firUV)*.81;
+    vec2 px=dFdx(pineUV)*.86,py=dFdy(pineUV)*.86;
+    vec3 firNeedles=textureGrad(needles,firUV,fx,fy).rgb;
+    vec3 pineNeedles=textureGrad(needles,pineUV,px,py).rgb;
+    vec3 fresh=mix(firNeedles,pineNeedles,pine);
+    float tufts=noise2(q*.76)*.52+tex.y*.43+noise2(q*3.8)*.16+green.g*.18;
+    float mossFactor=smoothstep(.43,.75,tufts);
+    float n=noise2(q*.53)*.56+noise2(q*1.45)*.26+noise2(q*4.)*.12+rich.g*.18;
+    float edge=tex.x+n*.54-.27+.146*(noise2(q*8.)-.5)+.095*(fresh.r-.5);
+    float path=1.-smoothstep(.296,.694,edge);
+    float dry=1.-smoothstep(.27,.633,n+tex.y*.4-.15-autumn*.09);
+    float autumnLeaves=clamp(.05+.85*autumn*autumn+smoothstep(.48,.82,noise2(q*.256))*.51,0.,.9);
+    vec3 mulch=mix(rich*vec3(.97,.96,.83),fall*.94,autumnLeaves);
+    mulch=mix(mulch,fresh*vec3(.79,.74,.66),dry*(.16+.38*cover));
+    c=mix(mulch,green*vec3(.87,.968,.86),mossFactor*(.96-.61*dry));
+    float hollow=1.-smoothstep(.19,.8,ao);
+    c=mix(c,mix(fresh*.79,fall*.88,.36+.64*autumnLeaves),hollow*.63);
+    float leafBed=smoothstep(.33,.86,tint.r*.78+.32*noise2(q*3.48)+.17*fleck-.14);
+    c=mix(c,fall*vec3(1.11,.987,.87),leafBed*(.59+.32*autumn));
+
+    // Damp moss islands interrupt the mat. At their fringes, individual
+    // needles and the tips of the moss break through the neighbouring layer.
+    float scatter=.79*(drift-.5)+.26*(fresh.r-green.g-.16);
+    float settled=smoothstep(.105,.74,cover+scatter-tint.r*(.075+.13*autumn));
+    // Older pockets have lost the loose top layer. Expose pieces of bark,
+    // small sticks and dark humus in the gaps rather than tinting the mat.
+    float clods=noise2(q*vec2(2.84,4.63)+vec2(trough,-gust)*.87);
+    float creases=.37*clods+.28*trough+.19*grain+.16*fleck;
+    float depth=creases+.27*(fresh.g-fall.g-.13)+.18*(fresh.r-rich.r-.09);
+    float aged=1.-smoothstep(.31,.635,depth);
+    vec3 chestnut=mix(vec3(.705,.615,.512),vec3(.832,.744,.622),pine);
+    vec3 duff=max(vec3(.045),fresh*1.16-vec3(.102,.083,.061))*chestnut;
+    vec3 oldLayer=mix(rich*vec3(.707,.676,.611),fall*vec3(.76,.732,.704),.36+.47*grain);
+    float wornThrough=(.065+.67*aged)*(.98-.19*pine);
+    duff=mix(duff,oldLayer,wornThrough);
+    duff*=.708+.29*drift+.08*dry+.13*grain+.069*fleck;
+
+    // Unbias the scanned tangent normals. The relief of the older floor
+    // remains underneath the needles, even on the unlit side of a trunk.
+    vec2 fineN=textureGrad(needlesN,firUV,fx,fy).xy*2.-1.1;
+    vec2 longN=textureGrad(needlesN,pineUV,px,py).xy*2.-1.1;
+    vec2 baseN=texture2D(groundN,bedUV).xy*2.-1.;
+    vec2 duffN=mix(fineN*turn,longN,pine)*(1.08-.55*wornThrough)+baseN*(.26+.63*wornThrough);
+    float relief=dot(duffN,vec2(-.49,.77));
+    duff*=clamp(1.015+.236*relief-.108*length(duffN),.79,1.1);
+    // The local water balance changes over metres, while the top layer
+    // of moss breaks into small irregular lobes at the scale of a hand.
+    float basin=noise2(q*.291+vec2(-q.y,q.x)*.073);
+    float water=tex.y+.124*(basin-.5)+.086*(gust-.5)+.052*(trough-.5);
+    float denseDry=smoothstep(.335,.756,standDensity)*(1.-smoothstep(.22,.476,water))*(1.-.66*pine);
+    float damp=smoothstep(.465,.72,water+.094*(standDensity-.45)-.035*pine);
+    vec2 flow=q+vec2(trough-.5,clods-.5)*.24;
+    float hills=noise2(flow*1.16+vec2(6.7,-3.1));
+    float lobes=noise2(turn*flow*3.13+vec2(-2.2,9.3));
+    float sponge=.38*hills+.23*lobes+.19*gust+.12*grain+.08*clods;
+    float level=sponge+.023+.16*(tex.y-.41)-.068*pine-.096*hollow;
+    float crest=smoothstep(.243,.711,level);
+    float border=level+.21*(green.g-.295)+.12*(fleck-.5)+.086*(rich.g-fresh.g);
+    float velvet=smoothstep(.335,.518,border);
+
+    // World-space slope of the soft cushions. The ragged border influences
+    // colour only. Keep all screen derivatives out of non-uniform branches.
+    vec2 u=dFdx(q),v=dFdy(q);
+    float jac=u.x*v.y-u.y*v.x;
+    vec2 ramp=vec2(dFdx(crest),dFdy(crest));
+    vec2 slope=vec2(ramp.x*v.y-ramp.y*u.y,ramp.y*u.x-ramp.x*v.x);
+    slope*=.081*sign(jac)/max(1.0e-10,abs(jac));
+    slope*=inversesqrt(1.+6.*dot(slope,slope));
+    vec2 streak=vec2(trough,gust)*.022;
+    vec2 sx=dFdx(streak),sy=dFdy(streak);
+    vec2 ux=vec2(u.x,-u.y),uy=vec2(v.x,-v.y);
+    float bed=settled;
+    if(settled>.001){
+      // A varying UV scale would stretch distant materials into stripes
+      // between species. Crossfade two stationary, metric fields instead.
+      float fusion=smoothstep(.35,.66,.58*trough+.42*grain);
+      vec4 mat=vec4(0.);
+      vec2 rake=vec2(0.);
+      if(pine<.999){
+        mat=crossedFibres(soil*.911+streak,(ux*.911+sx)*.74,(uy*.911+sy)*.74,turn,fusion,rake);
+      }
+      if(pine>.001){
+        vec2 pineRake;
+        vec4 longMat=crossedFibres(soil*.476+streak,(ux*.476+sx)*.74,(uy*.476+sy)*.74,turn,fusion,pineRake);
+        float k=clamp(pine+(longMat.a-mat.a)*pine*(1.-pine),0.,1.);
+        mat=mix(mat,longMat,k);
+        rake=mix(rake,pineRake,k);
+      }
+      vec3 fibres=mat.rgb*vec3(1.096,1.115,1.223);
+      fibres-=.43*max(vec3(0.),fibres-vec3(.53,.381,.264));
+      float tips=smoothstep(.11,.76,mat.a);
+      vec2 matN=rake*1.35+.32*baseN+.19*duffN;
+      float ridge=.83+.24*gust+.124*grain+.16*(fleck-.5);
+      float edgeMoss=clamp(.19*green.g+.28*gust+.31*trough+.24*grain+.17*tex.y+.065*fleck,0.,1.);
+
+      // The mixed floor (C) gives way to deep, dry needles (A) beneath
+      // close-set evergreens. Loose golden tips cross the edge of the moss.
+      float tuft=smoothstep(.535,.740,edgeMoss-.048*hollow+.078*(rich.r-.29));
+      float freshPatch=smoothstep(.28,.65,.34*trough+.35*grain+.21*fleck+.1*clods);
+      vec3 lower=mix(fall*vec3(.88,.81,.71),duff,.53);
+      vec3 mixed=mix(lower,fibres*vec3(1.04,1.056,.996),max(.41+.51*freshPatch,tips))*ridge;
+      mixed=mix(mixed,green*vec3(.825,.88,.79),tuft*(1.-.75*tips));
+      float dryTuft=smoothstep(.705,.824,edgeMoss-.094*hollow);
+      vec3 loose=mix(fibres*vec3(1.12,1.084,1.07),fresh*vec3(.86,.74,.62),.135)*ridge;
+      loose=mix(loose,green*.84,dryTuft*(1.-tips*.58));
+      vec3 carpet=mix(mixed,loose,denseDry);
+      vec2 carpetN=mix(matN,baseN,.61*tuft*(1.-denseDry));
+
+      // On the wetter floor (D) moss grows over settled bark. Cross at
+      // different heights so intact top needles stay legible in a transition.
+      float top=smoothstep(.17,.79,tips)*(.34+.56*(1.-crest));
+      float cap=velvet*(1.-top);
+      float flakes=smoothstep(.44,.77,.53*aged+.29*fleck+.18*trough);
+      vec3 gold=mix(fibres*vec3(.982,.944,.873),oldLayer,.29*flakes*(1.-tips));
+      gold=mix(gold,duff,.09+.09*aged);
+      vec3 pile=green*mix(vec3(.633,.849,.902),vec3(.82,1.028,.813),crest);
+      pile+=vec3(.018,.021,.036)+green.g*vec3(.0,.014,.052);
+      pile*=(.83+.18*crest+.11*lobes)*clamp(.984+dot(slope,vec2(-.35,.61)),.81,1.12);
+      vec3 cushions=mix(gold,pile,cap)*(1.-.112*(1.-abs(2.*velvet-1.))*(1.-tips));
+      vec2 cushionN=mix(duffN,vec2(-slope.x,slope.y)+.39*baseN+.16*fineN,cap);
+      float blend=clamp(damp+damp*(1.-damp)*(.64*(velvet-.5)-.38*tips),0.,1.);
+      duff=mix(carpet,cushions,blend);
+      duffN=mix(carpetN,cushionN,blend);
+      bed*=1.-blend*(.035+.052*tint.r);
+    }
+    c=mix(c,duff,bed);
+    vec2 road=soil*.585+vec2(.009,-.017)*noise2(q*1.48);
+    vec3 dirt=texture2D(trail,road).rgb;
+    float worn=1.-smoothstep(.025,.16,abs(edge-.275+sin(q.y*3.)*.03));
+    dirt=mix(dirt*1.69,fresh*vec3(.87,.86,.81),.14+n*.31);
+    dirt=mix(dirt,rich,.26*smoothstep(.18,.75,edge));
+    vec3 gravel=textureGrad(surface,fract(soil*.62)*.484+vec2(.508,.008),dFdx(soil)*.30008,dFdy(soil)*.30008).rgb;
+    float stones=.52+.16*worn+.24*noise2(soil*1.6);
+    dirt=mix(dirt,gravel*vec3(1.,1.005,1.06),stones);
+    dirt*=.8+worn*.2+.22*grain;
+    dirt=mix(dirt,duff,.35*bed*smoothstep(.19,.58,edge));
+    c=mix(c,dirt,path);
+    vec2 bump=mix(baseN,duffN,.1+.11*dry+.79*bed);
+    bump=mix(bump,texture2D(trailN,road).xy*2.-1.,path*.89);
+    norm=normalize(norm+vec3(bump.x,0.,-bump.y)*1.31);
+    float sun=sunAt(wp,normalize(N));
+    float spec=pow(max(0.,dot(norm,normalize(normalize(cameraPosition-wp)+sunVector))),18.);
+    c=lambert(c,norm,sun,sqrt(ao),.12)*(.86+.22*noise2(q*.36));
+    c+=spec*sun*vec3(.14,.125,.095)*(1.-.63*bed);
+  #endif
+  #ifdef GRAVEL
+    c=lambert(tint,norm,sunAt(wp,norm),ao,.05);
+  #endif
+  #ifdef WOOD
+    c=treeColour(norm,ao);
+  #endif
+  #if defined(LEAF) || defined(TIPS)
+    c=leafColour(norm,ao);
+  #endif
+  gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),1.);
+  #include <colorspace_fragment>
+}`
+export function shader(label,uniforms,leaves,mask){
+  const flags={[label]:1}
+  const mat=new T.ShaderMaterial({defines:flags,uniforms:{...uniforms,leaves:{value:leaves},opacityMap:{value:mask}},side:T.DoubleSide,vertexShader:vert,fragmentShader:frag})
+  if(label!=='GROUND'){
+    mat.userData.sunCaster=label==='LEAF'?'CROWN':label==='TIPS'?'SPRIG':'SOLID'
+    mat.userData.shadowMask=mask||leaves
+  }
+  return mat
+}
+export function sky(scene,uniforms){
+  const mat=new T.ShaderMaterial({uniforms,side:T.BackSide,depthWrite:false,vertexShader:`
+    varying vec3 v;
+    void main(){v=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
+    fragmentShader:`
+      uniform vec3 sunVector;
+      varying vec3 v;
+      uniform sampler2D noiseMap;
+      float vapour(vec2 p){
+        vec2 f=fract(p);
+        return texture2D(noiseMap,(floor(p)+.5+f*f*(3.-2.*f))/256.).r;
+      }
+      void main(){
+        vec3 ray=normalize(v);
+        float s=max(0.,dot(sunVector,ray));
+        vec3 col=mix(vec3(.815,.851,.865),vec3(.49,.687,.838),smoothstep(.07,.99,ray.y));
+        vec2 q=ray.xz/max(.13,ray.y+.09)*vec2(3.7,5.8)+vec2(19.,33.);
+        float cloud=.56*vapour(q)+.26*vapour(q*2.7)+.13*vapour(q*5.2)+.05*vapour(q*11.4);
+        col=mix(col,vec3(.934,.951,.953),smoothstep(.48,.78,cloud)*.68);
+        col=mix(col,vec3(.966,.878,.70),pow(s,7.));
+        vec3 horizon=mix(vec3(.255,.355,.39),vec3(.56,.546,.458),pow(s,4.));
+        col=mix(horizon,col,smoothstep(.04,.27,ray.y));
+        col+=vec3(1.,.78,.44)*(pow(s,140.)*.53+pow(s,1800.)*4.);
+        gl_FragColor=vec4(pow(col,vec3(2.2)),1.);
+        #include <colorspace_fragment>
+      }`})
+  const m=new T.Mesh(new T.SphereGeometry(86,24,16),mat);m.frustumCulled=false;scene.add(m)
+}

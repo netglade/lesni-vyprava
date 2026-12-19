@@ -1,0 +1,201 @@
+import * as T from './vendor/three.module.min.js'
+
+const vert='varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}'
+const common=`
+  varying vec2 v;
+  uniform sampler2D depth,colorMap;
+  uniform vec2 pixel;
+  float linearDepth(vec2 p){float z=texture2D(depth,p).r;return (.028*96.)/(96.-z*(96.-.028));}
+  float dither(vec2 p){return fract(52.982*.99996*fract(dot(p,vec2(.06711056,.00583715))));}
+`
+// March through the stationary shadow volume at half resolution. Integrating a
+// shifted ray per pixel keeps the god rays aligned with gaps in the branches.
+const shafts=common+`
+  uniform mat4 world,sunMatrix;
+  uniform vec2 fov;
+  uniform vec3 sunVector;
+  uniform sampler2D sunDepth;
+  void main(){
+    vec3 ray=mat3(world)*vec3((v*2.-1.)*fov,-1.);
+    float len=clamp(linearDepth(v)*length(ray),.0,41.);
+    ray=normalize(ray);
+    vec3 eye=world[3].xyz;
+    vec3 begin=(sunMatrix*vec4(eye,1.)).xyz*.5+.5;
+    vec3 stride=(sunMatrix*vec4(ray,0.)).xyz*.5;
+    float facing=max(.0,dot(ray,sunVector)),phase=.065+.51*pow(facing,4.)+1.66*pow(facing,22.);
+    float dl=len/float(SAMPLES);
+    float t=dither(gl_FragCoord.xy)*dl;
+    float scatter=0.;
+    for(int i=0;i<SAMPLES;i++){
+      vec3 s=begin+stride*t;
+      float lit=step(s.z-.00017,texture2D(sunDepth,s.xy).r);
+      float y=eye.y+ray.y*t;
+      scatter+=lit*exp(-.063*t)*(1.-smoothstep(3.,7.,y));
+      t+=dl;
+    }
+    vec2 h=pixel*1.35;
+    vec3 c=(texture2D(colorMap,v+h).rgb+texture2D(colorMap,v-h).rgb+
+      texture2D(colorMap,v+vec2(h.x,-h.y)).rgb+texture2D(colorMap,v+vec2(-h.x,h.y)).rgb)*.25;
+    c/=1.+.45*max(c.x,max(c.y,c.z));
+    gl_FragColor=vec4(max(c-.21,vec3(0.)),scatter*dl*phase*.037);
+  }
+`
+const film=common+`
+  uniform sampler2D atmosphere;
+  uniform float focus,aperture,weight;
+  float horizon(float center,vec2 d,float span){
+    vec2 delta=vec2(center-linearDepth(v+d),center-linearDepth(v-d))/span;
+    vec2 k=clamp(delta*2.,-1.,1.)*(1.-smoothstep(.42,1.8,abs(delta)));
+    return max(0.,k.x+k.y-.083);
+  }
+  void main(){
+    float dist=linearDepth(v);
+    float dof=abs(focus-dist);
+    if(focus<0.){
+      float plane=linearDepth(vec2(.5));
+      dof=abs(plane-dist)/max(.26,dist);
+    }
+    float coc=smoothstep(.058,.54,dof)*aperture;
+    vec3 sum=texture2D(colorMap,v).rgb;
+    float n=1.;
+    if(coc>.12){
+      for(int i=1;i<=16;i++){
+        float q=float(i),angle=q*2.399963;
+        vec2 offset=vec2(cos(angle),sin(angle))*pixel*sqrt(q)*coc*.25;
+        vec2 p=v+offset;
+        float d=linearDepth(p);
+        float weight=1.-.91*smoothstep(.02,.13,dist-d);
+        sum+=weight*texture2D(colorMap,p).rgb;n+=weight;
+      }
+    }
+    vec3 rgb=sum/n;
+    if(coc<.2){
+      vec2 k=pixel*1.035;
+      vec3 a=texture2D(colorMap,v+k).rgb,b=texture2D(colorMap,v-k).rgb;
+      vec3 c=texture2D(colorMap,v+vec2(k.x,-k.y)).rgb,d=texture2D(colorMap,v+vec2(-k.x,k.y)).rgb;
+      vec3 blur=.25*(a+b+c+d);
+      // A subpixel needle or blade can cover one bright pixel. Do not sharpen
+      // that isolated sample on a moving camera. Stills have real multisampling.
+      vec3 lo=min(rgb,min(min(a,b),min(c,d))),hi=max(rgb,max(max(a,b),max(c,d)));
+      vec3 Y=vec3(.2126,.7152,.0722);
+      float edge=dot(hi-lo,Y)/(.031+dot(hi,Y));
+      float stepWeight=focus<0.?.0:smoothstep(.43,.88,edge);
+      rgb+=clamp((rgb-blur)*mix(.21,-.19,stepWeight),-.24*rgb,.37*rgb+.003);
+    }
+    float seed=dither(gl_FragCoord.xy);
+    float ao=0.;
+    if(dist<15.&&coc<2.){
+      float a=seed*1.57;
+      vec2 r=vec2(cos(a),sin(a));
+      for(int i=1;i<=4;i++){
+        float radius=(float(i)*2.34)*clamp(.65/dist+.62,.6,1.7);
+        ao+=horizon(dist,r*pixel*radius,dist*radius*pixel.y*3.7);
+        r=mat2(.383,.924,-.924,.383)*r;
+      }
+      rgb*=1.-min(.47,ao*.12);
+    }
+    vec4 mist=texture2D(atmosphere,v)*.28;
+    for(int i=0;i<8;i++){
+      float a=float(i)*2.39996;
+      vec2 r=vec2(cos(a),sin(a))*pixel;
+      mist+=texture2D(atmosphere,v+r*(2.+float(i)*.56))*.09;
+    }
+    rgb+=mist.a*vec3(1.,.835,.568)*smoothstep(.25,1.22,dist)+mist.rgb*.081;
+    rgb*=1.-.235*smoothstep(.17,.78,length(v-.5));
+    // Soft shoulder for sunlit bark, a little cool skylight in deep shade.
+    rgb*=vec3(1.023,1.063,1.057);
+    rgb+=vec3(.001,.002,.0034);
+    rgb=mix(rgb,.38+.618*(1.-exp(-(rgb-.38)*1.62)),step(vec3(.38),rgb));
+    rgb+=vec3((seed-.5)*.0031);
+    gl_FragColor=vec4(rgb,weight);
+    #include <colorspace_fragment>
+  }`
+
+export function macroLens(renderer,light){
+  const quad=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  const hdr=renderer.extensions.has('EXT_color_buffer_float')
+  const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),type:hdr?T.HalfFloatType:T.UnsignedByteType})
+  if(!hdr)target.texture.colorSpace=T.SRGBColorSpace
+  const atmosphere=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:hdr?T.HalfFloatType:T.UnsignedByteType})
+  const album=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:hdr?T.HalfFloatType:T.UnsignedByteType})
+  if(!hdr)album.texture.colorSpace=T.SRGBColorSpace
+  const uniforms={weight:{value:1},photo:{value:album.texture},colorMap:{value:target.texture},depth:{value:target.depthTexture},focus:{value:.4},aperture:{value:0},pixel:{value:new T.Vector2()},
+    atmosphere:{value:atmosphere.texture},world:{value:null},fov:{value:new T.Vector2()},sunDepth:light.sunDepth,sunVector:light.sunVector,sunMatrix:light.sunMatrix}
+  const create=(fragmentShader,defines={})=>new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:vert,fragmentShader,defines})
+  const fog=create(shafts,{SAMPLES:matchMedia('(pointer:coarse)').matches?15:25}),final=create(film)
+  const plane=new T.PlaneGeometry(2,2),mesh=new T.Mesh(plane,fog),size=new T.Vector2()
+  const copy=create(`varying vec2 v;uniform sampler2D photo;
+    void main(){
+      gl_FragColor=vec4(texture2D(photo,v).rgb,1.);
+      #include <colorspace_fragment>
+    }`)
+  // Probe one depth texel only after the CPU ray has hit a mushroom. This
+  // respects the real alpha cutouts of the ferns as well as trunks and rocks.
+  const pixel=new T.WebGLRenderTarget(1,1,{depthBuffer:false}),result=new Uint8Array(4)
+  uniforms.probe={value:new T.Vector3()}
+  const check=create(common+`
+    uniform vec3 probe;
+    void main(){
+      float z=linearDepth(probe.xy);
+      gl_FragColor=vec4(step(probe.z-.004,z),0.,0.,1.);
+    }`)
+  let previous=-Infinity
+  function unobscured(u,v,d){
+    const p=uniforms.probe.value,now=performance.now()
+    if(p.x===u&&p.y===v&&Math.abs(p.z-d)<.00001&&now-previous<120)return result[0]>0
+    p.set(u,v,d);previous=now
+    const saved=mesh.material
+    mesh.material=check
+    renderer.setRenderTarget(pixel);renderer.render(quad,camera)
+    renderer.readRenderTargetPixels(pixel,0,0,1,1,result)
+    renderer.setRenderTarget(null);mesh.material=saved
+    return result[0]>0
+  }
+  // Progressive 8-sample coverage for needles and fine blades in still photos.
+  const offsets=[[-7,1],[1,-3],[5,7],[-3,-7],[-5,5],[3,-5],[-1,3],[7,-1]]
+  let samples=0,last=''
+  function show(){
+    mesh.material=copy;renderer.setRenderTarget(null);renderer.render(quad,camera)
+  }
+  quad.add(mesh)
+  return {
+    unobscured,
+    render(scene,eye,{focus,amount}){
+      renderer.getDrawingBufferSize(size)
+      const still=focus<0
+      if(still){
+        const p=eye.position,r=eye.rotation
+        const current=[p.x,p.y.toFixed(5),p.z,r.x,r.y,eye.fov,size.x,size.y].join(',')
+        if(current!==last){last=current;samples=0}
+        if(samples===offsets.length){show();return}
+        album.setSize(size.x,size.y)
+        const [u,v]=offsets[samples]
+        eye.projectionMatrix.elements[8]+=u/(8*size.x)
+        eye.projectionMatrix.elements[9]+=v/(8*size.y)
+      }else if(last){last='';samples=0;album.setSize(1,1)}
+      target.setSize(size.x,size.y)
+      atmosphere.setSize(Math.ceil(size.x*.5),Math.ceil(size.y*.5))
+      uniforms.pixel.value.set(1/size.x,1/size.y)
+      uniforms.focus.value=focus
+      uniforms.aperture.value=Math.min(13,size.y*.013)*amount
+      renderer.setRenderTarget(target);renderer.render(scene,eye)
+      uniforms.world.value=eye.matrixWorld
+      uniforms.fov.value.set(1/eye.projectionMatrix.elements[0],1/eye.projectionMatrix.elements[5])
+      mesh.material=fog;renderer.setRenderTarget(atmosphere);renderer.render(quad,camera)
+      mesh.material=final
+      uniforms.weight.value=still?1/(samples+1):1
+      final.transparent=still
+      if(still){
+        eye.updateProjectionMatrix()
+        renderer.setRenderTarget(album)
+        const prev=renderer.autoClear
+        renderer.autoClear=samples===0
+        renderer.render(quad,camera);renderer.autoClear=prev
+        samples++;show()
+      }else{
+        renderer.setRenderTarget(null);renderer.render(quad,camera)
+      }
+    },
+    dispose(){check.dispose();pixel.dispose();album.dispose();copy.dispose();target.dispose();atmosphere.dispose();fog.dispose();final.dispose();plane.dispose()}
+  }
+}

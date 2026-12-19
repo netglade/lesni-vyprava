@@ -1,0 +1,407 @@
+import * as T from './vendor/three.module.min.js'
+import {random,terrainSurface,moisture,pathDist} from './ecology.js'
+import {footRadius} from './mushrooms.js'
+import {footprints} from './groundcover.js'
+import {cellSize as span,litterCells,litterAtPoint} from './litter-field.js'
+import {lighting,noise} from './light.js'
+
+const {sin,cos,PI,floor,min,max}=Math,tau=2*PI
+const fallen=[0x865436,0x765034,0x673f27,0x975e36,0xa57444,0xb18448,0xb57d39]
+const spruceNeedles=[0x412f1e,0x6a4628,0x725335,0x8c6b3f,0x945631,0x7d613d,0xaf8147,0x6f6036]
+const pineNeedles=[0x694229,0x835634,0x755332,0x94613c,0xa97042,0xb38652,0xc49961]
+const straw=[0x718036,0x727c37,0x566628,0x515e23,0x796431]
+
+// A tile contains thousands of slivers. Write them once into reusable
+// buffers, then give each live mesh only its populated range.
+function grow(buffer){
+  const next=new buffer.constructor(buffer.length*2)
+  next.set(buffer)
+  return next
+}
+function build(pockets,avoid,month,buffers){
+  const ground=terrainSurface(),faces=[]
+  let {pos,uv,tone,soil}=buffers,verts=0
+  const autumn=max(0,min(1,(month-8)*.5))
+  function vertex(x,z,h,col,k,u=0,v=-1){
+    if(verts===soil.length){
+      pos=buffers.pos=grow(pos);uv=buffers.uv=grow(uv)
+      soil=buffers.soil=grow(soil);tone=buffers.tone=grow(tone)
+    }
+    const y=ground(x,z),i=verts++,j=i*3
+    pos[j]=x;pos[j+1]=y+h;pos[j+2]=z
+    soil[i]=y;uv[i*2]=u;uv[i*2+1]=v
+    tone[j]=(col>>16)*k;tone[j+1]=((col>>8)&255)*k;tone[j+2]=(col&255)*k
+    return i
+  }
+  function strip(a,b,c,d){faces.push(a,b,d,b,c,d)}
+  const free=(x,z,r)=>pathDist(x,z)>.42+r&&!avoid.near(x,z,r)
+
+  // Two cupped sides of one leaf meet along its bent midrib. Curl the
+  // margins independently and leave the petiole just above the humus.
+  function leaf(x,z,a,l,rnd,loose=false){
+    if(!loose&&!free(x,z,l*.79))return
+    const X=cos(a),Z=sin(a),w=l*(.237+.111*rnd()),bend=(rnd()-.5)*.24
+    const hue=fallen[floor(rnd()*(4+3*autumn))],light=.87+.31*rnd()
+    const roll=rnd()-.5,curl=.064+(loose?.53:.32)*rnd()**2,lift=.0013+.004*rnd()**2
+    let prev
+    for(let i=0;i<8;i++){
+      const v=i/7,arch=sin(PI*v),width=w*arch**.71*(1.17-.43*v)
+      const along=l*(v-.47),mid=l*arch*bend
+      const h=lift+l*(.026*arch+curl*.69*v**4+.051*(1-v)**4)
+      const k=verts
+      if(i===0||i===7){
+        vertex(x+X*along,z+Z*along,h,hue,light,0,v)
+        if(i===7)faces.push(prev,prev+1,k,prev+1,prev+2,k)
+        prev=k
+        continue
+      }
+      for(let j=-1;j<=1;j++){
+        const side=j*width*(.87+.19*rnd()),d=mid+side
+        const rise=h+Math.abs(side)*(curl+.18+roll*j*.39)+l*.018*arch*rnd()
+        vertex(x+X*along-Z*d,z+Z*along+X*d,rise,hue,light*(j?.88+.17*rnd():1.06),j,v)
+      }
+      if(i===1)faces.push(prev,k+1,k,prev,k+2,k+1)
+      else{
+        strip(prev,prev+1,k+1,k)
+        strip(prev+1,prev+2,k+2,k+1)
+      }
+      prev=k
+    }
+    const s=verts
+    for(const t of [0,1])for(const side of [-1,1]){
+      const d=-l*(.47+.159*t),w=side*.00083
+      vertex(x+d*X-w*Z,z+d*Z+w*X,lift+.051*l*(1-t),hue,.69)
+    }
+    strip(s,s+1,s+3,s+2)
+  }
+
+  // A small angular break and an occasional short fork on a snapped spray.
+  function twig(x,z,a,l,w,rnd,branch=false){
+    if(!free(x,z,l+w))return
+    const first=verts,bend=(rnd()-.5)*.55
+    const hue=rnd()<.48?0x684a35:0x544033
+    let elbow
+    for(let i=0;i<=3;i++){
+      const t=i/3,b=a+bend*t,X=cos(b),Z=sin(b)
+      const u=x+l*t*X,v=z+l*t*Z,r=w*(1-.67*t),h=r*.67+.006*sin(PI*t)
+      if(i===1)elbow=[u,v]
+      for(let j=0;j<4;j++){
+        const phi=j*PI*.5+.32,d=cos(phi)*r
+        const k=vertex(u-Z*d,v+X*d,h+sin(phi)*r,hue,.8+.22*sin(phi)+.1*rnd())
+        if(i){
+          const n=first+i*4+(j+1)%4
+          strip(k-4,n-4,n,k)
+        }
+      }
+    }
+    faces.push(first,first+1,first+2,first,first+2,first+3)
+    if(!branch&&rnd()<.63)twig(...elbow,a+(rnd()<.5?1:-1)*(.5+.56*rnd()),l*.43,w*.52,rnd,true)
+  }
+
+  function sedge(x,z,rnd,wet){
+    if(!free(x,z,.155))return
+    const height=.058+.061*rnd()+.034*wet,phase=tau*rnd(),count=8+floor(9*rnd())
+    for(let i=0;i<count;i++){
+      const a=phase+i*2.39996+.41*rnd(),X=cos(a),Z=sin(a),length=height*(.45+.55*rnd())
+      const lean=.24+.69*rnd(),w=.00085+.00153*rnd(),start=verts
+      const hue=straw[floor(rnd()*(wet>.55?4:5))],twist=(rnd()-.5)*2
+      for(let j=0;j<=4;j++){
+        const t=j/4,d=.012+length*lean*t**1.63,h=-.006+length*t*(1.48-1.11*lean*t)
+        const b=a+twist*t,k=start+j*2
+        if(j===4){vertex(x+X*d,z+Z*d,h,hue,1.12);faces.push(k-2,k-1,k);continue}
+        for(const s of [-1,1]){
+          const off=s*w*(1-.67*t)
+          vertex(x+X*d-sin(b)*off,z+Z*d+cos(b)*off,h,hue,(.54+.61*t)*(1+s*.12))
+        }
+        if(j)strip(k-2,k-1,k+1,k)
+      }
+    }
+  }
+
+  // Short, stiff spruce needles often land crosswise. Pine fascicles bow
+  // apart but remain joined at the torn sheath. Distinct heights and rolls
+  // make the top layer catch low raking light as the player kneels down.
+  function needle(x,z,a,l,rnd,paired,lift){
+    const dx=cos(a),dz=sin(a),w=(paired?.00046:.00053)+.00031*rnd()
+    const n=paired||rnd()<.29?2:1,curve=(rnd()-.5)*l*(paired?.19:.076)
+    const palette=paired?pineNeedles:spruceNeedles
+    const hue=palette[floor(palette.length*rnd())],tip=.00025+rnd()**2*.00261
+    const roll=.65*(rnd()-.5)
+    for(let i=0;i<=n;i++){
+      const t=i/n,k=verts,bend=t*(1-t)*4
+      for(let sign=-1;sign<=1;sign+=2){
+        const d=curve*bend+sign*w*(1-.62*t**3)
+        const h=lift+tip*t+(.00057+.029*l)*bend+sign*w*roll
+        vertex(x+dx*l*t-dz*d,z+dz*l*t+dx*d,h,hue,.85+.22*t+sign*(.09+roll*.17),sign,-2-t)
+      }
+      if(i)strip(k-2,k-1,k+1,k)
+    }
+  }
+  function needles(x,z,a,rnd,pine,drift){
+    const count=1+floor((pine?.73:2.05)*drift+rnd())
+    for(let i=0;i<count;i++){
+      const u=i?x+.089*(rnd()-.5):x,v=i?z+.089*(rnd()-.5):z
+      const angle=i?a+(rnd()-.5)*(rnd()<.49?2.16:tau):a
+      const l=pine?.031+.039*rnd():.0105+.0135*rnd()**.57
+      const lift=.00062+.0029*rnd()**1.74
+      needle(u,v,angle,l,rnd,pine,lift)
+      if(pine&&rnd()<.66)needle(u,v,angle+.073+.328*rnd(),l*(.82+.24*rnd()),rnd,true,lift)
+    }
+  }
+
+  // Cone scales and broken tips collect in the same hollows. The light
+  // torn end and the raised, darker shoulders interrupt the fine fibres.
+  function fragment(x,z,a,rnd){
+    const scale=rnd()<.52,dx=cos(a),dz=sin(a)
+    const l=scale?.012+.016*rnd():.036+.071*rnd()
+    const w=scale?.004+.007*rnd():.0013+.0017*rnd()
+    const bark=rnd()<.55?0x563325:0x735037,curve=(rnd()-.5)*.24
+    for(let i=0;i<4;i++){
+      const t=i/3,bend=l*curve*t*(1-t),k=verts
+      const width=w*(scale?.21+.72*t+.27*sin(PI*t):1-.54*t)
+      const lift=.00065+.0021*sin(PI*t)+(scale?.0038*t*t:0)
+      for(let j=-1;j<=1;j++){
+        const d=bend+j*width*(.79+.31*rnd())
+        const u=(t-.47)*l-(scale&&i===3?.0021*j*j:0)
+        const h=lift+width*(j?.08:.72)+.00044*rnd()
+        vertex(x+dx*u-dz*d,z+dz*u+dx*d,h,i===0?0xaf895f:bark,(j?.77:.95)+.24*rnd())
+      }
+      if(i){
+        strip(k-3,k-2,k+1,k)
+        strip(k-2,k-1,k+2,k+1)
+      }
+    }
+  }
+
+  // Sample a continuous wind-blown layer, including empty stretches between
+  // finds. The cells only stream the geometry. Tree influence, furrows and
+  // the prevailing wind are evaluated in world coordinates across their rims.
+  function scatter({x:x0,z:z0,trees,seed,stems}){
+    // Slide only a blade that actually overlaps the stem. Its inner edge
+    // curls up against the foot. The same leaf stays put after harvesting.
+    function rest(first,x,z,l){
+      for(const f of stems){
+        const dx=x-f.x,dz=z-f.z,d=Math.hypot(dx,dz)
+        if(d>f.r+.7*l)continue
+        const nx=d?dx/d:1,nz=d?dz/d:0
+        const gap=i=>(pos[3*i]-f.x)*nx+(pos[3*i+2]-f.z)*nz-f.r
+        let push=0
+        for(let i=first;i<verts;i++)push=max(push,-gap(i))
+        if(!push)continue
+        for(let i=first;i<verts;i++){
+          const fold=max(0,1-(gap(i)+push)/(.6*l))
+          const h=pos[3*i+1]-soil[i]+fold*min(push,.027)
+          pos[3*i]+=nx*push;pos[3*i+2]+=nz*push
+          soil[i]=ground(pos[3*i],pos[3*i+2])
+          pos[3*i+1]=soil[i]+h
+        }
+      }
+    }
+    const rnd=random(seed),flakes=random(seed^0x79b56),load=[0,0,0]
+    for(let i=0;i<span*span*232;i++){
+      const x=x0+span*rnd(),z=z0+span*rnd()
+      const trail=pathDist(x,z)
+      if(trail<.28+rnd()*.36)continue
+      const [broad,fir,pine]=litterAtPoint(trees,x,z,load)
+      const conifer=fir+pine-fir*pine,canopy=max(broad,conifer)
+      if(canopy<.025)continue
+      const hollow=ground(x-.19,z-.08)+ground(x+.19,z+.08)-2*ground(x,z)
+      const wind=noise(x*.81,z*.81)
+      const folds=noise(x*2.7-z*1.6+wind*2,z*1.19+x*.74)
+      const drift=T.MathUtils.smoothstep(.35*wind+.65*folds+4*hollow,.25,.83)
+      const density=(.23+1.17*drift)*T.MathUtils.smoothstep(trail,.28,.84)
+      const angle=wind*3+(rnd()-.5)*(rnd()<.6?2.16:tau)
+      if(trail>.49&&rnd()<density*(.013*canopy+.47*broad)*(.46+.83*autumn)){
+        const first=verts,l=.05+.08*rnd()
+        leaf(x,z,angle,l,rnd,true)
+        rest(first,x,z,l)
+      }else if(rnd()<density*conifer*.86){
+        needles(x,z,angle,rnd,rnd()*(fir+pine)<pine,drift)
+        if(flakes()<.028)fragment(x,z,angle+.66*flakes(),flakes)
+      }
+    }
+  }
+
+  for(const pocket of pockets){
+    if(pocket.trees){scatter(pocket);continue}
+    if(pocket.sample){
+      const {sample,seed,pine}=pocket,rnd=random(seed)
+      if(sample==='leaf')leaf(0,0,1.1,.10,rnd,true)
+      if(sample==='sedge')sedge(0,0,rnd,.74)
+      if(sample==='needles')for(let i=0;i<8;i++)needles(.06*(rnd()-.5),.05*(rnd()-.5),tau*rnd(),rnd,pine,.86)
+      if(sample==='fragment')fragment(0,0,.2,rnd)
+      if(sample==='twig')twig(0,0,.15,.23,.004,rnd)
+      continue
+    }
+    const {x,z,a,seed,wet,conifer,birch,pine}=pocket,rnd=random(seed)
+    const X=cos(a),Z=sin(a),width=.113+.181*rnd(),reach=.158+.224*rnd()
+    const amount=(13+17*rnd())*(.78+.61*autumn)*(conifer?.17:1)
+    for(let i=0;i<amount;i++){
+      const t=tau*rnd(),r=rnd()**.69*(i===0?1.64:1)
+      const u=reach*r*cos(t),v=width*r*sin(t),l=(.05+.064*rnd())*(birch?.73:1)
+      leaf(x+u*X-v*Z,z+u*Z+v*X,a+t+rnd()*3,l,rnd)
+    }
+    if(conifer){
+      const count=14+floor(23*rnd())
+      for(let i=0;i<count;i++){
+        const d=reach*rnd(),v=width*(rnd()-.5)
+        const px=x+d*X-v*Z,pz=z+d*Z+v*X
+        if(free(px,pz,.114))needles(px,pz,a+tau*rnd(),rnd,pine,.85)
+      }
+    }
+    const twigs=rnd()*(conifer?2.36:1.55)
+    for(let i=0;i<twigs;i++){
+      const d=rnd()*.232
+      twig(x+X*d,z+Z*d,a+(rnd()-.5)*3.2,.106+.19*rnd(),.0022+.0044*rnd(),rnd)
+    }
+    if(rnd()<.18+.48*wet){
+      const d=.12+.21*rnd(),side=(rnd()-.5)*.52
+      for(let i=0,n=1+floor(2.6*rnd());i<n;i++){
+        const u=d+rnd()*.096,v=side+rnd()*.137
+        sedge(x+u*X-v*Z,z+u*Z+v*X,rnd,wet)
+      }
+    }
+  }
+  if(!verts)return null
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.BufferAttribute(pos.slice(0,verts*3),3))
+  g.setAttribute('soil',new T.BufferAttribute(soil.slice(0,verts),1))
+  g.setAttribute('tone',new T.BufferAttribute(tone.slice(0,verts*3),3,true))
+  g.setAttribute('uv',new T.BufferAttribute(uv.slice(0,verts*2),2))
+  g.setIndex(faces);g.computeBoundingSphere()
+  return g
+}
+
+function material(uniforms){
+  return new T.ShaderMaterial({side:T.DoubleSide,uniforms,
+    vertexShader:`
+      uniform vec4 reach;
+      attribute float soil;
+      attribute vec3 tone;
+      varying vec3 wp,col;
+      varying vec2 st;
+      void main(){
+        st=uv;col=tone;wp=position;
+        float press=reach.w*(1.-smoothstep(.055,.175,distance(wp.xz,reach.xz)));
+        wp.y=mix(wp.y,soil+.13*(wp.y-soil),press);
+        float fall=smoothstep(3.2,5.25,distance(position.xz,cameraPosition.xz));
+        wp.y=mix(wp.y,soil-.024,fall);
+        gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+      }`,
+    fragmentShader:lighting+`
+      varying vec3 wp,col;
+      varying vec2 st;
+      void main(){
+        vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));
+        if(n.y<0.)n=-n;
+        vec3 base=col;
+        float speck=noise2(wp.xz*286.);
+        if(st.y>=0.){
+          float x=abs(st.x),v=st.y;
+          float age=noise2(wp.xz*69.);
+          float along=v*7.7-x*(1.56-.41*x)+.07*speck;
+          float rib=1.-smoothstep(.0,.049,x);
+          float lines=(1.-smoothstep(.025,.088,abs(fract(along)-.5)))*(1.-x);
+          float detail=1.-smoothstep(1.05,3.8,distance(wp,cameraPosition));
+          float edge=smoothstep(.78,.97,x);
+          if(edge*(1.-age)>.54+.33*speck)discard;
+          base*=.69+.29*age+.19*speck-.13*edge+detail*(.28*rib+.17*lines);
+        }else if(st.y<-1.5){
+          float spine=1.-smoothstep(.0,.31,abs(st.x));
+          base*=.87+.16*speck+.18*spine;
+        }else base*=.79+.31*speck;
+        float ao=texture2D(shade,wp.xz*(1./144.)+.5).r;
+        vec3 c=lambert(base,n,.70*sunAt(wp,n),.28+.65*sqrt(ao),.11);
+        gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),1.);
+        #include <colorspace_fragment>
+      }`
+  })
+}
+
+// Keep only the pocket locations for distant stands. The independent stream
+// per root gap also keeps colours and bends stable after a tile is evicted.
+function staging(){
+  const capacity=8192
+  return {pos:new Float32Array(capacity*3),uv:new Float32Array(capacity*2),
+    tone:new Uint8Array(capacity*3),soil:new Float32Array(capacity)}
+}
+export function duffStudy(sample,seed,pine,uniforms){
+  const geo=build([{sample,seed,pine}],footprints(),10,staging())
+  return new T.Mesh(geo,material(uniforms))
+}
+export function forestDuff(scene,world,uniforms){
+  const buffers=staging()
+  const avoid=footprints(),tiles=new Map(),active=new Map(),mat=material(uniforms)
+  for(const f of world.finds)avoid.add(f.x,f.z,.158+.098*f.scale)
+  for(const t of world.trees)avoid.add(t.x,t.z,1.08*t.r)
+  for(const r of world.rocks)avoid.add(r.x,r.z,r.r)
+  const key=(i,j)=>i+256*j
+  function addPocket(x,z,pocket){
+    const k=key(floor(x/span),floor(z/span))
+    if(!tiles.has(k))tiles.set(k,[])
+    tiles.get(k).push(pocket)
+  }
+  // Index trees, never mushrooms. Removing a find cannot change this layer.
+  for(const [k,cell] of litterCells(world.trees)){
+    if(!cell.trees.length)continue
+    tiles.set(k,[{...cell,stems:[],seed:world.seed^Math.imul(k,0x6ab49f13)}])
+  }
+  for(const f of world.finds){
+    if(!f.id)continue
+    const stem={x:f.x,z:f.z,r:footRadius(f)}
+    for(let i=floor((f.x-.17)/span);i<=floor((f.x+.17)/span);i++){
+      for(let j=floor((f.z-.17)/span);j<=floor((f.z+.17)/span);j++){
+        tiles.get(key(i,j))?.[0].stems.push(stem)
+      }
+    }
+  }
+  let prev=null
+  function remove(k,m){
+    if(m){scene.remove(m);m.geometry.dispose()}
+    active.delete(k)
+  }
+  return {
+    addTree(t,ring){
+      if(t.h<9||t.r<.15||t.x*t.x+t.z*t.z>58*58)return
+      const rnd=random(world.seed^Math.imul(t.index+1,0x68e31da4)^0x3e91be)
+      const wet=min(1,max(0,moisture(t.x,t.z))),conifer=t.type==='smrk'||t.type==='borovice'
+      // The mature root profile in roots.js has eight spans. Its last and
+      // the next one's first sample straddle the depression that traps leaves.
+      for(let j=8;j<ring.length;j+=9){
+        const p=ring[j],q=ring[(j+1)%ring.length]
+        const midX=(p.x+q.x)*.5,midZ=(p.z+q.z)*.5
+        const a=Math.atan2(midZ-t.z,midX-t.x)+.21*(rnd()-.5)
+        const d=.114+.3*rnd(),x=midX+d*cos(a),z=midZ+d*sin(a)
+        if(rnd()>(conifer?.72:.94)+.08*wet||pathDist(x,z)<.52)continue
+        addPocket(x,z,{x,z,a,wet,conifer,pine:t.type==='borovice',birch:t.type==='briza',seed:floor(rnd()*4294967296)})
+      }
+    },
+    move({x,z}){
+      if(prev&&(prev.x-x)**2+(prev.z-z)**2<.35**2)return
+      prev={x,z}
+      const i=floor(x/span),j=floor(z/span),near=new Set()
+      for(let a=i-3;a<=i+3;a++)for(let b=j-3;b<=j+3;b++){
+        const k=key(a,b)
+        if(!tiles.has(k))continue
+        const dx=max(0,a*span-x,x-(a+1)*span),dz=max(0,b*span-z,z-(b+1)*span)
+        const d=dx*dx+dz*dz
+        if(d>7.8**2)continue
+        near.add(k)
+        if(d>5.95**2&&!active.has(k))continue
+        if(!active.has(k)){
+          const geometry=build(tiles.get(k),avoid,world.month,buffers)
+          const mesh=geometry?new T.Mesh(geometry,mat):null
+          if(mesh){mesh.matrixAutoUpdate=false;scene.add(mesh)}
+          active.set(k,mesh)
+        }
+        const mesh=active.get(k)
+        if(mesh)mesh.visible=d<5.95**2
+      }
+      for(const [k,m] of active)if(!near.has(k))remove(k,m)
+    },
+    dispose(){
+      for(const [k,m] of active)remove(k,m)
+      tiles.clear();mat.dispose()
+    }
+  }
+}
