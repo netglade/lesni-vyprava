@@ -31,11 +31,12 @@ class Capture {
   }
 }
 
+const x=17.4,z=-15.3,y=elevation(x,z)
+const stem=(h,v)=>new Vector3(x+.38*v,y+h*v,z+.19*v*v)
 function generate(type,h,seed=167,growth){
-  const x=17.4,z=-15.3,y=elevation(x,z)
   const t={type,x,y,z,h,r:h*.021,growth}
   const bufs=Array.from({length:4},()=>new Capture())
-  const at=v=>new Vector3(x+.38*v,y+h*v,z+.19*v*v)
+  const at=v=>stem(h,v)
   canopy(t,...bufs,at,type==='borovice'?.6:.24,.52,random(seed),[1,.9,.8],.5)
   return bufs
 }
@@ -56,7 +57,6 @@ test('Koruny používají větvení své dřeviny a samostatné koncové výhony
 })
 
 test('Nad převislými větévkami se koruna smrku zužuje k jednomu vrcholovému výhonu',()=>{
-  const x=17.4,z=-15.3,y=elevation(x,z)
   for(const height of [6,17,23]){
     for(const seed of [167,891,514,2057]){
       const [,crown,fir]=generate('smrk',height,seed)
@@ -70,7 +70,8 @@ test('Nad převislými větévkami se koruna smrku zužuje k jednomu vrcholovém
       // Measure the outline of the actual shoot ends relative to the bent trunk.
       const tips=[...crown.sprays,...fir.sprays].map(({p,a,length,rise})=>{
         const u=(p.y+rise-y)/height
-        const r=Math.hypot(p.x+length*Math.cos(a)-x-.38*u,p.z+length*Math.sin(a)-z-.19*u*u)
+        const centre=stem(height,u)
+        const r=Math.hypot(p.x+length*Math.cos(a)-centre.x,p.z+length*Math.sin(a)-centre.z)
         return {u,r}
       })
       const radius=lo=>Math.max(...tips.filter(t=>t.u>=lo&&t.u<lo+.1).map(t=>t.r))
@@ -93,6 +94,18 @@ test('Výhony vyrůstají podél celé větve a nesbíhají se do hvězdic',()=>
       const points=crown.sprays.map(({p})=>p.toArray().map(c=>c.toFixed(5)).join('/'))
       assert.equal(new Set(points).size,points.length,type)
     }
+  }
+})
+
+test('Bříza nese delší olistěné výhony i uvnitř koruny poblíž kmene',()=>{
+  for(const height of [4.6,8.5,17])for(const seed of [167,891,514,2057]){
+    const [,crown]=generate('briza',height,seed)
+    const inner=crown.sprays.filter(({p})=>{
+      const centre=stem(height,(p.y-y)/height)
+      return p.distanceTo(centre)<Math.min(1.05,.085*height)
+    })
+    const long=inner.filter(s=>Math.hypot(s.length,s.rise)>.84)
+    assert.ok(inner.length>=30&&long.length>inner.length*.35)
   }
 })
 

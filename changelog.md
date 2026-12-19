@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.55
+
+- Břízy mají plnější koruny. Kolem rozvětvení přibyly krátké výhony s listy a mezi převislými větvemi stále prosvítá obloha.
+- Na spodních větvích mladých bříz zblízka lépe rozeznáš jednotlivé listy.
+
 ## v1.0.54
 
 - Na lesních cestách potkáš dvakrát tolik motýlů a chrobáků, na pasece dvakrát tolik čmeláků.

@@ -468,11 +468,11 @@ function hardwood(s){
 function birchSpray(s,base,az,size,extent,pendant,weep,slope,bank,c,curl){
   const {t,leaf,crown}=s
   const growth=.13*min(1,max(0,size-.52))+.87*extent**.59
-  const length=.35+.574*growth
+  const length=(.393+.648*growth)*(pendant?1.138:1.04)
   const full=min(.45,length*(pendant?.50:.59),.197+.148*growth+.071*leaf()+(pendant?0:.042))
   const roll=(bank-.5)*(pendant?1.19:.93)
-  const width=max(.18/cos(roll+.5*curl),full)*.5
-  const angle=pendant?-(.458+.47*weep+.316*slope):.175-.39*slope
+  const width=max(.18/cos(roll+.5*curl),full)*(pendant?.594:.659)
+  const angle=pendant?-(.471+.49*weep+.353*slope):.245-.61*slope
   const run=length*cos(angle)
   let rise=length*sin(angle)
   if(base.y-t.y<5.4&&rise<0){
@@ -506,6 +506,44 @@ function birchRib(s,start,elbow,m,tail,w){
   }
 }
 
+// Fill the shoulder of each arch. Low shoots carry individual leaves, so
+// keep them sparse and concentrate the overlapping sprays higher up.
+function birchFork(s,rib,lateral,d,sign,size,weep,c){
+  const buds=s.leaf
+  const inner=station(rib,.89+.56*buds())
+  const count=inner.y-s.t.y<5.9?(buds()<.6?1:0):3
+  for(let i=0;i<count;i++){
+    const base=i===0?inner:i===1?station(lateral,1.38+.51*buds()):station(rib,1.7+.48*buds())
+    const az=d-sign*(.23+.6*buds())+i*sign*.83
+    const hue=tint(c,.87+.225*buds())
+    birchSpray(s,base,az,size,.45+.54*buds(),i!==1,weep,buds(),buds(),hue,sign*(.09+.18*buds()))
+  }
+}
+
+// Stagger short shoots along the inner limb. Above eye level a pair of
+// rising twigs bridges the space between neighbouring hanging branches.
+function birchInner(s,limb,p,a,l,w,weep,c){
+  const buds=s.leaf,count=p.y-s.t.y>4.7?6:2
+  for(let k=0;k<count;k++){
+    const sign=k%2?-1:1,az=a+sign*(.58+.88*buds())
+    const base=station(limb,.61+(k+.6*buds())*2.89/count,az)
+    birchSpray(s,base,az,l*.54,.47+.51*buds(),k%3===1,weep,buds(),buds(),tint(c,.86+.18*buds()),sign*.19)
+  }
+  for(const sign of [-1,1]){
+    const az=a+sign*(.77+.65*buds())
+    const from=station(limb,1.21+.79*buds(),az)
+    if(from.y-s.t.y<5.36)continue
+    const reach=l*(.27+.18*buds())
+    const end=tip(from,az,reach,(.33+.36*buds())*reach)
+    const twig=twigLine(s,from,end,w*.185)
+    for(let k=0;k<6;k++){
+      const base=station(twig,k===5?2:.4+(k+.74*buds())*.301)
+      const d=az+(k%2?1:-1)*(.22+1.09*buds())
+      birchSpray(s,base,d,reach,.53+.45*buds(),k===1||k>=4,weep,buds(),buds(),tint(c,.91+.2*buds()),sign*.17)
+    }
+  }
+}
+
 // The last live twigs of silver birch point almost straight down. A slender
 // bow of wood supports each little curtain, interspersed with shorter leaves.
 function birch(s){
@@ -513,6 +551,8 @@ function birch(s){
   const spread=min(3.43,h*.249)*(.68+.39*rnd())*s.width
   const n=young?7:9+floor(4.31*rnd())
   const weep=.51+.64*rnd(),bias=.17+.19*rnd()+s.bias
+  // Keep the original scaffold and outer curtains stable as inner buds grow.
+  const inner={...s,leaf:random(Math.round(2729*s.t.x-131*s.t.z+3965*phase))}
   let a=phase
   for(let i=0;i<n;i++){
     const u=(i+rnd()*.44)/n,v=low+u*(.925-low)
@@ -539,6 +579,7 @@ function birch(s){
       const lateral=twigLine(s,fork,pair,w*.145)
       const sprays=young?4:6+floor(rnd()*3)
       const density=fullness(s,m)
+      birchFork(inner,rib,lateral,d,sign,size,weep,c)
       // Birch has two visible surfaces from the forest floor. Short shoots
       // catch light above the arch. Its long ends hang outside this layer.
       for(let k=0;k<sprays;k++){
@@ -556,6 +597,7 @@ function birch(s){
       }
     }
     const c=leafColor(s,u)
+    birchInner(inner,limb,p,a,l,w,weep,c)
     for(let k=0;k<6;k++){
       const extent=rnd(),d=a+2.7*(rnd()-.5)
       const bank=rnd(),curl=rnd()-.5

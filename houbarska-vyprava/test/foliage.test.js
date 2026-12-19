@@ -51,7 +51,7 @@ test('Buk, dub a bříza mají vlastní větve i samostatné listy, výřezy nep
 test('Řapíky nízké břízy vyrůstají z tenkých prutů a ve větru sledují stejné uzly',()=>{
   const b=shoot(3,undefined,3,7,.38)
   assert.deepEqual(b,shoot(3,undefined,3,7,.38))
-  const rings=[],buds=[]
+  const rings=[],buds=[],spans=[]
   for(let i=0;i<b.points.length;){
     const v=b.points[i]
     assert.equal(v.tile,13)
@@ -64,12 +64,13 @@ test('Řapíky nízké břízy vyrůstají z tenkých prutů a ve větru sleduj�
       const root=b.points[i+2],tip=b.points[i+3]
       buds.push(root)
       assert.ok(tip.flex>root.flex)
-      const span=root.p.distanceTo(tip.p)
-      assert.ok(span>.04&&span<.10)
+      spans.push(root.p.distanceTo(tip.p))
       i+=6
     }
   }
   assert.ok(buds.length>=12&&rings.length>=12)
+  assert.ok(spans.every(span=>span>.051&&span<.113))
+  assert.ok(spans.some(span=>span>.10))
   assert.equal(rings[0].flex,0)
   for(const bud of buds)assert.ok(rings.some(r=>r.p.distanceTo(bud.p)<1e-6&&r.flex===bud.flex))
 })

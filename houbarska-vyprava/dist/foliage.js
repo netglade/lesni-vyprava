@@ -42,7 +42,7 @@ function birchShoot(batch,base,angle,length,rise,width,bow,roll,color,twist,seed
     state=(Math.imul(state,1664525)+1013904223)>>>0
     return state/4294967296
   }
-  const span=sqrt(length*length+rise*rise),leafSize=.062+.02*rnd()
+  const span=sqrt(length*length+rise*rise),leafSize=.071+.024*rnd()
   const mainAngle=Math.atan2(rise,length)
   const handed=seed<.5?-1:1
   function grow(p,az,run,lift,arch,n,flex,main){
