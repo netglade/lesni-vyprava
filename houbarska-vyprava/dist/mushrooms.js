@@ -472,7 +472,7 @@ function caughtNeedles(S,cap,top,R,cover,rnd) {
   }
 }
 
-function sculpt(id, variant, condition, part='whole', {cover}={}) {
+function sculpt(id, variant, condition, part='whole', {cover,site}={}) {
   const f = forms[id], shape = f.shape || 'bolete';
   const chanterelle = id === 'liska', funnel = shape === 'funnel';
   const parasol = id === 'bedla', red = id === 'cervena', panther = id === 'tygrovana';
@@ -731,7 +731,59 @@ function sculpt(id, variant, condition, part='whole', {cover}={}) {
       S.i.push(idx,idx+1+j,idx+1+(j+1)%5);
     }
   }
+  // The cut stump and the lifted stem replay the same clusters. Keep each
+  // grain on one side of the blade, leaving both cut faces clean.
+  function deposits(rooted) {
+    if(!site)return;
+    const {wet,moss}=site,dust=random(seed^0x49b8aa1);
+    function atHeight(h,a) {
+      let low=0,high=1;
+      for(let j=0;j<10;j++){
+        const mid=(low+high)*.5;
+        if(stalkProfile(mid).y*tall>h)low=mid;else high=mid;
+      }
+      return stalk((low+high)*.5,a);
+    }
+    for(let i=0;i<15+wet*8;i++){
+      const centre=(i+dust()*.73)*TAU/18,h0=11+pow(dust(),1.72)*(11+wet*7);
+      const green=moss>.46&&dust()<.87,count=3+floor(dust()*6);
+      const color=green?blend(0x7d9926,0xc0cb51,dust()):wet<.4?
+        blend(0xb1793a,0xecc28b,dust()):blend(0x59311b,0x966437,dust());
+      for(let j=0;j<count;j++){
+        const a=centre+(dust()-.5)*.51,h=h0+(dust()-.5)*6.45;
+        const size=.41+1.13*dust()**1.4,bright=.50+dust()*.87;
+        const stretch=green?1.67:.82+dust()*.64,shape=dust()*4294967296;
+        if((h<level*tall)!==rooted)continue;
+        const pt=atHeight(h,a);
+        if((rooted?level-pt.y:pt.y-level)<size*1.8)continue;
+        const n=new THREE.Vector3(cos(a),0,sin(a));
+        fleck(pt,n,size,color.clone().multiplyScalar(bright),stretch,random(shape));
+      }
+      if(!green&&dust()>.33)continue;
+      const length=green?3.7+dust()*4.6:2.5+dust()*3.4,lean=dust()*1.7-.85;
+      if((h0<level*tall)!==rooted)continue;
+      const outward=new THREE.Vector3(cos(centre),0,sin(centre));
+      const across=new THREE.Vector3(-sin(centre),0,cos(centre));
+      const p=atHeight(h0,centre).addScaledVector(outward,.19);
+      const room=rooted?level-p.y-.12:Infinity;
+      if(room<1.6||(!rooted&&p.y<level+.6))continue;
+      for(let k=0;k<(green?3:1);k++){
+        const amount=min(room,length*(1-k*.23)),angle=lean+(k===1?.79:k===2?-.72:0);
+        const ax=across.clone().multiplyScalar(sin(angle));ax.y=cos(angle);
+        const side=across.clone().multiplyScalar(cos(angle));side.y=-sin(angle);
+        const tip=p.clone().addScaledVector(ax,amount).addScaledVector(outward,1.14);
+        const mid=p.clone().lerp(tip,.46).addScaledVector(outward,.38);
+        const c=color.clone().multiplyScalar(1.05+k*.21);
+        const j=S.vertex(p,c.clone().multiplyScalar(.66));
+        S.vertex(mid.clone().addScaledVector(side,-.60),c);
+        S.vertex(mid.clone().addScaledVector(side,.60),c.clone().multiplyScalar(.78));
+        S.vertex(tip,c.clone().multiplyScalar(1.35));
+        S.i.push(j,j+1,j+2,j+2,j+1,j+3);
+      }
+    }
+  }
   function humus() {
+    deposits(true);
     const debris=random(seed^0x1299a1);
     for (let k=0;k<131;k++) {
       const a=TAU*debris(),t=.68+.255*debris();
@@ -1058,6 +1110,7 @@ function sculpt(id, variant, condition, part='whole', {cover}={}) {
   const dirtStart=S.i.length;
   if(part!=='picked')humus();
   const dirtEnd=S.i.length;
+  if(part==='whole')deposits(false);
   {
     const debris=random(seed^0x354c11);
     if (!mold && !slug) for (let k=0;k<28;k++) {
@@ -1101,8 +1154,8 @@ export function footRadius(f) {
   return max(...profile.map(([r])=>r))*.00125*f.scale;
 }
 
-export function cutBase(f) {
-  return sculpt(f.id,f.variant,f.condition,'base');
+export function cutBase(f,site) {
+  return sculpt(f.id,f.variant,f.condition,'base',{site});
 }
 
 // Switch only the index ranges at the instant of separation. The live mesh,
@@ -1119,7 +1172,7 @@ export function sever(model) {
 // One topology and one set of PBR materials for walking, photography, the
 // atlas and picking. Live geometry is owned by its forest, never by the atlas
 // LRU: evicting an atlas thumbnail cannot invalidate a visible specimen.
-export function mushroom(id, variant=0, condition='normal', live=false, picked=false, cover=null) {
+export function mushroom(id, variant=0, condition='normal', live=false, picked=false, cover=null, site=null) {
   if(!Object.hasOwn(forms,id))throw new RangeError('Neznámý druh houby: '+id);
   const v=variant>>>0;
   if(!['slug','leaf','young','mold'].includes(condition)||
@@ -1127,7 +1180,7 @@ export function mushroom(id, variant=0, condition='normal', live=false, picked=f
   const key=id+'-'+v+'-'+condition+(picked?'-picked':'');
   const part=picked?'picked':'whole';
   let body;
-  if(live)body=sculpt(id,v,condition,part,{cover});
+  if(live)body=sculpt(id,v,condition,part,{cover,site});
   else {
     let source=displayModels.get(key);
     if(!source){

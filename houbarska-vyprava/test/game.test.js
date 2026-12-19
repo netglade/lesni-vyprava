@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {generate,terrainSurface,byId,inSeason,distance,moisture,pathDist,clearing,collectible,GOAL,sign,start,conditions,radius} from '../dist/ecology.js'
-import {mushroom} from '../dist/mushrooms.js'
+import {mushroom,footRadius} from '../dist/mushrooms.js'
 import {obstacles,walkPath,clearLine} from '../dist/walk.js'
 import {orchard} from '../dist/fruit.js'
 import {picking,gripPoint,holdKnife,closeShadows} from '../dist/harvest.js'
-import {Group,DirectionalLight,PlaneGeometry,MeshBasicMaterial,PerspectiveCamera,Box3,ShaderLib} from '../dist/vendor/three.module.min.js'
+import {Group,DirectionalLight,PerspectiveCamera,Box3,ShaderLib} from '../dist/vendor/three.module.min.js'
 
 test('Obnovená výprava zachová rozložení lesa, hmotnost i poškození jednotlivých hub',()=>{
   const a=generate(661,9)
@@ -80,15 +80,15 @@ test('Atlas a les používají shodnou geometrii i materiál pro každý druh a 
 })
 
 test('Přiblížení, fotorežim a pohyb ruky zachovají tutéž plodnici bez výměny sítě',()=>{
-  const f=generate(3412,9).finds[0],scene=new Group(),plane=new PlaneGeometry(),mat=new MeshBasicMaterial()
-  const stand=orchard(scene,{finds:[f]},()=>.11,plane,mat),it=stand.items[0]
+  const f=generate(3412,9).finds[0],scene=new Group()
+  const stand=orchard(scene,{finds:[f]},()=>.11),it=stand.items[0]
   const player={x:f.x,y:1.55,z:f.z+8,yaw:0,pitch:-.27}
   stand.move(player)
   const model=it.model,mesh=model.children[0],g=mesh.geometry,skin=mesh.material
   const verify=()=>{
     assert.ok(it.model===model&&it.model.children[0]===mesh)
     assert.ok(mesh.geometry===g&&mesh.material===skin&&model.parent===it.root)
-    assert.equal(it.root.children.length,it.base?3:2)
+    assert.equal(it.root.children.length,it.base?2:1)
   }
   for(const d of [4,3.51,3.49,2.88,2.8,1.32,1.30,1.312,.61,.21,1.42,2.3]){
     for(const photo of [false,true]){player.z=f.z+d;player.photo=photo;stand.move(player);verify()}
@@ -116,7 +116,7 @@ test('Přiblížení, fotorežim a pohyb ruky zachovají tutéž plodnici bez v�
 
 test('Ani načtení vzdálené plodnice nezmění její natočení, kresbu nebo tvar',()=>{
   const f=generate(9715,9).finds[1]
-  const stand=orchard(new Group(),{finds:[f]},()=>.382,new PlaneGeometry(),new MeshBasicMaterial())
+  const stand=orchard(new Group(),{finds:[f]},()=>.382)
   const it=stand.items[0]
   const at=d=>stand.move({x:f.x,z:f.z+d})
   at(21)
@@ -140,7 +140,7 @@ test('Ani načtení vzdálené plodnice nezmění její natočení, kresbu nebo 
 test('Houba v lese přebírá stín stromů, atlas má vlastní světlo a řez zůstává bez hlíny',()=>{
   const f=generate(661,9).finds.find(collectible)
   const light={shade:{value:null},sunDepth:{value:null}}
-  const stand=orchard(new Group(),{finds:[f]},()=>.382,new PlaneGeometry(),new MeshBasicMaterial(),light)
+  const stand=orchard(new Group(),{finds:[f]},()=>.382,light)
   stand.move(f)
   const item=stand.items[0],body=item.model.children[0]
   const atlas=mushroom(f.id,f.variant,f.condition).children[0]
@@ -162,9 +162,32 @@ test('Houba v lese přebírá stín stromů, atlas má vlastní světlo a řez z
     const [start,end]=g.userData.stipe,mask=g.getAttribute('stemSoil')
     assert.ok(mask.getX(start)>0)
     assert.ok(end<mask.count)
-    assert.ok(mask.array.subarray(0,2*start).every(v=>v===0))
-    assert.ok(mask.array.subarray(2*end).every(v=>v===0))
+    assert.ok(mask.array.subarray(0,mask.itemSize*start).every(v=>v===0))
+    assert.ok(mask.array.subarray(mask.itemSize*end).every(v=>v===0))
   }
+  stand.dispose()
+})
+
+test('Stanoviště mění zrnka u paty stejné houby a stín zůstává u země',()=>{
+  const world=generate(5347,9)
+  const f=world.finds[311],dry=world.finds[304]
+  const finds=[f,{...f,x:dry.x,z:dry.z}]
+  const stand=orchard(new Group(),{...world,finds},()=>.382,{})
+  const stems=stand.items.map(item=>{
+    stand.move(item.f)
+    const {roots,rootCount}=stand.contacts,contact=roots.value[0]
+    assert.ok(rootCount.value>0)
+    assert.deepEqual(contact.toArray(),[item.f.x,item.f.z,f.scale,footRadius(f)/f.scale])
+    const g=item.model.children[0].geometry,mask=g.attributes.stemSoil
+    const {dirtStart,dirtEnd}=g.userData.cut
+    const grains=g.index.array.slice(dirtStart,dirtEnd)
+    return {moss:mask.getW(g.userData.stipe[0]),grains,cap:g.attributes.position.array.slice(0,3*g.userData.stipe[0])}
+  })
+  assert.ok(stems[0].moss>460&&stems[1].moss===0)
+  assert.deepEqual(stems[0].cap,stems[1].cap)
+  assert.notDeepEqual(stems[0].grains,stems[1].grains)
+  stand.move({x:100,z:100})
+  assert.equal(stand.contacts.rootCount.value,0)
   stand.dispose()
 })
 
@@ -172,7 +195,7 @@ test('Řez oddělí jen horní část a ponechá stejnou patu i po návratu do u
   const finds=generate(661,9).finds.filter(collectible)
   const kinds=new Map(finds.map(f=>[f.id,f]))
   for(const f of kinds.values()){
-    const make=()=>orchard(new Group(),{finds:[{...f}]},()=>.382,new PlaneGeometry(),new MeshBasicMaterial(),{})
+    const make=()=>orchard(new Group(),{finds:[{...f}]},()=>.382,{})
     const scene=make(),item=scene.items[0],player={x:f.x+.62,y:1,z:f.z+.5,yaw:0,pitch:-.5}
     scene.move(player)
     const body=item.model.children[0],g=body.geometry,h=g.userData.cut.height
@@ -201,7 +224,7 @@ test('Řez oddělí jen horní část a ponechá stejnou patu i po návratu do u
     // exposed stem ring in the hand, including any twist or bend.
     const bottom=g.index.getX(g.userData.cut.lower)
     const soil=base.geometry.attributes.stemSoil.array
-    assert.deepEqual(soil.slice(0,2*base.geometry.userData.stipe[1]),g.attributes.stemSoil.array.slice(2*bottom,2*g.userData.stipe[1]),f.id)
+    assert.deepEqual(soil.slice(0,4*base.geometry.userData.stipe[1]),g.attributes.stemSoil.array.slice(4*bottom,4*g.userData.stipe[1]),f.id)
     for(let i=0;i<79;i++)for(const key of ['getX','getY','getZ']){
       assert.ok(Math.abs(positions[key](i)-g.attributes.position[key](bottom+i))<1e-7,f.id)
     }
@@ -213,6 +236,7 @@ test('Řez oddělí jen horní část a ponechá stejnou patu i po návratu do u
     assert.equal(item.base,base)
     pick.end();item.f.taken=true;scene.move(player)
     assert.equal(item.model,null)
+    assert.equal(scene.contacts.roots.value[0].z,f.scale*.32)
     assert.equal(item.base,base)
     assert.ok(item.root.visible)
     scene.move({x:f.x+32,z:f.z})

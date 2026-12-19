@@ -254,7 +254,7 @@ export function holdKnife(hand,aspect,time,drop=0){
 }
 export function picking(rig,item,find,player){
   const {root,right,left}=rig
-  const {root:fruit,model,foot:stamp}=item
+  const {root:fruit,model}=item
   const origin=fruit.position.clone(),original=model.quaternion.clone()
   const size=model.children[0].geometry.boundingBox.getSize(new T.Vector3()).multiplyScalar(fruit.scale.x)
   const H=size.y,center=H*.415
@@ -321,13 +321,13 @@ export function picking(rig,item,find,player){
       }
       model.quaternion.copy(root.quaternion).multiply(turn).multiply(inverse).multiply(original)
       model.position.copy(point).applyQuaternion(turn).negate().add(handPoint).applyQuaternion(root.quaternion).divideScalar(fruit.scale.x)
-      stamp.scale.setScalar(1-.68*ease(t,.612,.705))
+      item.shadowScale=1-.68*ease(t,.612,.705)
       model.visible=t<.86
       return {focus:camera.position.distanceTo(look),amount:inOut*exit}
     },
     end(){
       root.visible=false;rig.rest?.();model.position.set(0,0,0);model.quaternion.copy(original)
-      separate();stamp.scale.setScalar(.32);model.visible=false
+      separate();item.shadowScale=.32;model.visible=false
     }
   }
 }

@@ -340,20 +340,9 @@ export async function makeForest(canvas,world){
   scene.add(new T.HemisphereLight(0xf3f7ff,0x857754,.95))
   const sun=new T.DirectionalLight(0xffe5bf,1.81);sun.position.copy(direction);scene.add(sun)
   const spores=pollen(scene,rnd)
-  // Zero colour only attenuates the floor, even in the darkest shade.
-  // Fade before the plane meets a slope so it cannot leave a clipped decal.
-  const shadowMat=new T.ShaderMaterial({transparent:true,depthWrite:false,
-    vertexShader:`varying vec2 offset;
-      void main(){
-        offset=uv*2.-1.;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`varying vec2 offset;
-      void main(){
-        gl_FragColor=vec4(0.,0.,0.,.61*(1.-smoothstep(.0,.82,length(offset))));
-      }`})
-  const plane=new T.PlaneGeometry(.156,.18).rotateX(-PI*.5)
-  const fruit=orchard(scene,world,random(world.seed^941328),plane,shadowMat,uniforms)
+  const fruit=orchard(scene,world,random(world.seed^941328),uniforms)
+  mats.ground.defines.ROOT_CONTACTS=fruit.contacts.roots.value.length
+  Object.assign(mats.ground.uniforms,fruit.contacts)
   const cover=localCover(scene,world,uniforms,true)
   grass(scene,world,uniforms)
   const groundChunks=scene.children.filter(m=>m.userData.drawDistance)
@@ -446,7 +435,6 @@ export async function makeForest(canvas,world){
       scene.traverse(m=>{if(!m.userData.shared)m.geometry?.dispose();if(m.material)for(const mat of [m.material].flat())mats.add(mat)})
       mats.forEach(m=>{if(m.map!==gloves)m.map?.dispose();m.dispose()})
       objects.dispose();scrub.dispose();canopyTarget.dispose();lens.dispose();shadows.dispose();shade.map.dispose();uniforms.noiseMap.value.dispose()
-      shadowMat.dispose();plane.dispose()
       scene.clear()
     }
   }

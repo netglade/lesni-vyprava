@@ -10,11 +10,11 @@ export function forestFinish(light){
     const m=source.clone()
     m.onBeforeCompile=shader=>{
       source.onBeforeCompile(shader)
-      const varying='varying vec3 surfacePoint; varying vec2 soilMask;\n'
-      shader.vertexShader=varying+'attribute vec2 stemSoil;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      const varying='varying vec3 surfacePoint; varying vec4 soilMask;\n'
+      shader.vertexShader=varying+'attribute vec4 stemSoil;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         surfacePoint=position;
-        soilMask=stemSoil*vec2(.0001,.1217);
+        soilMask=stemSoil*vec4(.0001,.1217,.001,.001);
       `)
       shader.fragmentShader=varying+`
         float soilNoise(vec3 pos){
@@ -38,7 +38,13 @@ export function forestFinish(light){
             float crust=smoothstep(.54,.70,spill+.19-.41*depth);
             float dots=smoothstep(.60,.76,.70*grain+.30*clumps);
             stain=min(.96,damp*(.17+.31*spill+.65*crust+.83*dots));
-            vec3 humus=vec3(.115,.065,.028)*(.33+1.05*clumps+.52*grain);
+            float dry=1.-smoothstep(.31,.66,soilMask.z);
+            float moss=smoothstep(.22,.74,soilMask.w);
+            vec3 pigment=mix(vec3(.20,.10,.032),vec3(.49,.27,.083),dry);
+            pigment=mix(pigment,vec3(.102,.157,.029),moss);
+            vec3 humus=pigment*(.52+.70*clumps+.54*grain);
+            float grainMask=smoothstep(.39,.64,spill+.19*grain-.24*depth);
+            stain=min(.95,stain*.56+.68*grainMask*(1.-smoothstep(.08,.72,depth)));
             diffuseColor.rgb=mix(diffuseColor.rgb,humus,stain);
           }
         `)
@@ -66,15 +72,16 @@ export function forestFinish(light){
     return m
   }
   return {
-    apply(mesh,f){
+    apply(mesh,f,{wet=.5,moss=0}={}){
       const g=mesh.geometry, [start,end]=g.userData.stipe
       // Encode the height in tenths of a millimetre. Zero outside the stipe
       // keeps the flat cut faces clean, including when a saved find is reloaded.
-      const a=new Uint16Array(2*g.attributes.position.count)
+      const a=new Uint16Array(4*g.attributes.position.count)
       const seed=f.variant%1731
       const falloff=Math.round(10000*Math.min(.062,.014+.28*g.userData.stipeHeight))
-      for(let i=start;i<end;i++){a[2*i]=falloff;a[2*i+1]=seed}
-      g.setAttribute('stemSoil',new BufferAttribute(a,2))
+      const soil=[falloff,seed,Math.round(wet*1000),Math.round(moss*1000)]
+      for(let i=start;i<end;i++)a.set(soil,4*i)
+      g.setAttribute('stemSoil',new BufferAttribute(a,4))
       mesh.material=Array.isArray(mesh.material)?mesh.material.map(finish):finish(mesh.material)
     },
     dispose(){

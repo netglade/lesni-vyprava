@@ -10,12 +10,12 @@ import {walkPath,obstacles,clearLine} from '../dist/walk.js'
 import {sign,distance,collectible} from '../dist/ecology.js'
 import {horizon} from '../dist/horizon.js'
 import {landscape,readModels} from '../dist/details.js'
-import {Scene,PerspectiveCamera,PlaneGeometry,MeshBasicMaterial} from '../dist/vendor/three.module.min.js'
+import {Scene,PerspectiveCamera} from '../dist/vendor/three.module.min.js'
 
 test('Zaměřovač vyžaduje viditelný povrch houby a nevybírá blízké prázdné pixely',()=>{
   const scene=new Scene(),camera=new PerspectiveCamera(65,1,.028,96)
   const f=generate(661,9).finds[0]
-  const stand=orchard(scene,{finds:[f]},random(192),new PlaneGeometry(),new MeshBasicMaterial())
+  const stand=orchard(scene,{finds:[f]},random(192))
   camera.position.set(f.x,elevation(f.x,f.z)+.74,f.z+1.23)
   stand.move(camera.position);scene.updateMatrixWorld()
   let visible=true,tests=0

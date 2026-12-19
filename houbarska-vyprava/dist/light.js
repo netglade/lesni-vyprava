@@ -14,13 +14,15 @@ export function makeShade(world){
   const p=c.getContext('2d')
   p.fillStyle='white';p.fillRect(0,0,s,s)
   p.translate(s/2,s/2);p.scale(s/144,s/144)
-  function shadow(x,z,r,d){
+  function shadow(x,z,r,d,ink='0,0,0'){
     const g=p.createRadialGradient(x,z,0,x,z,r)
-    g.addColorStop(0,'rgba(0,0,0,'+d+')');g.addColorStop(.38,'rgba(0,0,0,'+(d*.53)+')');g.addColorStop(1,'rgba(0,0,0,0)')
+    g.addColorStop(0,'rgba('+ink+','+d+')');g.addColorStop(.38,'rgba('+ink+','+(d*.53)+')');g.addColorStop(1,'rgba('+ink+',0)')
     p.fillStyle=g;p.fillRect(x-r,z-r,r*2,r*2)
   }
+  // Cyan over white affects only red. Subsequent black shadows darken both
+  // channels, so green preserves the ground cover without mushroom halos.
+  for(const {x,z,scale} of world.finds)shadow(x,z,.18*scale,.29,'0,255,255')
   for(const {x,z,r} of [...world.trees,...world.rocks]){shadow(x,z,r*3.42,.61);shadow(x,z,r*1.64,.63)}
-  for(const {x,z,scale} of world.finds)shadow(x,z,.18*scale,.29)
   const map=new T.CanvasTexture(c);map.flipY=false
   return {map,shadow}
 }
@@ -218,6 +220,10 @@ ${leafLight}
 #ifdef GROUND
 ${rainReflection}
 uniform sampler2D fibreMap;
+#ifdef ROOT_CONTACTS
+  uniform vec4 roots[ROOT_CONTACTS];
+  uniform int rootCount;
+#endif
 varying float standDensity;
 
 // Two rotated copies of the needle scan. The alpha channel represents
@@ -248,9 +254,11 @@ vec4 crossedFibres(vec2 uv,vec2 gx,vec2 gy,mat2 turn,float fusion,out vec2 rake)
 void main(){
   vec3 norm=normalize(N);
   vec2 q=wp.xz;
-  float ao=texture2D(shade,q*(1./144.)+.5).r;
+  vec2 shadePair=texture2D(shade,q*(1./144.)+.5).rg;
+  float ao=shadePair.r;
   vec3 c;
   #ifdef GROUND
+    ao=shadePair.g;
     vec2 soil=vec2(q.x,-q.y);
     vec2 bedUV=soil*.452;
     vec3 rich=texture2D(ground,bedUV).rgb;
@@ -419,6 +427,21 @@ void main(){
     norm=normalize(norm+vec3(bump.x,0.,-bump.y)*1.31);
     float sun=sunAt(wp,normalize(N));
     ${groundRain}
+    #ifdef ROOT_CONTACTS
+      // Apply after the soil blend and lighting. Keep a tight contact at the
+      // stem and let the off-centre penumbra disappear on bright ground.
+      vec2 toEye=q-cameraPosition.xz;
+      if(dot(toEye,toEye)<36.)for(int i=0;i<rootCount;i++){
+        vec4 root=roots[i];
+        vec2 delta=(q-root.xy)/root.z;
+        if(dot(delta,delta)>.09)continue;
+        float edge=max(0.,length(delta)-.72*root.w)/(.008+.41*root.w);
+        vec2 offset=delta+vec2(.009,-.007);
+        float lum=dot(c,vec3(.2126,.7152,.0722));
+        float veil=exp(-dot(offset,offset)/.008)*(1.-smoothstep(.15,.55,lum));
+        c*=1.-.235*exp(-edge*edge)-.062*veil;
+      }
+    #endif
   #endif
   #ifdef GRAVEL
     c=lambert(tint,norm,sunAt(wp,norm),ao,.05);
