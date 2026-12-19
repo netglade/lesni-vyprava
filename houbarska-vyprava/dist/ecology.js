@@ -202,7 +202,7 @@ function originalForest(seed,month) {
   return {seed,month,trees,rocks,finds}
 }
 
-export function generate(seed,month=9){
+export function generate(seed,month=9,stands=2){
   const world=originalForest(seed,month)
   const {trees,rocks,finds}=world
   const rand=random(seed^0x7d7a219),range=(a,b)=>a+(b-a)*rand(),tau=Math.PI*2
@@ -288,7 +288,78 @@ export function generate(seed,month=9){
       }
     }
   }
+  if(stands>=2)shapeStands(world,cells,cell,store,crowded)
   return world
+}
+
+// Work only after the last specimen roll. Keep the tree array in place:
+// both fruit hosts and the per-tree geometry seeds depend on its indices.
+function shapeStands({seed,trees,rocks,finds},cells,cell,store,crowded){
+  const rnd=random(seed^0x73ac6d5),tau=2*Math.PI
+  const a=tau*rnd(),b=tau*rnd(),c=tau*rnd()
+  const cover=(x,z)=>Math.sin(.28*x+.12*z+a)+.76*Math.cos(.26*z-.15*x+b)+
+    .46*Math.sin(.53*x-.29*z+c)+.27*Math.cos(.47*z+.61*x-a)
+  const hosts=new Set(finds.map(f=>f.tree))
+  const gaps=[],groups=[]
+  for(const t of trees){
+    const {x,z,index}=t
+    if(x*x+z*z>60**2||nursery(x,z)>.32)continue
+    const density=cover(x,z)
+    if(density<-.18&&index>=4&&!hosts.has(index)&&rnd()<blend(-.14,-.94,density))gaps.push(t)
+    else if(density>1.13&&x*x+z*z<55**2&&pathDist(x,z)>2.4){
+      groups.push({tree:t,height:4.7+4*rnd()})
+    }
+  }
+  // Regeneration comes in little groups of similarly aged trees. Reuse
+  // the existing spacing grid and budget, leaving the old stem if no
+  // suitable patch is available. The outer ring still hides the horizon.
+  for(const t of gaps){
+    for(let i=0;i<36&&groups.length;i++){
+      const {tree,height}=groups[Math.floor(rnd()*groups.length)]
+      const angle=rnd()*tau,d=1.85+2.55*rnd()
+      const x=tree.x+d*Math.cos(angle),z=tree.z+d*Math.sin(angle)
+      if(cover(x,z)<.36||clearing(x,z)<8.7||pathDist(x,z)<1.9||
+         distance(start,{x,z})<5||distance(sign,{x,z})<2.6||crowded(x,z,1.72))continue
+      if(rocks.some(p=>(p.x-x)**2+(p.z-z)**2<(p.r+.42)**2)||
+         finds.some(p=>(p.x-x)**2+(p.z-z)**2<1.17**2))continue
+      const old=cells.get(cell(t.x,t.z))
+      old.splice(old.indexOf(t),1)
+      // Keep every recruit below the adult canopy threshold (9.5 m).
+      const h=Math.min(9.4,height*(.84+.27*rnd()))
+      const type=rnd()<.8?tree.type:area(x,z)
+      Object.assign(t,{x,z,y:elevation(x,z),type,h,r:h*(.013+.006*rnd())})
+      store(t)
+      break
+    }
+  }
+  // Competition for light raises the live crown and drives growth into
+  // the gap opposite the neighbours. Smaller saplings cast less shade.
+  for(const t of trees){
+    const {x,z,type,r,h}=t,key=cell(x,z)
+    let dx=0,dz=0,sum=0
+    for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+      const list=cells.get(key+i+100*j)
+      if(!list)continue
+      for(const q of list){
+        if(q===t)continue
+        const u=x-q.x,v=z-q.z,d2=u*u+v*v
+        if(d2>=64)continue
+        const weight=(1-d2/64)**2*Math.min(1,q.r/.21)
+        const pull=weight/Math.sqrt(d2)
+        dx+=u*pull;dz+=v*pull;sum+=weight
+      }
+    }
+    const dense=blend(.7,4.3,sum),edge=Math.min(1,Math.hypot(dx,dz)/(sum+.35)*1.8)
+    const young=h<9.5,oak=type==='dub',birch=type==='briza',spruce=type==='smrk'
+    const lean=rnd()<(birch?.35:spruce?.09:.18)
+    const fork=!young&&r>.245&&(oak||type==='buk')&&rnd()<(oak?.32:.21)
+    const broken=spruce&&!young&&r>.23&&rnd()<.09
+    if(!young){
+      const stature=spruce?1.13:type==='buk'?1.09:birch?.91:oak?.94:1
+      t.h=h*stature*(.92+.15*dense)*(broken?.73:1)
+    }
+    t.growth={dense,edge,angle:Math.atan2(dz,dx),lean,fork,broken}
+  }
 }
 
 export function collectible(f){

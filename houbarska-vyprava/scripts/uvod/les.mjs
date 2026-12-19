@@ -39,7 +39,15 @@ try {
     await page.evaluate(async([x,z,height,yaw,pitch,zoom])=>{
       const {makeForest}=await import('/forest.js'),{generate,elevation}=await import('/ecology.js')
       const canvas=document.querySelector('canvas'),world=generate(5347,9)
-      const forest=await makeForest(canvas,world),{T,camera,mats,groves,spores}=window.shot
+      const forest=await makeForest(canvas,world),{T,renderer,camera,mats,groves,spores}=window.shot
+      let lost=false
+      canvas.addEventListener('webglcontextlost',()=>{lost=true})
+      function capture(format,quality){
+        const url=canvas.toDataURL(format,quality)
+        if(lost||renderer.getContext().isContextLost()||!url.startsWith('data:'+format+';base64,'))
+          throw Error('Při snímání lesa došlo ke ztrátě obrazu. Zopakuj tento záběr.')
+        return url.split(',')[1]
+      }
       spores.visible=false
       const player={x,z,y:elevation(x,z)+height,yaw,pitch,zoom,photo:true}
       window.photo=()=>{
@@ -47,7 +55,7 @@ try {
         player.y+=.00002
         for(let i=0;i<8;i++)forest.render(player,2,1)
         if(canvas.width!==3840||canvas.height!==2160)throw Error('Unexpected image size')
-        return canvas.toDataURL('image/jpeg',.94).split(',')[1]
+        return capture('image/jpeg',.94)
       }
       window.exportCrowns=()=>{
         const v=new T.Vector3(),meshes=[]
@@ -93,11 +101,11 @@ try {
         }
         return {meshes,atlas:mats.crown.uniforms.leaves.value.image.width===3072?4:2,eye:camera.position.toArray(),pitch:player.pitch,yaw:player.yaw,fov:camera.fov}
       }
-      window.depth=()=>{window.depthMap();return canvas.toDataURL('image/png').split(',')[1]}
+      window.depth=()=>{window.depthMap();return capture('image/png')}
     },shot.pose)
     const output=name=>join(out,titleAsset(shot.id,name))
     const save=(file,data)=>writeFileSync(output(file),Buffer.from(data,'base64'))
-    save('poster',await page.evaluate(()=>window.photo()))
+    const poster=await page.evaluate(()=>window.photo())
     const {meshes,...pose}=await page.evaluate(()=>window.exportCrowns())
     const parts=[],layout=[]
     for(const {name,verts,indices} of meshes){
@@ -108,14 +116,18 @@ try {
     const header=Buffer.from(JSON.stringify({...pose,layout}))
     const meta=Buffer.alloc((header.length+7)&~3)
     meta.writeUInt32LE(header.length);header.copy(meta,4)
-    writeFileSync(output('koruny.bin'),Buffer.concat([meta,...parts]))
-    save('pruchod.jpg',await page.evaluate(()=>window.photo()))
+    const background=await page.evaluate(()=>window.photo())
     const depth=Buffer.from(await page.evaluate(()=>window.depth()),'base64')
     await page.close()
     const tmp=mkdtempSync(join(tmpdir(),'vyprava-depth-'))
     try{
       writeFileSync(join(tmp,'depth.png'),depth)
-      execFileSync('cwebp',['-quiet','-lossless',join(tmp,'depth.png'),'-o',output('hloubka.webp')])
+      execFileSync('cwebp',['-quiet','-lossless',join(tmp,'depth.png'),'-o',join(tmp,'depth.webp')])
+      // Do not mix a new poster with a stale backdrop if capture failed.
+      save('poster',poster)
+      writeFileSync(output('koruny.bin'),Buffer.concat([meta,...parts]))
+      save('pruchod.jpg',background)
+      writeFileSync(output('hloubka.webp'),readFileSync(join(tmp,'depth.webp')))
     }finally{rmSync(tmp,{recursive:true,force:true})}
   }
 } finally {await browser.close()}

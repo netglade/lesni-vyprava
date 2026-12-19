@@ -1,7 +1,10 @@
+import {rainReflection} from './rain.js'
+
 // The fourth channel of each relief map carries the measured height.
 // Use explicit gradients for filtered samples inside species-dependent paths.
 // Fade out the shallow view offset before it can sparkle on distant twigs.
 export const woodLighting=`
+${rainReflection}
 uniform sampler2D finebark,finebarkN,ridged,ridgedN,flakes,flakesN,firskin,firskinN;
 const vec3 luma=vec3(.269,.616,.115);
 vec3 skin(sampler2D colour,sampler2D relief,vec2 uv,vec2 gx,vec2 gy,
@@ -173,11 +176,25 @@ vec3 treeColour(vec3 norm,float ao){
   float dust=smoothstep(.674,.799,ragged*.28+scale*.47+wisp*.25);
   c=mix(c,vec3(.674,.704,.615),dust*(.24+.32*beech)*(1.-birch)*age);
   norm=normalize(mix(norm,normalize(N),mossy*.66));
+  #ifndef MODEL_STUDIO
+    // The root and stem vertices already carry local humidity, exposure
+    // and height falloff. Runoff follows the grain, across the UV seam.
+    float runoff=noise2(wp.xz*9.+vec2(.73,-.51)*wp.y+bend*.39);
+    float wet=smoothstep(.12,.59,damp+.29*(runoff-.5)+.19*(ragged-.5))*(1.-limb);
+    float film=wet*(1.-.94*mossy)*(1.-.74*crust)*(1.-.65*dust);
+    float roughness=mix(.81,.51-.16*beech,film);
+    c*=1.-wet*(.21+.11*runoff-.13*mossy)*vec3(1.05,1.,.92);
+  #endif
   #ifdef WAYMARKS
     for(int i=0;i<WAYMARKS;i++)c=trailPaint(c,marks[i],scale,bump);
   #endif
   float occlusion=max(limb,foot.x)*mix(1.,.77+.23*sqrt(ao),age);
-  c=lambert(c,norm,sunAt(wp,normalize(N)),occlusion,.04);
-  return c*(.93+.14*norm.y+.105*(scale-.5));
+  float sun=sunAt(wp,normalize(N));
+  c=lambert(c,norm,sun,occlusion,.04);
+  c*=.93+.14*norm.y+.105*(scale-.5);
+  #ifndef MODEL_STUDIO
+    c+=film*rainReflection(norm,eye,roughness,sun,occlusion);
+  #endif
+  return c;
 }
 `

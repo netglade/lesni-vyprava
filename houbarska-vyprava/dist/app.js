@@ -81,8 +81,9 @@ async function begin(resume,month=9){
   $('#notice').hidden=true
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   try{
-    trip=resume||{seed:Math.floor(Math.random()*2147483647),month,basket:[],answers:{},elapsed:0}
-    world=generate(trip.seed,trip.month)
+    trip=resume||{seed:Math.floor(Math.random()*2147483647),month,basket:[],answers:{},elapsed:0,stands:2}
+    // Keep the original obstacles around a returning player's saved position.
+    world=generate(trip.seed,trip.month,trip.stands??1)
     barriers=obstacles(world)
     for(const id of trip.basket)world.finds[id].taken=true
     view?.dispose();view=null;actionTime=null

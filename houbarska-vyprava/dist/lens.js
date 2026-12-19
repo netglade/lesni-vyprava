@@ -1,4 +1,36 @@
 import * as T from './vendor/three.module.min.js'
+import {clearing,elevation,glen,moisture} from './ecology.js'
+
+// One texel per metre. Store the ground level, damp pockets and the
+// influence of actual birch crowns, so the glow continues across stand edges.
+export function morningAir(trees){
+  const size=144,half=size/2,data=new Uint8Array(size*size*4)
+  const {smoothstep}=T.MathUtils
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const x=i+.5-half,z=j+.5-half,k=(j*size+i)*4
+    data[k]=Math.round(255*T.MathUtils.clamp(.5+elevation(x,z)/16,0,1))
+    data[k+1]=Math.round(255*(.57*smoothstep(moisture(x,z),.50,.90)+.43*glen(x,z)))
+  }
+  for(const {type,x,z} of trees)if(type==='briza'){
+    const a=Math.floor(x)+half,b=Math.floor(z)+half
+    for(let j=Math.max(0,b-8);j<=Math.min(size-1,b+8);j++)
+      for(let i=Math.max(0,a-8);i<=Math.min(size-1,a+8);i++){
+        const k=(j*size+i)*4+2
+        const r=Math.hypot(i+.5-half-x,j+.5-half-z)
+        data[k]=Math.min(255,data[k]+Math.round(69*(1-smoothstep(r,1,8))))
+      }
+  }
+  const map=new T.DataTexture(data,size,size)
+  map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true
+  return map
+}
+
+// Respond to the open sky over the meadow, not to individual bright leaves.
+export function adaptExposure(previous,x,z,dt){
+  const target=.84+.18*T.MathUtils.smoothstep(clearing(x,z),4,12)
+  if(previous==null)return target
+  return T.MathUtils.lerp(previous,target,1-Math.exp(-dt/(target<previous?.74:1.55)))
+}
 
 const vert='varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}'
 const common=`
@@ -14,7 +46,11 @@ const shafts=common+`
   uniform mat4 world,sunMatrix;
   uniform vec2 fov;
   uniform vec3 sunVector;
-  uniform sampler2D sunDepth;
+  uniform sampler2D sunDepth,airMap;
+  vec3 airAt(vec3 p){
+    vec3 profile=texture2D(airMap,p.xz/144.+.5).rgb;
+    return vec3(16.*(profile.r-.5),profile.gb);
+  }
   void main(){
     vec3 ray=mat3(world)*vec3((v*2.-1.)*fov,-1.);
     float len=clamp(linearDepth(v)*length(ray),.0,41.);
@@ -25,24 +61,34 @@ const shafts=common+`
     float facing=max(.0,dot(ray,sunVector)),phase=.065+.51*pow(facing,4.)+1.66*pow(facing,22.);
     float dl=len/float(SAMPLES);
     float t=dither(gl_FragCoord.xy)*dl;
-    float scatter=0.;
+    // Interpolate three air samples along the entire ray. Avoid another
+    // texture fetch at every step of the shadow march on mobile GPUs.
+    vec3 nearAir=airAt(eye),midAir=airAt(eye+ray*len*.5),farAir=airAt(eye+ray*len);
+    float scatter=0.,pool=0.;
     for(int i=0;i<SAMPLES;i++){
       vec3 s=begin+stride*t;
       float lit=step(s.z-.00017,texture2D(sunDepth,s.xy).r);
-      float y=eye.y+ray.y*t;
-      scatter+=lit*exp(-.063*t)*(1.-smoothstep(3.,7.,y));
+      float u=t*2./max(.001,len);
+      vec3 air=mix(mix(nearAir,midAir,min(1.,u)),farAir,max(0.,u-1.));
+      float y=eye.y+ray.y*t-air.x;
+      float low=air.y*(1.-smoothstep(.15,2.4,y));
+      float glow=.0225+.012*air.z+.009*low;
+      float falloff=exp(-.063*t);
+      scatter+=lit*falloff*glow*(1.-smoothstep(3.,7.,y));
+      pool+=low*falloff;
       t+=dl;
     }
     vec2 h=pixel*1.35;
     vec3 c=(texture2D(colorMap,v+h).rgb+texture2D(colorMap,v-h).rgb+
       texture2D(colorMap,v+vec2(h.x,-h.y)).rgb+texture2D(colorMap,v+vec2(-h.x,h.y)).rgb)*.25;
     c/=1.+.45*max(c.x,max(c.y,c.z));
-    gl_FragColor=vec4(max(c-.21,vec3(0.)),scatter*dl*phase*.037);
+    vec3 veil=vec3(.029,.039,.043)*pool*dl;
+    gl_FragColor=vec4(max(c-.21,vec3(0.))+veil,scatter*dl*phase);
   }
 `
 const film=common+`
   uniform sampler2D atmosphere;
-  uniform float focus,aperture,weight;
+  uniform float focus,aperture,weight,exposure;
   float horizon(float center,vec2 d,float span){
     vec2 delta=vec2(center-linearDepth(v+d),center-linearDepth(v-d))/span;
     vec2 k=clamp(delta*2.,-1.,1.)*(1.-smoothstep(.42,1.8,abs(delta)));
@@ -116,10 +162,11 @@ const film=common+`
       vec2 r=vec2(cos(a),sin(a))*pixel;
       mist+=texture2D(atmosphere,v+r*(2.+float(i)*.56))*.09;
     }
-    rgb+=mist.a*vec3(1.,.835,.568)*smoothstep(.25,1.22,dist)+mist.rgb*.081;
+    rgb+=mist.a*vec3(1.,.846,.594)*smoothstep(.25,1.22,dist)+mist.rgb*.054;
     rgb*=1.-.235*smoothstep(.17,.78,length(v-.5));
     // Soft shoulder for sunlit bark, a little cool skylight in deep shade.
-    rgb*=vec3(1.023,1.063,1.057);
+    rgb*=vec3(1.055,1.048,1.046)*exposure;
+    rgb=mix(vec3(dot(rgb,vec3(.2126,.7152,.0722))),rgb,.936);
     rgb+=vec3(.001,.002,.0034);
     rgb=mix(rgb,.38+.618*(1.-exp(-(rgb-.38)*1.62)),step(vec3(.38),rgb));
     rgb+=vec3((seed-.5)*.0031);
@@ -127,7 +174,7 @@ const film=common+`
     #include <colorspace_fragment>
   }`
 
-export function macroLens(renderer,light){
+export function macroLens(renderer,light,trees){
   const quad=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const hdr=renderer.extensions.has('EXT_color_buffer_float')
   const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),type:hdr?T.HalfFloatType:T.UnsignedByteType})
@@ -135,7 +182,7 @@ export function macroLens(renderer,light){
   const atmosphere=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:hdr?T.HalfFloatType:T.UnsignedByteType})
   const album=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:hdr?T.HalfFloatType:T.UnsignedByteType})
   if(!hdr)album.texture.colorSpace=T.SRGBColorSpace
-  const uniforms={weight:{value:1},photo:{value:album.texture},colorMap:{value:target.texture},depth:{value:target.depthTexture},focus:{value:.4},aperture:{value:0},pixel:{value:new T.Vector2()},
+  const uniforms={airMap:{value:morningAir(trees)},exposure:{value:null},weight:{value:1},photo:{value:album.texture},colorMap:{value:target.texture},depth:{value:target.depthTexture},focus:{value:.4},aperture:{value:0},pixel:{value:new T.Vector2()},
     atmosphere:{value:atmosphere.texture},world:{value:null},fov:{value:new T.Vector2()},sunDepth:light.sunDepth,sunVector:light.sunVector,sunMatrix:light.sunMatrix}
   const create=(fragmentShader,defines={})=>new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:vert,fragmentShader,defines})
   const fog=create(shafts,{SAMPLES:matchMedia('(pointer:coarse)').matches?15:25}),final=create(film)
@@ -169,7 +216,7 @@ export function macroLens(renderer,light){
   }
   // Progressive 8-sample coverage for needles and fine blades in still photos.
   const offsets=[[-7,1],[1,-3],[5,7],[-3,-7],[-5,5],[3,-5],[-1,3],[7,-1]]
-  let samples=0,last=''
+  let samples=0,last='',lastTime=0
   function show(){
     mesh.material=copy;renderer.setRenderTarget(null);renderer.render(quad,camera)
   }
@@ -179,6 +226,9 @@ export function macroLens(renderer,light){
     render(scene,eye,{focus,amount}){
       renderer.getDrawingBufferSize(size)
       const still=focus<0
+      const time=light.time.value,dt=T.MathUtils.clamp(time-lastTime,0,.1)
+      lastTime=time
+      uniforms.exposure.value=adaptExposure(uniforms.exposure.value,eye.position.x,eye.position.z,dt)
       if(still){
         const p=eye.position,r=eye.rotation
         const current=[p.x,p.y.toFixed(5),p.z,r.x,r.y,eye.fov,size.x,size.y].join(',')
@@ -212,6 +262,6 @@ export function macroLens(renderer,light){
         renderer.setRenderTarget(null);renderer.render(quad,camera)
       }
     },
-    dispose(){check.dispose();pixel.dispose();album.dispose();copy.dispose();target.dispose();atmosphere.dispose();fog.dispose();final.dispose();plane.dispose()}
+    dispose(){uniforms.airMap.value.dispose();check.dispose();pixel.dispose();album.dispose();copy.dispose();target.dispose();atmosphere.dispose();fog.dispose();final.dispose();plane.dispose()}
   }
 }

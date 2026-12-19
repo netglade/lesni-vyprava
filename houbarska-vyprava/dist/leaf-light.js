@@ -114,6 +114,12 @@ vec3 leafColour(vec3 norm,float ao,out float coverage){
   ambient+=vec3(.073,.092,.032)*deciduous*(1.-.44*direct)*(.68+.59*variation);
   float lit=(direct*.89+.11*variation)*(.39+.61*sqrt(nr));
   vec3 warm=vec3(1.55,1.31,.84)*(.63+trans*(.52+1.06*through));
+  #ifndef MODEL_STUDIO
+    // Thin deciduous blades transmit more yellow-green light than needles.
+    float back=through*max(0.,dot(ray,face)*dot(face,sunVector));
+    warm+=vec3(.29,.39,.066)*back*deciduous;
+    ambient+=vec3(.012,.029,.006)*(1.-high)*(1.-abs(face.y));
+  #endif
   vec3 rim=vec3(.39,.46,.53)*pow(1.-abs(dot(ray,face)),3.)*luma*.18;
   return base*(ambient+lit*warm)+rim*(.36+.64*direct);
 }

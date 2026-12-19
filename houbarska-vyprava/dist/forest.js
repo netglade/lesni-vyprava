@@ -333,9 +333,9 @@ export async function makeForest(canvas,world){
   }
   const animals=wildlife(scene,world,uniforms,objects.obstacles)
   gravel(scene,uniforms,world)
-  scene.fog=new T.FogExp2(0x9ba39e,.027)
-  scene.add(new T.HemisphereLight(0xfff9ee,0x806848,.91))
-  const sun=new T.DirectionalLight(0xffe5bf,2.12);sun.position.set(4,6,-5);scene.add(sun)
+  scene.fog=new T.FogExp2(0x9ba39e,.022)
+  scene.add(new T.HemisphereLight(0xf3f7ff,0x857754,.95))
+  const sun=new T.DirectionalLight(0xffe5bf,1.81);sun.position.copy(direction);scene.add(sun)
   const spores=pollen(scene,rnd)
   const shadowCanvas=document.createElement('canvas')
   shadowCanvas.width=shadowCanvas.height=96
@@ -345,10 +345,10 @@ export async function makeForest(canvas,world){
   const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false})
   const plane=new T.PlaneGeometry(.156,.18).rotateX(-PI*.5)
   const fruit=orchard(scene,world,random(world.seed^941328),plane,shadowMat,uniforms)
-  const cover=localCover(scene,world,uniforms)
-  grass(scene,world,shade)
+  const cover=localCover(scene,world,uniforms,true)
+  grass(scene,world,uniforms)
   const grassChunks=scene.children.filter(m=>m.userData.vegetation)
-  const gear=equipment(scene,gloves,glovesN,hands),lens=macroLens(renderer,uniforms),shadows=closeShadows(scene,sun,renderer)
+  const gear=equipment(scene,gloves,glovesN,hands,uniforms),lens=macroLens(renderer,uniforms,world.trees),shadows=closeShadows(scene,sun,renderer)
   // Pay the cost of the shadow/deformation programs while the loading
   // screen is up. The first reach must not pause to compile a glove shader.
   const warmup=new T.WebGLRenderTarget(48,32)

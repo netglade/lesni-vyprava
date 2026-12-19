@@ -1,6 +1,7 @@
 import {floorSample} from './litter-field.js'
 import {sprigVertex} from './conifers.js'
 import {leafLight} from './leaf-light.js'
+import {groundRain,rainReflection} from './rain.js'
 import {woodLighting} from './bark.js'
 import {contact} from './sunlight.js'
 import * as T from './vendor/three.module.min.js'
@@ -89,7 +90,15 @@ export function grain(){
   return map
 }
 
-export const lighting=contact+`
+// Evaluate the same wind at the branch and at the point where a sun ray
+// crosses the upper canopy. The solid trunk shadows stay registered.
+const breeze=`
+vec2 breeze(vec3 p,float t){
+  float wave=sin(t*1.03+dot(p.xz,vec2(.38,.47))+.17*p.y);
+  float gust=.69+.31*sin(.47*t+.18*p.x-.27*p.z);
+  return vec2(wave,gust);
+}`
+export const lighting=contact+breeze+`
 uniform sampler2D shade,noiseMap;
 uniform float time,autumn;
 float noise2(vec2 q){
@@ -98,7 +107,10 @@ float noise2(vec2 q){
   return texture2D(noiseMap,(i+f+.5)/256.).r;
 }
 float canopy(vec2 v){
-  float n=.46*noise2(v*.41)+.29*noise2(v*1.34)+.17*noise2(v*3.8)+.08*noise2(v*10.);
+  vec2 crown=v+sunVector.xz*(9./sunVector.y);
+  vec2 wind=breeze(vec3(crown.x,9.,crown.y),time);
+  vec2 tips=v-vec2(.067,.029)*wind.x*wind.y;
+  float n=.46*noise2(v*.41)+.29*noise2(tips*1.34)+.17*noise2(tips*3.8)+.08*noise2(tips*10.);
   float clearing=1.-smoothstep(4.,10.,length(v-vec2(0.,-8.)));
   return smoothstep(.29,.64,n+clearing*.29);
 }
@@ -109,7 +121,7 @@ vec3 exposed(vec3 c,vec3 p){
   float d=distance(cameraPosition,p);
   float glare=max(0.,dot(normalize(p-cameraPosition),sunVector));
   float up=smoothstep(.18,.86,(p.y-cameraPosition.y)/max(.01,d));
-  float mist=1.-exp(-mix(.00069,.00028,up)*d*d);
+  float mist=1.-exp(-mix(.00048,.00024,up)*d*d);
   vec3 air=mix(vec3(.255,.355,.39),vec3(.56,.546,.458),pow(glare,4.));
   air*=.75+.3*smoothstep(-1.,7.,p.y);
   return mix(c,air,mist);
@@ -129,13 +141,26 @@ float sunAt(vec3 p,vec3 normal){
 vec3 lambert(vec3 base, vec3 norm, float direct,float ao,float scatter){
   float nr=dot(norm,sunVector);
   float d=max(.0,nr)*.89+.12+scatter*max(.0,-nr);
-  vec3 bounce=mix(vec3(.45,.44,.407),vec3(.75,.828,.94),norm.y*.5+.5);
-  vec3 key=vec3(1.67,1.435,1.06)*sqrt(d)*(direct);
+  #ifdef MODEL_STUDIO
+    vec3 bounce=mix(vec3(.45,.44,.407),vec3(.75,.828,.94),norm.y*.5+.5);
+    vec3 key=vec3(1.67,1.435,1.06)*sqrt(d)*direct;
+  #else
+    vec3 bounce=mix(vec3(.403,.437,.365),vec3(.659,.752,.891),norm.y*.5+.5);
+    vec3 key=vec3(1.86,1.58,1.16)*sqrt(d)*direct;
+  #endif
   return base*(bounce*ao+key*(.26+.74*ao));
 }
 `
 
-const vert=`
+// The standard Three materials share these uniform objects with the forest,
+// including the frozen clock used for all eight samples of a photograph.
+export function forestLight(shader,light){
+  for(const name of ['sunMatrix','sunDepth','sunPixel','sunVector','shade','noiseMap','time'])
+    shader.uniforms[name]=light[name]
+  shader.fragmentShader=lighting+shader.fragmentShader
+}
+
+const vert=breeze+`
 varying vec3 wp,tint,N;
 varying vec2 tex;
 uniform float time;
@@ -173,8 +198,8 @@ void main(){
       tint*=2.5;
       float weight=flex*1.4167;
     #endif
-    float wave=sin(time*1.03+dot(wp.xz,vec2(.38,.47))+.17*wp.y);
-    float gust=.69+.31*sin(.47*time+.18*wp.x-.27*wp.z);
+    vec2 wind=breeze(wp,time);
+    float wave=wind.x,gust=wind.y;
     float strength=weight*(smoothstep(.15,8.,wp.y)*.035+.008);
     float flicker=sin(time*3.47+dot(wp,vec3(3.21,4.35,1.82)));
     wp+=strength*gust*vec3(wave+.17*flicker,.24*wave+.15*flicker,.43*wave);
@@ -190,6 +215,7 @@ varying vec3 wp,tint,N;
 varying vec2 tex;
 ${leafLight}
 #ifdef GROUND
+${rainReflection}
 uniform sampler2D fibreMap;
 varying float standDensity;
 
@@ -263,7 +289,8 @@ void main(){
     float hollow=1.-smoothstep(.19,.8,ao);
     c=mix(c,mix(fresh*.79,fall*.88,.36+.64*autumnLeaves),hollow*.63);
     float leafBed=smoothstep(.33,.86,tint.r*.78+.32*noise2(q*3.48)+.17*fleck-.14);
-    c=mix(c,fall*vec3(1.11,.987,.87),leafBed*(.59+.32*autumn));
+    float leafLayer=leafBed*(.59+.32*autumn);
+    c=mix(c,fall*vec3(1.11,.987,.87),leafLayer);
 
     // Damp moss islands interrupt the mat. At their fringes, individual
     // needles and the tips of the moss break through the neighbouring layer.
@@ -316,7 +343,7 @@ void main(){
     vec2 streak=vec2(trough,gust)*.022;
     vec2 sx=dFdx(streak),sy=dFdy(streak);
     vec2 ux=vec2(u.x,-u.y),uy=vec2(v.x,-v.y);
-    float bed=settled;
+    float bed=settled,bedMoss=0.;
     if(settled>.001){
       // A varying UV scale would stretch distant materials into stripes
       // between species. Crossfade two stationary, metric fields instead.
@@ -366,6 +393,7 @@ void main(){
       vec3 cushions=mix(gold,pile,cap)*(1.-.112*(1.-abs(2.*velvet-1.))*(1.-tips));
       vec2 cushionN=mix(duffN,vec2(-slope.x,slope.y)+.39*baseN+.16*fineN,cap);
       float blend=clamp(damp+damp*(1.-damp)*(.64*(velvet-.5)-.38*tips),0.,1.);
+      bedMoss=mix(mix(tuft*(1.-.75*tips),dryTuft*(1.-tips*.58),denseDry),cap,blend);
       duff=mix(carpet,cushions,blend);
       duffN=mix(carpetN,cushionN,blend);
       bed*=1.-blend*(.035+.052*tint.r);
@@ -386,9 +414,7 @@ void main(){
     bump=mix(bump,texture2D(trailN,road).xy*2.-1.,path*.89);
     norm=normalize(norm+vec3(bump.x,0.,-bump.y)*1.31);
     float sun=sunAt(wp,normalize(N));
-    float spec=pow(max(0.,dot(norm,normalize(normalize(cameraPosition-wp)+sunVector))),18.);
-    c=lambert(c,norm,sun,sqrt(ao),.12)*(.86+.22*noise2(q*.36));
-    c+=spec*sun*vec3(.14,.125,.095)*(1.-.63*bed);
+    ${groundRain}
   #endif
   #ifdef GRAVEL
     c=lambert(tint,norm,sunAt(wp,norm),ao,.05);
