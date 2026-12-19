@@ -1,6 +1,7 @@
 import {floorSample} from './litter-field.js'
 import {sprigVertex} from './conifers.js'
 import {leafLight} from './leaf-light.js'
+import {groundRain,rainReflection} from './rain.js'
 import {woodLighting} from './bark.js'
 import {contact} from './sunlight.js'
 import * as T from './vendor/three.module.min.js'
@@ -214,6 +215,7 @@ varying vec3 wp,tint,N;
 varying vec2 tex;
 ${leafLight}
 #ifdef GROUND
+${rainReflection}
 uniform sampler2D fibreMap;
 varying float standDensity;
 
@@ -287,7 +289,8 @@ void main(){
     float hollow=1.-smoothstep(.19,.8,ao);
     c=mix(c,mix(fresh*.79,fall*.88,.36+.64*autumnLeaves),hollow*.63);
     float leafBed=smoothstep(.33,.86,tint.r*.78+.32*noise2(q*3.48)+.17*fleck-.14);
-    c=mix(c,fall*vec3(1.11,.987,.87),leafBed*(.59+.32*autumn));
+    float leafLayer=leafBed*(.59+.32*autumn);
+    c=mix(c,fall*vec3(1.11,.987,.87),leafLayer);
 
     // Damp moss islands interrupt the mat. At their fringes, individual
     // needles and the tips of the moss break through the neighbouring layer.
@@ -340,7 +343,7 @@ void main(){
     vec2 streak=vec2(trough,gust)*.022;
     vec2 sx=dFdx(streak),sy=dFdy(streak);
     vec2 ux=vec2(u.x,-u.y),uy=vec2(v.x,-v.y);
-    float bed=settled;
+    float bed=settled,bedMoss=0.;
     if(settled>.001){
       // A varying UV scale would stretch distant materials into stripes
       // between species. Crossfade two stationary, metric fields instead.
@@ -390,6 +393,7 @@ void main(){
       vec3 cushions=mix(gold,pile,cap)*(1.-.112*(1.-abs(2.*velvet-1.))*(1.-tips));
       vec2 cushionN=mix(duffN,vec2(-slope.x,slope.y)+.39*baseN+.16*fineN,cap);
       float blend=clamp(damp+damp*(1.-damp)*(.64*(velvet-.5)-.38*tips),0.,1.);
+      bedMoss=mix(mix(tuft*(1.-.75*tips),dryTuft*(1.-tips*.58),denseDry),cap,blend);
       duff=mix(carpet,cushions,blend);
       duffN=mix(carpetN,cushionN,blend);
       bed*=1.-blend*(.035+.052*tint.r);
@@ -410,9 +414,7 @@ void main(){
     bump=mix(bump,texture2D(trailN,road).xy*2.-1.,path*.89);
     norm=normalize(norm+vec3(bump.x,0.,-bump.y)*1.31);
     float sun=sunAt(wp,normalize(N));
-    float spec=pow(max(0.,dot(norm,normalize(normalize(cameraPosition-wp)+sunVector))),18.);
-    c=lambert(c,norm,sun,sqrt(ao),.12)*(.86+.22*noise2(q*.36));
-    c+=spec*sun*vec3(.14,.125,.095)*(1.-.63*bed);
+    ${groundRain}
   #endif
   #ifdef GRAVEL
     c=lambert(tint,norm,sunAt(wp,norm),ao,.05);
