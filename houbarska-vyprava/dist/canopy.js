@@ -354,7 +354,8 @@ function leafColor(s,u){
 // laterals rise in rounded clumps with a sheltered, drooping underside.
 function leaves(s,axis,from,to,a,size,c,n){
   const {t,rnd,crown,leaf}=s,oak=t.type==='dub'
-  const layer=rnd()-.44,tilt=(leaf()-.5)*(oak?1.13:.46)
+  const layer=rnd()-.44,tilt=(leaf()-.5)*(oak?1.13:.77)
+  const scale=oak?1:s.young?1.24:1.142
   const offset=side(leaf),density=fullness(s,station(axis,(from+to)*.5))
   for(let i=0;i<n;i++){
     const sign=i%2?offset:-offset,last=i===n-1
@@ -364,13 +365,13 @@ function leaves(s,axis,from,to,a,size,c,n){
     const opening=last?.035+turn*.42:.69+.87*turn-.27*u
     const d=a+sign*opening+.11*layer
     const p=station(axis,mix(from,to,u),d)
-    const upper=oak?max(0,layer)*.83+.24*u:.081*u
-    const len=size*(.67+.55*extent)*(last?1.01:.88+.21*leaf())
-    const width=len*(oak?.485+.154*leaf():.474+.123*leaf())
-    let dy=len*(upper+(oak?.41:.22)*layer+(slope-.53)*(oak?.86:.385))
+    const upper=oak?max(0,layer)*.83+.24*u:.153*u-.064
+    const len=size*(.67+.55*extent)*(last?1.01:.88+.21*leaf())*scale
+    const width=len*(oak?.485+.154*leaf():.559+.14*leaf())
+    let dy=len*(upper+(oak?.41:.48)*layer+(slope-.53)*(oak?.86:.667))
     if(p.y-t.y<5.4&&dy<0)dy=max(dy,min(0,floorBelow(p,d,len,width)-p.y+.57*width))
     const roll=tilt+(bank-.5)*(oak?1.87:.92)
-    const bow=len*(oak?.107+.104*leaf():.047+.067*leaf())*(layer<-.27?-.67:1)
+    const bow=len*(oak?.107+.104*leaf():.078+.091*leaf())*(layer<-.27?-.67:1)
     const colour=tint(c,(.79+.29*tone)*(.92+.119*u))
     crown.spray(1,p,d,len,dy,width,bow,roll,colour,sign*(.19+.44*curl),oak?'dub':undefined)
   }
@@ -396,12 +397,36 @@ function twin(s){
   hardwood({...s,t:stem,at:u=>station(axis,u*5),low:.31,young:true,phase:a,wind:a,width:.77,bias:.12})
 }
 
+// One rising shoot near the fork and two farther along the branch let
+// neighbouring beech fans overlap without hiding the whole limb.
+function beechFans(s,limb,a,twist,l,w,c){
+  const {rnd}=s
+  const start=station(limb,.62+.71*rnd())
+  const angle=a-twist*1.35+(rnd()-.5)*.49
+  const len=l*(.27+.193*rnd())
+  const top=tip(start,angle,len,len*(.46+.47*rnd()))
+  const inner=twigLine(s,start,top,w*.21)
+  leaves(s,inner,.24,2,angle,.21+l*.25,tint(c,.87+.19*rnd()),6)
+  for(const sign of [-1,1]){
+    const d=a+sign*(.7+rnd()*.8)
+    const base=station(limb,2.4+1.97*rnd(),d)
+    const reach=l*(.23+.14*rnd())
+    const rise=reach*(.37+.66*rnd())
+    const shoot=twigLine(s,base,tip(base,d,reach,rise),w*.14)
+    leaves(s,shoot,.15,2,d,.17+l*.24,c,5)
+  }
+}
+
 function hardwood(s){
   const {t:{type,h,r},at,low,phase,rnd,young,wind}=s
   const oak=type==='dub',dominant=floor(rnd()*(oak?3:2))
   const n=young?5:(s.t.growth?.fork?5:7)+floor(2.28*rnd())
-  const spread=min(oak?4.47:4.08,.42+.294*h)*(.77+.35*rnd())*s.width
+  const spread=min(oak?4.47:4.08,.42+.294*h)*(.77+.35*rnd())*s.width*(oak?1:young?.955:1.101)
   const bias=.11+.23*rnd()+s.bias
+  // Give the extra beech shoots their own stream so they cannot move
+  // existing forks or change the positions of later branches.
+  const buds=oak?null:random(Math.round(5781*s.t.x-581*s.t.z+3911*phase))
+  const beech=buds&&{...s,rnd:buds,leaf:buds}
   let a=phase
   for(let i=0;i<n;i++){
     // A tall side stem competes for the light. The next scaffold can start
@@ -438,10 +463,18 @@ function hardwood(s){
       leaves(s,rib,1.18,3,d,size,c,4+floor(2*rnd()))
       leaves(s,lateral,.17,2,d+side*.84,size*.91,c,3)
       leaves(s,rib,.08,1,d-side*1.15,size*.77,c,2)
+      if(beech){
+        const az=d-side*(.93+.47*buds())
+        const base=station(rib,.6+.91*buds(),az)
+        const reach=length*(.45+.31*buds()),lift=reach*(.32+.54*buds())
+        const twig=twigLine(beech,base,tip(base,az,reach,lift),radius*.28)
+        leaves(beech,twig,.14,2,az,size*.91,tint(c,.93+.19*buds()),young?5:4)
+      }
     }
     const c=leafColor(s,u)
     leaves(s,limb,3.18,5,a+twist,.22+l*.34,c,5)
     leaves(s,limb,.46,3.09,a-twist*1.52,.24+l*.242,c,3)
+    if(beech)beechFans(beech,limb,a,twist,l,w,c)
     if(!young&&(leader||i===0||i===n-2)){
       // Short shoots at a fork interrupt bare poles with a much finer layer
       // of branching. Grow them uphill and outwards from the real crotch.
@@ -460,6 +493,14 @@ function hardwood(s){
     const d=a+j*2.39
     const axis=leaderShoot(s,.861+.025*j,d,spread*(.22-.024*j),h*(.059-.006*j))
     leaves(s,axis,.19,2,d,spread*(.23+.151*rnd()),leafColor(s,1),4)
+    if(beech){
+      const base=station(axis,.64+.57*buds())
+      const angle=d+(j%2?1:-1)*(.59+.44*buds())
+      const length=spread*(.18+.1*buds())
+      const end=tip(base,angle,length,length*(.25+.68*buds()))
+      const twig=twigLine(beech,base,end,.011)
+      leaves(beech,twig,.14,2,angle,spread*.241,leafColor(beech,1),4)
+    }
   }
 }
 

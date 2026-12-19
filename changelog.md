@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.56
+
+- Na mladých i vzrostlých bucích se vějíře listů překrývají a vyplňují mezery mezi větvemi.
+- Koruny dospělých buků se víc rozkládají do stran a nad pěšinami vytvářejí zelenou klenbu.
+
 ## v1.0.55
 
 - Břízy mají plnější koruny. Kolem rozvětvení přibyly krátké výhony s listy a mezi převislými větvemi stále prosvítá obloha.

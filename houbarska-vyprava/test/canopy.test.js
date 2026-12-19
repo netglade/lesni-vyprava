@@ -109,6 +109,18 @@ test('Bříza nese delší olistěné výhony i uvnitř koruny poblíž kmene',(
   }
 })
 
+test('Mladé i dospělé buky mají široké vějíře listů skloněné nad i pod hlavní patro',()=>{
+  for(const height of [4.6,8.5,17])for(const seed of [167,891,514,2057]){
+    const [,crown]=generate('buk',height,seed)
+    const fans=crown.sprays.filter(s=>s.width>.55*s.length)
+    assert.ok(fans.length>(height<9.5?280:500))
+    for(const sign of [-1,1]){
+      const angled=fans.filter(s=>sign*s.rise>.23*s.length)
+      assert.ok(angled.length>fans.length*.1)
+    }
+  }
+})
+
 test('Bříza má horní patro i převislý lem, dub roste strměji než buk',()=>{
   const slopes=type=>[167,891,514].flatMap(seed=>generate(type,17,seed)[1].sprays)
   const fraction=(sprays,match)=>sprays.filter(match).length/sprays.length
