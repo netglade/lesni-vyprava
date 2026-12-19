@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.66
+
+- Mapu (M), atlas (H) i košík (B) teď zavřeš stejnou klávesou, kterou je otevřeš. Při prohlížení houby se klávesou E vrátíš do lesa.
+
 ## v1.0.65
 
 - Ve vlhkém žlebu se nad zemí drží nepravidelné pásy ranního oparu. Na hřbetech je vzduch čistší.

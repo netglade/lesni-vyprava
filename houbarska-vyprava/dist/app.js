@@ -366,19 +366,24 @@ function moveStick(e){
 joystick.onpointerdown=e=>{movingTouch=e.pointerId;joystick.setPointerCapture(e.pointerId);moveStick(e)}
 joystick.onpointermove=moveStick
 joystick.onlostpointercapture=()=>{stick={x:0,y:0};movingTouch=null;$('#joystick div').style.transform=''}
+const pauseShortcuts={KeyB:'basket',KeyH:'atlas',KeyM:'map',KeyP:'photo',KeyR:'guide'}
+const gameShortcuts={...pauseShortcuts,Tab:'pause',Escape:'pause',KeyE:'act',KeyC:'duck'}
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||!loading.hidden)return
   if(running||page==='inspect')activity()
   if(!e.repeat&&!muted&&!isPlaying()&&!e.target.closest?.('[data-do="sound"]'))syncSound(true)
-  if(modal.open&&!e.repeat){
+  if(modal.open){
+    if(e.repeat)return
+    const shortcut=pauseShortcuts[e.code]
+    if(shortcut===page||(page==='detail'&&shortcut==='atlas')||(page==='inspect'&&e.code==='KeyE')){
+      e.preventDefault();back();return
+    }
     if(page==='inspect'&&/^Digit[123]$/.test(e.code)){
       const answer=sheet.querySelectorAll('.answers button')[Number(e.code.at(-1))-1]
       if(answer){e.preventDefault();answer.click()}
     }
-    if(page==='pause'){
-      const key={KeyB:'basket',KeyH:'atlas',KeyM:'map',KeyP:'photo',KeyR:'guide'}[e.code]
-      if(key){e.preventDefault();dispatch(key)}
-    }
+    if(page==='pause'&&shortcut){e.preventDefault();dispatch(shortcut)}
+    return
   }
   if(!running)return
   if(['KeyW','KeyS','KeyA','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight'].includes(e.code)){
@@ -391,7 +396,7 @@ window.addEventListener('keydown',e=>{
     if(e.code==='KeyC')crouch()
     return
   }
-  const choice={Tab:'pause',KeyP:'photo',KeyE:'act',KeyC:'duck',KeyM:'map',KeyH:'atlas',KeyR:'guide',Escape:'pause',KeyB:'basket'}[e.code]
+  const choice=gameShortcuts[e.code]
   if(choice){e.preventDefault();dispatch(choice)}
 })
 window.addEventListener('keyup',e=>keys.delete(e.code))
