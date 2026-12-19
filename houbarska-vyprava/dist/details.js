@@ -50,6 +50,7 @@ export function material(key,uniforms,maps,localWetness=false){
   if(localWetness)defines.LOCAL_WETNESS=1
   if(key==='block')defines.ROCK=1
   if(plant)defines.PLANT=1
+  else if(uniforms.soilGrid)defines.FLOOR_CONTACT=1
   if(key==='fern')defines.FERN=1
   if(key==='twig')defines.TWIG=1
   if(bump)defines.BUMP=1
@@ -67,6 +68,19 @@ export function material(key,uniforms,maps,localWetness=false){
     uniform float time,windStrength;
     uniform vec3 pressLeft,pressRight;
     uniform vec3 focusEye;
+    #ifdef FLOOR_CONTACT
+      uniform highp sampler2D soilGrid;
+      varying float clearance;
+      float floorHeight(vec2 p){
+        vec2 q=clamp(p*6.+360.,vec2(0.),vec2(719.999));
+        ivec2 i=ivec2(floor(q));
+        vec2 f=fract(q);
+        bool upper=f.x+f.y>1.;
+        float corner=texelFetch(soilGrid,i+ivec2(upper?1:0),0).r;
+        vec2 sides=vec2(texelFetch(soilGrid,i+ivec2(1,0),0).r,texelFetch(soilGrid,i+ivec2(0,1),0).r);
+        return corner+dot(sides-corner,upper?1.-f.yx:f);
+      }
+    #endif
     #ifdef DETAIL_LOD
       uniform vec3 lodEye;
       uniform vec2 limits;
@@ -77,6 +91,9 @@ export function material(key,uniforms,maps,localWetness=false){
       tex=uv; N=normalize(mat3(instanceMatrix)*normal);
       wp=(instanceMatrix*vec4(position,1.)).xyz;
       h=position.y;
+      #ifdef FLOOR_CONTACT
+        clearance=wp.y-floorHeight(wp.xz);
+      #endif
       variation=instanceColor;
       #ifdef DETAIL_LOD
         // Both meshes use the same origin, even during the macro camera move.
@@ -136,6 +153,9 @@ export function material(key,uniforms,maps,localWetness=false){
     varying vec3 wp,N,variation;
     varying vec2 tex;
     varying float h,humidity;
+    #ifdef FLOOR_CONTACT
+      varying float clearance;
+    #endif
     uniform sampler2D albedo,alphaTex,relief,moss;
     #ifdef DETAIL_LOD
       uniform vec2 limits;
@@ -228,6 +248,28 @@ export function material(key,uniforms,maps,localWetness=false){
           float stain=.17*wet+.11*film;
           float sheen=.17+.58*film;
         #endif
+        #ifdef FLOOR_CONTACT
+          // Break up the damp edge in world space. Keep the exposed top dry.
+          vec2 bank=wp.xz+wp.y*vec2(.51,-.74);
+          float detail=1.-smoothstep(3.,6.,distance(wp,cameraPosition));
+          float edgeNoise=.52*noise2(bank*11.)+.31*noise2((wp.xy+wp.z*.43)*46.)+.17*noise2(wp.zy*183.);
+          #ifdef TWIG
+            float depth=.011;
+          #else
+            float depth=.056;
+          #endif
+          float contact=detail*(1.-smoothstep(.0,depth*(.27+1.7*edgeNoise),clearance));
+          float growth=smoothstep(.33,.69,humidity)*smoothstep(.34,.67,edgeNoise);
+          vec3 weights=normalize(N);
+          weights*=weights;
+          vec3 velvet=texture2D(moss,wp.xz*.55).rgb*weights.y+
+                      texture2D(moss,wp.xy*.62).rgb*weights.z+
+                      texture2D(moss,wp.zy*.62).rgb*weights.x;
+          color=mix(color,velvet*vec3(.78,.89,.73),contact*growth*.77);
+          float grit=1.-smoothstep(.0,.012+.011*edgeNoise,clearance);
+          color*=1.-contact*(vec3(.29,.27,.25)+grit*vec3(.20,.22,.24));
+          sheen*=1.-.86*contact;
+        #endif
         color*=1.-stain*vec3(1.05,1.,.91);
         vec3 c=lambert(color,n,direct,ao,scatter)+sheen*rainReflection(n,eye,roughness,direct,ao);
       #else
@@ -253,9 +295,9 @@ const up=new T.Vector3(0,1,0),V=(x,y,z)=>new T.Vector3(x,y,z)
 function tilt(x,z,span){
   return V(elevation(x-span,z)-elevation(x+span,z),2*span,elevation(x,z-span)-elevation(x,z+span)).normalize()
 }
-export function landscape(scene,world,shade,uniforms,{models,maps},cover){
+export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
   const rnd=random(world.seed^982198),groups=new Map(),meshes=[],mats={}
-  const placed=footprints(),fruit=footprints()
+  const placed=footprints(),fruit=footprints(),ground=terrainSurface()
   for(const t of world.trees)placed.add(t.x,t.z,t.r*.91)
   for(const f of world.finds)fruit.add(f.x,f.z,0)
   const nearFind=fruit.near
@@ -278,6 +320,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover){
     const t=tone*(.87+.22*rnd()),warm=(rnd()-.5)*.24
     const entry=instance(key,x,z,s,az,dy,gain,t,warm)
     groups.get(id).list.push(entry)
+    if(!living.includes(key))duff?.addObstacle({key,x,z,mat:entry.mat,geometry:models[key][index].near})
     if(key==='timber'||key==='fallen'||key==='oldoak'||key==='stump'){
       hosts.push({key,x,z,mat:entry.mat,geometry:models[key][index].near,s})
     }
@@ -285,7 +328,8 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover){
   function instance(key,x,z,s,az,dy,gain,t,warm){
     const q=new T.Quaternion().setFromUnitVectors(up,tilt(x,z,key==='timber'||key==='fallen'?1.04:.14))
     q.multiply(new T.Quaternion().setFromAxisAngle(up,az))
-    const y=elevation(x,z)+dy
+    const solid=!living.includes(key)
+    const y=(solid?ground(x,z):elevation(x,z))+dy
     const mat=new T.Matrix4().compose(V(x,y,z),q,V(s,s*gain,s))
     return {x,z,mat,c:new T.Color().setRGB(t,warm,moisture(x,z))}
   }
@@ -297,7 +341,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover){
     const index=cycle('block')
     const box=models.block[index].near.boundingBox
     const size=r.r*2.15/max(box.max.x-box.min.x,box.max.z-box.min.z)
-    put('block',r.x,r.z,size,r.angle,-r.r*.049,index,.98,.71+rnd()*.52)
+    put('block',r.x,r.z,size,r.angle,-r.r*(.086+.043*moisture(r.x,r.z)),index,.98,.71+rnd()*.52)
     if(r.r>.28)placed.add(r.x,r.z,r.r)
   }
   // Place large pieces along a contour so neither cut end floats above a slope.
@@ -311,7 +355,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover){
     }
     const mid=elevation(x,z),rise=elevation(pts[8].x,pts[8].z)-elevation(pts[0].x,pts[0].z)
     if(pts.some((pt,i)=>Math.abs(elevation(pt.x,pt.z)-mid-(i-4)/8*rise)>.135))return
-    put(big?'timber':'fallen',x,z,s,a,big?-.077:-.036,0,1)
+    put(big?'timber':'fallen',x,z,s,a,big?-.085:-.044,0,1)
     for(const p of pts){shade.shadow(p.x,p.z,p.r*2.7,.50);placed.add(p.x,p.z,p.r);if(big)obstacles.push(p)}
   }
   log(-1.68,18.86,.13,.94,true)
@@ -325,13 +369,13 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover){
     const x=i===0?-1.43:coord(edge-1),z=i===0?21.41:coord(edge-1)
     if(!free(x,z,.44)||clearing(x,z)<8.6)continue
     const s=i===0?1.23:.51+rnd()*.62
-    put((i%2||i===0)?'oldoak':'stump',x,z,s,rnd()*TAU,-.032,0,1)
+    put((i%2||i===0)?'oldoak':'stump',x,z,s,rnd()*TAU,-.032-.013*s,0,1)
     shade.shadow(x,z,s*.84,.78);placed.add(x,z,.26*s);obstacles.push({x,z,r:.23*s})
   }
   for(let i=0,n=attempts(1350,37);i<n;i++){
     const x=coord(),z=coord()
     if(pathDist(x,z)<.55||clearing(x,z)<7.8||x*x+z*z>edge*edge||nearFind(x,z,.26))continue
-    put('twig',x,z,.24+rnd()*.53,rnd()*TAU,-.006,cycle('twig'),1.06)
+    put('twig',x,z,.24+rnd()*.53,rnd()*TAU,-.004,cycle('twig'),1.06)
   }
   // Fern variants and the historical insect cover.
   for(let i=0,n=attempts(634,37);i<n;i++){

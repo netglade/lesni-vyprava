@@ -4,6 +4,7 @@ import {leafLight} from './leaf-light.js'
 import {groundRain,rainReflection} from './rain.js'
 import {woodLighting} from './bark.js'
 import {contact} from './sunlight.js'
+import {projectedFruit} from './fruit-shadow.js'
 import * as T from './vendor/three.module.min.js'
 import {random,moisture,pathDist,clearing} from './ecology.js'
 
@@ -258,9 +259,14 @@ ${leafLight}
 #ifdef GROUND
 ${rainReflection}
 uniform sampler2D fibreMap;
+#ifdef FLOOR_CONTACT
+  uniform sampler2D seams;
+  uniform vec2 seamCentre;
+#endif
 #ifdef ROOT_CONTACTS
   uniform vec4 roots[ROOT_CONTACTS];
   uniform int rootCount;
+  ${projectedFruit}
 #endif
 varying float standDensity;
 varying vec2 tread;
@@ -474,11 +480,21 @@ void main(){
     dirt=mix(dirt,scraps,shoulder*(.22+.6*swept));
     c=mix(c,scraps,shoulder*(1.-smoothstep(.52,.86,edge))*swept*(.42+.26*autumn));
     c=mix(c,dirt,path);
+    #ifdef FLOOR_CONTACT
+      vec2 local=q-seamCentre;
+      float contact=texture2D(seams,local/8.+.5).r*(1.-smoothstep(2.2,3.1,distance(q,cameraPosition.xz)));
+      float soft=contact*smoothstep(.33,.69,tex.y)*smoothstep(.29,.64,noise2(q*11.));
+      c=mix(c,green*vec3(.78,.89,.73),soft*.64);
+      c*=1.-contact*vec3(.32,.33,.34);
+    #endif
     vec2 bump=mix(baseN,duffN,.1+.11*dry+.79*bed);
     bump=mix(bump,texture2D(trailN,road).xy*2.-1.,path*.89);
     bump*=1.-mud*(.48+.38*smoothstep(.58,.93,silt));
     norm=normalize(norm+vec3(bump.x,0.,-bump.y)*1.31);
     float sun=sunAt(wp,normalize(N));
+    #ifdef ROOT_CONTACTS
+      sun=fruitSun(wp,sun);
+    #endif
     ${groundRain}
     #ifdef ROOT_CONTACTS
       // Apply after the soil blend and lighting. Keep a tight contact at the

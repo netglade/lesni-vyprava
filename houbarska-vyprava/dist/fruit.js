@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js'
 import {mushroom,cutBase,footRadius} from './mushrooms.js'
 import {mossCover} from './light.js'
 import {forestFinish} from './fruit-light.js'
+import {fruitShadows} from './fruit-shadow.js'
 import {terrainSurface,litterAt,moisture} from './ecology.js'
 
 // Prepare each specimen beyond visual range and keep it through the entire
@@ -12,7 +13,8 @@ export function orchard(scene,world,random,light){
   // Only nearby stems cast a resolvable contact shadow. Fade the last
   // slot before two finds swap order in a dense cluster.
   const roots=Array.from({length:8},()=>new T.Vector4()),nearby=[]
-  const contacts={roots:{value:roots},rootCount:{value:0}}
+  const shadows=fruitShadows(roots.length)
+  const contacts={roots:{value:roots},rootCount:{value:0},...shadows.uniforms}
   const ground=terrainSurface()
   const items=world.finds.map(f=>{
     const {x,z}=f,root=new T.Group(),angle=random()*Math.PI*2
@@ -88,11 +90,13 @@ export function orchard(scene,world,random,light){
         const {f,radius,shadowScale,distance}=nearby[i]
         const fade=T.MathUtils.smoothstep(limit-distance,0,Math.min(1,limit*.25))
         roots[i].set(f.x,f.z,Math.max(.001,f.scale*shadowScale*fade),radius)
+        shadows.update(i,nearby[i],fade)
       }
     },
     dispose(){
       for(const item of items){unload(item);scene.remove(item.root)}
       surfaces?.dispose()
+      shadows.dispose()
     }
   }
 }

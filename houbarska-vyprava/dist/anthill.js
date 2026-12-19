@@ -10,7 +10,13 @@ const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b)
 export function anthill(root,base,scale,site,maps,tools){
  const {rand,range,pick,small,cyl,bridge,instance,batch,grid,mesh,mat,trees}=tools
  const stamp=new T.Object3D()
- const dist=(x,z)=>hypot(x+.045*z+14*sin(.02*z),z*1.14-15)+9*sin(.044*x+.02*z)*cos(.039*z)
+ function dist(x,z){
+   const r=hypot(x+.045*z+14*sin(.02*z),z*1.14-15)
+   // Keep the summit and the workers' approach. Small fans of loose soil
+   // taper at different distances along the low apron.
+   const fans=14*sin(.033*z-.018*x)+8*cos(.057*x+.043*z)+5*sin(.117*x-.08*z)
+   return r+9*sin(.044*x+.02*z)*cos(.039*z)+fans*smooth(180,325,r)
+ }
  function height(x,z,r=dist(x,z)){
    const g=max(0,1-(r/352)**1.89)
    const ridges=13*sin(.039*x+.021*z)+8*sin(z*.057-.015*x)+3.3*sin(.11*x+.072*z)+2*sin(z*.177)
@@ -29,7 +35,7 @@ export function anthill(root,base,scale,site,maps,tools){
    const x=(u-.5)*800,z=(v-.5)*800,r=dist(x,z)
    const X=site.x+x*scale,Z=site.z+z*scale
    const c=.89+.21*sin(.053*x+.045*z+cos(.104*z))+.13*sin(x*.081-z*.051)+.1*sin(.241*x+.18*z)
-   shades.push(c,c,c,1-smooth(213,341,r+10*sin(x*.098-z*.084)))
+   shades.push(c,c,c,1-smooth(202,342,r+10*sin(x*.098-z*.084)))
    const uv=long?[.484*X+.23,.52-.484*Z]:[.676*(.8*X+.6*Z),.676*(.6*X-.8*Z)]
    return [x,height(x,z,r)+.38,z,...uv]
  })
@@ -39,11 +45,13 @@ export function anthill(root,base,scale,site,maps,tools){
  const twigs=[],chips=[]
  for(let i=0;i<11500;i++){
    // A few loose pieces extend past the footprint and rest on the terrain.
-   const a=range(0,TAU),u=sqrt(rand()),r=326*u+99*u**8,x=r*cos(a),z=r*sin(a)*.94
+   const a=range(0,TAU),u=sqrt(rand())
+   const drift=46*sin(5*a+site.phase)+29*cos(8*a)+19*sin(17*a)
+   const r=326*u+(95+drift)*u**8+81*u**34,x=r*cos(a),z=r*sin(a)*.94
    const dir=rand()*TAU,len=range(10,26.8)*(i%20===0?2.36:1),rad=range(.41,.89)*(i%20===0?2.24:1)
    const dx=len*.5*cos(dir),dz=len*.5*sin(dir)
-   const off=range(.07,1.56)
-   const v1=V(x-dx,height(x-dx,z-dz)+off,z-dz),v2=V(x+dx,height(x+dx,z+dz)+off+range(-.28,1.15),z+dz)
+   const rim=smooth(245,381,r),off=range(.07,1.56)*(1-.68*rim)
+   const v1=V(x-dx,height(x-dx,z-dz)+off,z-dz),v2=V(x+dx,height(x+dx,z+dz)+off+range(-.28,1.15)*(1-.74*rim),z+dz)
    bridge(stamp,v1,v2,rad);stamp.updateMatrix()
    const c=C(pick([0x473220,0x855338,0x58402c,0x3d2c20,0xa47749,0x77563c,0x77542d,0x67472c,0x493021,0x4e3019,0x9c7654,0x815e3e])).multiplyScalar(range(.52,1.15))
    c.multiplyScalar(1.11+.78*smooth(155,350,r))

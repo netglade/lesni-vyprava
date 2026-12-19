@@ -2,8 +2,9 @@ import * as T from './vendor/three.module.min.js'
 import {random,terrainSurface,moisture,pathDist,treadAt} from './ecology.js'
 import {footRadius} from './mushrooms.js'
 import {footprints} from './groundcover.js'
-import {cellSize as span,litterCells,litterAtPoint} from './litter-field.js'
-import {lighting,noise} from './light.js'
+import {cellSize as span,litterCells,litterAtPoint,floorSample} from './litter-field.js'
+import {lighting,noise,mossCover} from './light.js'
+import {contactMap,contactTrace} from './ground-contact.js'
 import {leafIndices,leafMask,selectLeaves} from './vegetation-lod.js'
 
 const {sin,cos,PI,floor,min,max}=Math,tau=2*PI
@@ -20,7 +21,7 @@ function grow(buffer){
   next.set(buffer)
   return next
 }
-function build(pockets,avoid,month,buffers){
+function build(pockets,avoid,month,buffers,trees,feet){
   const ground=terrainSurface(),faces=[],far=[]
   let {pos,uv,tone,soil}=buffers,verts=0
   const autumn=max(0,min(1,(month-8)*.5))
@@ -255,7 +256,61 @@ function build(pockets,avoid,month,buffers){
     }
   }
 
+  // Reuse the surrounding stand's leaves and needles, with a separate
+  // seed per obstacle. A few bunches snag against the uphill side.
+  function caught(pocket){
+    const {x,z,key,seed}=pocket,rnd=random(seed)
+    const edge=pocket.edge=contactTrace(pocket,ground)
+    const small=key==='twig'||key==='stick'
+    const [broad,fir,pine]=floorSample(trees,x,z)
+    const count=Math.ceil(edge.length*(small?.046:.098))
+    for(let i=0;i<count;i++){
+      const j=2*floor(rnd()*edge.length/2),u=edge[j],v=edge[j+1]
+      if(pathDist(u,v)<.52||feet.near(u,v,.093))continue
+      const drift=noise(u*5.8,v*5.8)
+      if(drift<.19+.44*rnd())continue
+      const bank=key==='block'||key==='stump'||key==='oldoak'
+      const a=bank?Math.atan2(v-z,u-x)+1.85*(rnd()-.5):tau*rnd(),b=cos(a),c=sin(a)
+      const uphill=ground(u+b*.067,v+c*.067)-ground(u,v)
+      const d=(.011+.048*rnd())*(uphill<0?.67:1)
+      const X=u+b*d,Z=v+c*d
+      const first=verts
+      if(rnd()<(.16+.74*broad)*(.52+.67*autumn)){
+        leaf(X,Z,a+2.7*(rnd()-.5),.041+.057*rnd(),rnd,true,.2+.65*rnd())
+      }
+      if(rnd()<.16+.86*max(fir,pine)){
+        const long=rnd()*(fir+pine)<pine
+        for(let k=0;k<2+floor(5*drift);k++){
+          const angle=a+.71+1.93*rnd(),l=long?.029+.037*rnd():.012+.019*rnd()
+          needle(X+.046*(rnd()-.5),Z+.046*(rnd()-.5),angle,l,rnd,long,.001+.003*rnd())
+        }
+      }
+      if(bank){
+        // Lift the inner end against the bank. Leave the opposite end
+        // resting on its own terrain triangle instead of tilting the bed.
+        for(let k=first;k<verts;k++){
+          const gap=(pos[3*k]-u)*b+(pos[3*k+2]-v)*c
+          const fold=1-T.MathUtils.smoothstep(gap,-.006,.025)
+          pos[3*k+1]+=fold*(uv[k*2+1]<0?.009:.016)
+        }
+      }
+      if(small||mossCover(X,Z,month,trees)<.25+.49*rnd())continue
+      // Short clumps at the seam break the silhouette even at grazing angles.
+      const hue=pickMoss(rnd()),h=.011+.017*rnd()
+      for(let k=0;k<18;k++){
+        const dir=tau*rnd(),r=.035*rnd(),dx=cos(dir),dz=sin(dir)
+        const px=X+r*dx,pz=Z+r*dz,l=h*(1-.64*r/.035)*(.62+.65*rnd())
+        const w=.0011+.0017*rnd(),t=.007*rnd()
+        const n=vertex(px+dz*w,pz-dx*w,-.001,hue,.45)
+        vertex(px-dz*w,pz+dx*w,-.001,hue,.54)
+        vertex(px+dx*t,pz+dz*t,l,hue,1.08+.43*rnd())
+        faces.push(n,n+1,n+2)
+      }
+    }
+  }
+  function pickMoss(t){return t<.33?0x687a29:t<.68?0x536927:0x798735}
   for(const pocket of pockets){
+    if(pocket.geometry||pocket.chain){caught(pocket);continue}
     if(pocket.trees){scatter(pocket);continue}
     if(pocket.sample){
       const {sample,seed,pine}=pocket,rnd=random(seed)
@@ -365,6 +420,8 @@ export function duffStudy(sample,seed,pine,uniforms){
 }
 export function forestDuff(scene,world,uniforms){
   const buffers=staging()
+  const contact=contactMap(),feet=footprints()
+  for(const f of world.finds)feet.add(f.x,f.z,f.id?footRadius(f):.029)
   const avoid=footprints(),tiles=new Map(),active=new Map(),mats=[material(uniforms),material(uniforms,1)]
   for(const f of world.finds)avoid.add(f.x,f.z,f.id?footRadius(f)+.027:.158+.098*f.scale)
   for(const t of world.trees)avoid.add(t.x,t.z,1.08*t.r)
@@ -392,9 +449,15 @@ export function forestDuff(scene,world,uniforms){
   let prev=null
   function remove(k,m){
     if(m){scene.remove(m);m.geometry.dispose()}
+    for(const p of tiles.get(k))if(p.edge)p.edge=null
     active.delete(k)
   }
   return {
+    contact:contact.uniforms,
+    addObstacle(p){
+      const seed=world.seed^Math.imul(Math.round(p.x*1000),714287)^Math.imul(Math.round(p.z*1000),347791)
+      addPocket(p.x,p.z,{...p,seed})
+    },
     addTree(t,ring){
       if(t.h<9||t.r<.15||t.x*t.x+t.z*t.z>58*58)return
       const rnd=random(world.seed^Math.imul(t.index+1,0x68e31da4)^0x3e91be)
@@ -425,7 +488,7 @@ export function forestDuff(scene,world,uniforms){
         near.add(k)
         if(d>(limit+1.2)**2&&!active.has(k))continue
         if(!active.has(k)){
-          const geometry=build(tiles.get(k),avoid,world.month,buffers)
+          const geometry=build(tiles.get(k),avoid,world.month,buffers,world.trees,feet)
           const mesh=geometry?new T.Mesh(geometry,mats):null
           if(mesh){mesh.matrixAutoUpdate=false;scene.add(mesh)}
           active.set(k,mesh)
@@ -434,10 +497,12 @@ export function forestDuff(scene,world,uniforms){
         if(mesh)mesh.visible=selectLeaves(mesh.geometry,eye,split+.4,limit+.4)
       }
       for(const [k,m] of active)if(!near.has(k))remove(k,m)
+      contact.move(eye,Array.from(active.keys(),k=>tiles.get(k)))
     },
     dispose(){
       for(const [k,m] of active)remove(k,m)
       tiles.clear();mats.forEach(m=>m.dispose())
+      contact.dispose()
     }
   }
 }

@@ -1,5 +1,11 @@
 # Novinky v Lesní výpravě
 
+## v1.0.60
+
+- Kameny, pařezy a větve lépe přiléhají ke svahu. U jejich okrajů se zachytává listí a jehličí a místy roste mech.
+- Šišky se zčásti noří do lesní hrabanky a kolem mravenišť leží roztroušené jehličí.
+- Na přímém slunci vrhají houby stín podle tvaru klobouku a sklonu terénu.
+
 ## v1.0.59
 
 - Čmeláci přelétají mezi květy u paseky. Podle bzučení poznáš, odkud přilétají.

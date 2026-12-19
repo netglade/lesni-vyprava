@@ -1,6 +1,6 @@
 import {lighting} from './light.js'
 import * as T from './vendor/three.module.min.js'
-import {random,area,elevation,terrainSurface,pathDist,clearing,radius} from './ecology.js'
+import {random,area,terrainSurface,pathDist,clearing,radius} from './ecology.js'
 import {footprints} from './groundcover.js'
 import {leafIndices,leafMask} from './vegetation-lod.js'
 
@@ -73,8 +73,8 @@ export function litter(scene,world,uniforms,single=false){
   }
 }
 
-export function sticks(world,group,shade,sample){
-  const rnd=random(world.seed+932),edge=radius+5
+export function sticks(world,group,shade,sample,duff){
+  const rnd=random(world.seed+932),edge=radius+5,ground=terrainSurface()
   const avoid=footprints()
   for(const f of world.finds)avoid.add(f.x,f.z,.13+f.scale*.09)
   for(const t of world.trees)avoid.add(t.x,t.z,t.r)
@@ -83,11 +83,13 @@ export function sticks(world,group,shade,sample){
     const x=(rnd()*2-1)*edge,z=(rnd()*2-1)*edge,a=rnd()*6.283
     if(x*x+z*z>edge*edge||pathDist(x,z)<.59||clearing(x,z)<7.4||avoid.near(x,z,.17))continue
     const r=.0028+rnd()**4*.011,l=r*15+.08+rnd()*.31
-    const pt=(f,b=0)=>{const u=x+l*f*Math.cos(a+b),v=z+l*f*Math.sin(a+b);return new T.Vector3(u,elevation(u,v)+r*.67,v)}
+    const pt=(f,b=0)=>{const u=x+l*f*Math.cos(a+b),v=z+l*f*Math.sin(a+b);return new T.Vector3(u,ground(u,v)+r*(.46+.33*Math.sin(f*Math.PI)),v)}
     const batch=group(x,z).wood,col=[1.11,.92,.78]
     const mid=pt(.54,(rnd()-.5)*.24)
-    batch.wood(pt(0),mid,r,r*.79,4,col)
-    batch.wood(mid,pt(1),r*.79,r*.55,4,col)
+    const first=pt(0),last=pt(1)
+    batch.wood(first,mid,r,r*.79,4,col)
+    batch.wood(mid,last,r*.79,r*.55,4,col)
+    if(r>.007)duff?.addObstacle({x,z,r,key:'stick',chain:[first,mid,last]})
     if(r>.009)batch.wood(mid,pt(.86,.43),r*.5,r*.17,4,col)
     if(sample)return
   }
@@ -100,18 +102,19 @@ export function sticks(world,group,shade,sample){
     if(x*x+z*z>edge*edge||clearing(x,z)<7.8)continue
     const r=.014+.022*rnd(),span=.63+1.14*rnd(),twist=(rnd()-.5)*.79
     let a=bearing+4*rnd()-2
-    const chain=[new T.Vector3(x,elevation(x,z)+r*.7,z)]
+    const chain=[new T.Vector3(x,ground(x,z)+r*.54,z)]
     const step=(p,a,d,h)=>{
       const x=p.x+Math.cos(a)*d,z=p.z+Math.sin(a)*d
-      return new T.Vector3(x,elevation(x,z)+h,z)
+      return new T.Vector3(x,ground(x,z)+h,z)
     }
     const blocked=p=>pathDist(p.x,p.z)<.55||avoid.near(p.x,p.z,.14)
     for(let i=1;i<=6;i++){
       a+=twist/6+(rnd()-.5)*.33
-      const h=r*(.74-.55*i/6)+.021*Math.sin(i*Math.PI/6)
+      const h=r*(.59-.49*i/6)+.012*Math.sin(i*Math.PI/6)
       chain.push(step(chain[i-1],a,span/6,h))
     }
     if(chain.some(blocked))continue
+    duff?.addObstacle({x,z,r,key:'stick',chain})
     const batch=group(x,z).wood
     const tone=.79+.26*rnd(),col=[tone*1.04,tone,tone*.92]
     const width=i=>r*(1-.88*i/6)

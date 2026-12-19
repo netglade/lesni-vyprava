@@ -126,15 +126,16 @@ function build(items,body,shadow){
       }
     }
   }
-  function cone(x,z,a,l,pine){
+  function cone(x,z,a,l,pine,wet=.45){
     const r=pine?l*(.3+.06*rnd()):l*(.143+.027*rnd())
     const dx=cos(a),dz=sin(a),hue=pick(bracts),roll=tau*rnd(),bend=r*(rnd()-.5)*.51
     function surface(t,p,radius,col,k){
       const u=(t-.47)*l,v=radius*cos(p)+bend*sin(t*PI)
-      return point(x+u*dx-v*dz,z+u*dz+v*dx,r*(1.015-.23*t)+radius*sin(p),col,k*(.79+.22*sin(p)))
+      const height=r*(.947-.105*wet-.23*t)+radius*sin(p)
+      return point(x+u*dx-v*dz,z+u*dz+v*dx,height,col,k*(.73+.26*sin(p)))
     }
     const profile=t=>r*max(0,sin(PI*t))**(pine?.58:.46)*(1.18-.53*t)
-    shade(x,z,a,l*1.28,r*1.73,.72)
+    shade(x,z,a,l*1.25,r*1.86,.75)
     // A shadowed spindle stays visible in the narrow gaps between scales.
     for(let i=0;i<=10;i++)for(let j=0;j<10;j++){
       const t=i/10,k=surface(t,j*tau/10,profile(t)*.77,0x432818,.83)
@@ -154,6 +155,20 @@ function build(items,body,shadow){
         const rad=profile(y)*(.68+.36*e+flare*e+ridge-.046*s)
         const k=surface(y,v,rad,hue,b*(.43+.75*e+.14*ridge-.075*s))
         if(m&&j>-1)quad(k-4,k-3,k,k-1)
+      }
+    }
+    // A needle wedged under a projecting scale, one end still on the floor.
+    for(let i=0,n=floor(1+4*rnd());i<n;i++){
+      const t=.19+.56*rnd(),side=rnd()<.5?-1:1
+      const u=(t-.47)*l,v=side*profile(t)*.85+bend*sin(t*PI)
+      const len=pine?.029+.03*rnd():.013+.015*rnd(),angle=a+side*(.4+2.32*rnd())
+      const X=x+dx*u-dz*v,Z=z+dz*u+dx*v,h=r*(.26+.54*rnd()),color=pick(needles)
+      for(let j=0;j<=2;j++){
+        const q=j/2,w=.00073*(1-.65*q),y=.0006+h*(1-q)**1.4
+        const s=X+q*len*cos(angle),b=Z+q*len*sin(angle)
+        const k=point(s-w*sin(angle),b+w*cos(angle),y,color,.87)
+        point(s+w*sin(angle),b-w*cos(angle),y+.00022,color,1.16)
+        if(j)quad(k-2,k-1,k+1,k)
       }
     }
   }
@@ -213,7 +228,7 @@ function build(items,body,shadow){
     for(let i=0;i<=5;i++)for(let j=0;j<=6;j++){
       const t=i/5,v=j/3-1,d=w*(v*(.83+.28*rnd())+.23*sin(4*t+phase))
       const u=(t-.49)*l+cut[j]*(1-2*t),split=j===2||j===5
-      const y=.0006+w*(.36*(1-v*v)+.19*sin(t*PI)+(split?-.155:.08*rnd()))
+      const y=.00027+w*(.36*(1-v*v)+.14*sin(t*PI)-.12*v*v+(split?-.155:.08*rnd()))
       const k=point(x+dx*u-dz*d,z+dz*u+dx*d,y,hue,(split?.46:.87)+.28*rnd()+(i===5?.26:0))
       if(i&&j)quad(k-8,k-7,k,k-1)
     }
@@ -223,7 +238,7 @@ function build(items,body,shadow){
     rnd() // length, already used for clearances
     if(kind===0)spray(x,z,a,l,pine,wet)
     else if(kind===1)flake(x,z,a,l)
-    else cone(x,z,a,l,pine)
+    else cone(x,z,a,l,pine,wet)
   }
 }
 

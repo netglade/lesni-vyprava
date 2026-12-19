@@ -147,7 +147,7 @@ export function gravel(scene,uniforms,world,patch,shade){
     mesh.userData.drawDistance=18
   }
 }
-function terrain(scene,mat,trees){
+function terrain(scene,mat,trees,heights){
   // Sample the heightfield once per grid point, with a one-point border for
   // normals. On the shared rim snap the fine edge to the outer mesh's chords.
   const meshes=[]
@@ -173,6 +173,7 @@ function terrain(scene,mat,trees){
         // Keep the extra green on the clearing independent of trail mud.
         wear[index*2+1]=Math.round(255*(.26+.74*hollow)*T.MathUtils.smoothstep(wet,.49,.79))
       }
+      if(fine)heights[(6*Z+j+360)*721+6*X+i+360]=y
       b.point(x,y,z,H[k-1]-H[k+1],2*step,H[k-stride]-H[k+stride],
         margin,wet+(clearing(x,z)<8?.36:0),bedding(index))
       if(i&&j){const q=j*(n+1)+i;b.quad(q,q-1,q-n-2,q-n-1)}
@@ -319,7 +320,11 @@ export async function makeForest(canvas,world){
   uniforms.pressRight={value:new T.Vector3(0,-100,0)}
   const mats={wood:shader('WOOD',uniforms),fir:shader('TIPS',uniforms,shoots),pine:shader('TIPS',uniforms,shoots),crown:shader('LEAF',uniforms,leaves),ground:shader('GROUND',uniforms)}
   sky(scene,uniforms)
-  const groves=terrain(scene,mats.ground,world.trees)
+  // Reuse the fine grid, including its diagonal, at the feet of scans.
+  const heights=new Float32Array(721*721)
+  const groves=terrain(scene,mats.ground,world.trees,heights)
+  const soilGrid=new T.DataTexture(heights,721,721,T.RedFormat,T.FloatType)
+  soilGrid.needsUpdate=true
   const chunks={}
   function group(x,z){
     const key=Math.floor(x/16)+':'+Math.floor(z/16)
@@ -347,6 +352,8 @@ export async function makeForest(canvas,world){
   }
   const matsMoss=mossBeds(scene,uniforms,library,world.seed),site=rhizosphere(world,matsMoss)
   const duff=forestDuff(scene,world,uniforms)
+  Object.assign(mats.ground.uniforms,duff.contact)
+  mats.ground.defines.FLOOR_CONTACT=1
   const cones=debris(scene,world,uniforms)
   const marker=signpost(scene,shade,maps,uniforms)
   const targets=new Map(waymarks(world).map(({from,host})=>[host,Math.atan2(from.x-host.x,from.z-host.z)]))
@@ -368,11 +375,11 @@ export async function makeForest(canvas,world){
     flush()
   }
   const growth=insectCover()
-  const objects=landscape(scene,world,shade,uniforms,library,growth)
+  const objects=landscape(scene,world,shade,{...uniforms,soilGrid:{value:soilGrid}},library,growth,duff)
   fungi.onWood(objects.hosts)
   const shelves=fungi.mesh(scene,uniforms)
   coniferCover(world,rnd,growth)
-  sticks(world,group,shade);litter(scene,world,uniforms)
+  sticks(world,group,shade,null,duff);litter(scene,world,uniforms)
   flush()
   const seeds=thicketSeeds(world,growth)
   const {sites}=insectHabitats(world,objects.occupied,growth,objects.hosts)
@@ -501,7 +508,7 @@ export async function makeForest(canvas,world){
     target:selector.at,
     aimAt:selector.aimAt,
     dispose(){
-      marker.dispose();duff.dispose();cones.dispose();matsMoss.dispose();animals.dispose();bugs.dispose();fruit.dispose()
+      marker.dispose();duff.dispose();soilGrid.dispose();cones.dispose();matsMoss.dispose();animals.dispose();bugs.dispose();fruit.dispose()
       const mats=new Set()
       scene.traverse(m=>{if(!m.userData.shared)m.geometry?.dispose();if(m.material)for(const mat of [m.material].flat())mats.add(mat)})
       mats.forEach(m=>{if(m.map!==gloves)m.map?.dispose();m.dispose()})
