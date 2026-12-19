@@ -65,23 +65,34 @@ Složka `dist` obsahuje úplnou statickou hru včetně knihoven, písem a textur
 
 Spusť `npm test` pro kontrolu reprodukovatelnosti, sezónnosti, vhodných stanovišť, průchodnosti lesa, omezení sběru a geometrie. Testy kontrolují pravidla programu. Správnost určení skutečné houby musí posoudit odborník.
 
-## Souhrnné statistiky hostingu
+## Herní statistiky v PostHogu EU
 
-Při nasazení přes `wrangler.jsonc` počítá Cloudflare Worker běžné požadavky GET s odpovědí 200 nebo 304. Všechny návštěvy sdílejí jedno počítadlo. Za každou uzavřenou hodinu s provozem odešle Worker do PostHogu EU událost `game_hourly_totals`. Uvede začátek hodiny v UTC a pět počtů. Identifikátor zdroje je pro celý web stejný. Kód počítadla neukládá IP adresy, URL ani hlavičky návštěvníků. Provozní logy hostingu mají vlastní nastavení.
+Na doméně `lesni-vyprava.netglade.dev` posílá hra vybrané akce na vlastní cestu `/events`. Cloudflare Worker kontroluje typy a rozsah hodnot a zařadí povolené údaje do společné fronty. Zhruba po 30 sekundách odešle dávku do PostHogu EU. Provoz na souborech hry se už neměří. Hra při pauze, odchodu ani v pravidelných intervalech nic nehlásí. Místní i přenosná verze fungují bez odesílání.
 
-V PostHogu v přehledu **Trends** vyber událost `game_hourly_totals` a pro každou řadu nastav součet hodnoty vlastnosti (Sum). Počet událostí udává počet vykázaných hodin.
-
-| Vlastnost | Který soubor si prohlížeč vyžádal |
+| Událost | Význam a vlastnosti |
 | --- | --- |
-| `home` | Úvodní stránka hry |
-| `forest` | Modul pro sestavení lesa |
-| `specimen` | Prohlížeč houby v atlasu nebo při určování |
-| `map` | Vykreslení mapy |
-| `basket` | 3D model košíku |
+| `game_opened` | Otevření stránky hry |
+| `expedition_started` | Vstup do nové výpravy. Číslo měsíce je v `month`, opakovanou výpravu označuje `repeat`. |
+| `expedition_resumed` | Návrat z hlavního menu nebo načtení uložené hry podle `source` |
+| `forest_load_failed` | Neúspěšné načtení lesa bez chybové zprávy nebo údajů o zařízení |
+| `feature_used` | Otevření atlasu, mapy, košíku, zapnutí navigace k nálezu nebo fotorežimu podle `feature` |
+| `mushroom_examined` | Prozkoumání houby v lese. První nález výpravy má `first = true`. |
+| `mushroom_answered` | Druh `species`, odpověď `guess` a výsledek `result` (correct, wrong, unknown) |
+| `atlas_completed` | První objevení všech druhů v místním atlasu |
+| `mushroom_picked` | Dokončený sběr, druh, hmotnost houby v gramech a počet hub v košíku. První sběr má `count = 1`. |
+| `expedition_completed` | První dokončení výpravy u rozcestníku, celková hmotnost a počet hub |
 
-Moduly se stahují při prvním použití. Výsledky ovlivňuje mezipaměť, automatizované návštěvy a případné přímé otevření souborů či atlasu modelů. Nelze z nich určit počet lidí, čas hraní, počet sběrů ani dokončených výprav. Čas a postup výpravy zůstávají u hráče.
+Při testování produkce otevři [hru v testovacím režimu](https://lesni-vyprava.netglade.dev/?test=1). Parametry `test`, `statistika` a `zpomalenySber` i automatizace rozpoznaná přes WebDriver vypínají veškeré odesílání a na produkci mají samostatné uložené výpravy. Worker zahazuje i požadavky známých testovacích klientů podle hlavičky prohlížeče. Agenta v běžném prohlížeči nemusí být možné poznat, proto pro testy vždy používej uvedený odkaz.
 
-Ve hře neběží analytický skript. Při samotném statickém hostování složky `dist`, při místním spuštění a v přenosné verzi se statistiky neodesílají. Měření na Workeru vypneš vyprázdněním veřejného projektového tokenu `POSTHOG_PROJECT_TOKEN` v konfiguraci.
+Délku hraní obsahují pouze události `mushroom_picked` a `expedition_completed`. V přehledu **Trends** použij následující výpočty.
+
+- **Odehraný čas celkem** získáš součtem `added_s` přes obě události a vydělením 3 600 pro hodiny. Každý přírůstek začíná posledním sběrem nebo začátkem výpravy. Čas po posledním sběru u nedokončené výpravy a hraní bez sběru chybí.
+- **Průměrnou délku dokončené výpravy** ukáže průměr `elapsed_s` u `expedition_completed`. Pro dobu do prvního sběru použij stejnou vlastnost u `mushroom_picked` s filtrem `count = 1`.
+- **Hmotnost úlovků** ukáže součet `weight_g` pouze u `mushroom_picked`. Záměny druhů najdeš u `mushroom_answered` s filtrem `result = wrong` a rozdělením podle `species` a `guess`.
+
+Čas běží v lese, při určování a během animace sběru. Vynechává načítání, nabídky, skrytou kartu a nečinnost přesahující minutu. Uložená výprava si pamatuje, zda došlo k prvnímu nálezu, a sekundu posledního sběru.
+
+Hra nemá dialog se souhlasem. Nepoužívá analytické cookies, rozpoznávání zařízení, přehrávání relací ani identifikátory hráče či výpravy. Všechny akce mají společný zdroj a časovou značku zaokrouhlenou na minutu. UUID patří jediné události pro opakování přenosu. Do PostHogu se nepředávají hlavičky hráče, souřadnice ani uložená hra. Počet unikátních hráčů, individuální cesty a návratnost nelze z těchto dat spolehlivě zjistit. Provozní logy hostingu mají vlastní nastavení.
 
 ## Grafika a zvuk
 

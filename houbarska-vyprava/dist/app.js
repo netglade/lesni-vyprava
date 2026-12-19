@@ -1,4 +1,5 @@
 import {livingTitle} from './title.js'
+import {record,checkpoint,gameOrigin,testMode} from './events.js'
 import {reach} from './aim.js'
 import {walkPath,obstacles,relativeBearing} from './walk.js'
 import {icon,setupIcons} from './icons.js'
@@ -17,13 +18,17 @@ let page='',updateViewer=()=>{},actionTime=null
 let route=null, barriers=[],scoreUntil=0
 let previous=0,clock=0,quality=1,frames=0,frameTime=0,stepDistance=0,noticeTimer,saveDelay=0
 let keys=new Set(),stick={x:0,y:0},drag,movingTouch,duck=false
+let activeUntil=0
+function activity(){activeUntil=performance.now()+60000}
 const slowPick=new URLSearchParams(location.search).has('zpomalenySber')
 const finishRadius=3.15
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
 const total=()=>trip.basket.reduce((sum,id)=>sum+world.finds[id].weight,0)
 const weight=n=>n<1000?n+' g':(n/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' kg'
-function load(k,def){try{return JSON.parse(localStorage.getItem('vyprava3-'+k))??def}catch{return def}}
-function store(k,value){try{localStorage.setItem('vyprava3-'+k,JSON.stringify(value))}catch{}}
+// A production smoke test must never add play time to a real player's save.
+const savePrefix=location.origin===gameOrigin&&testMode()?'vyprava3-test-':'vyprava3-'
+function load(k,def){try{return JSON.parse(localStorage.getItem(savePrefix+k))??def}catch{return def}}
+function store(k,value){try{localStorage.setItem(savePrefix+k,JSON.stringify(value))}catch{}}
 history=load('history',{seen:[],record:0,trips:0,biggest:0})
 let saved=load('trip',null)
 muted=load('muted',false)
@@ -69,7 +74,7 @@ function close(){
   clearBasket()
   page='';updateViewer=()=>{}
   modal.close();sheet.replaceChildren();resetInputs()
-  if(!forest.hidden && !trip.done){running=true;previous=performance.now()}
+  if(!forest.hidden && !trip.done){running=true;previous=performance.now();activity()}
 }
 function goHome(){
   save();running=false;forest.hidden=true;home.hidden=false
@@ -81,6 +86,7 @@ async function begin(resume,month=9){
   if(resume&&view&&!trip.done&&resume.seed===world.seed&&resume.month===world.month){
     home.hidden=true;forest.hidden=false
     close()
+    record('expedition_resumed',{source:'menu'})
     return
   }
   clearBasket()
@@ -110,7 +116,12 @@ async function begin(resume,month=9){
     updateScore()
     render(0)
     loading.hidden=true;running=true;previous=performance.now()
+    activity()
+    if(resume)record('expedition_resumed',{source:'save'})
+    else record('expedition_started',{month,repeat:!!saved||history.trips>0})
+    save()
   }catch(e){
+    record('forest_load_failed')
     view?.dispose();view=null
     console.error(e);loading.hidden=true;home.hidden=false;forest.hidden=true;running=false
     tell('Les se nepodařilo načíst. Ověř připojení a podporu WebGL 2 v prohlížeči.',7500)
@@ -208,7 +219,7 @@ function render(dt){
     if(stepDistance>=.94){step();stepDistance=0}
   }
   player.y+=(elevation(player.x,player.z)+(duck?.55:1.32)-player.y)*Math.min(1,dt*12)
-  trip.elapsed+=dt;clock+=dt
+  clock+=dt
   drawForest(clock,quality)
   projectAction();updateNav()
   if((saveDelay+=dt)>2){saveDelay=0;save()}
@@ -216,6 +227,12 @@ function render(dt){
 const title=livingTitle($('#living'),load,store)
 function animate(now){
   requestAnimationFrame(animate)
+  const dt=(now-previous)/1000
+  previous=now
+  if(!document.hidden&&(running||actionTime||page==='inspect')){
+    if(keys.size||stick.x||stick.y||route)activeUntil=now+60000
+    if(now<activeUntil)trip.elapsed+=clamp(dt,0,.25)
+  }
   const menu=!home.hidden&&loading.hidden
   const gust=menu&&!modal.open?windAt(now*.001):0
   title.frame(now,menu,modal.open,gust)
@@ -228,7 +245,6 @@ function animate(now){
     drawForest(clock+t*actionTime.duration/1000,quality,t)
     if(t>=1)completePick()
   }else if(running){
-    const dt=(now-previous)/1000;previous=now
     if(dt<.3&&dt>.001){frameTime+=dt;frames++}
     if(frames>=60){
       if(new URLSearchParams(location.search).has('statistika')){
@@ -251,6 +267,10 @@ function act(item=focus){
   if(item===sign&&trip.basket.length>=GOAL){finish();return}
   if(!item||item.taken){tell('Přijdi blíž a namiř bílou tečku na houbu.',1900);return}
   chosen=item
+  const first=!trip.found&&!Object.keys(trip.answers).length
+  trip.found=true
+  activity()
+  record('mushroom_examined',{species:item.id,first})
   findPose={zoom:.85}
   inspect()
 }
@@ -270,9 +290,13 @@ function guideToFind(){
   if(guide){guide=null;route=null;return}
   guide=world.finds.filter(f=>!f.taken&&!(f.index in trip.answers)).sort((a,b)=>distance(a,player)-distance(b,player))[0]
   if(!guide)guide=world.finds.find(f=>!f.taken&&collectible(f))
-  if(guide)tell('Rozhlédni se '+under[guide.host]+'. Sleduj zlatou šipku.')
+  if(guide){
+    record('feature_used',{feature:'guide'})
+    tell('Rozhlédni se '+under[guide.host]+'. Sleduj zlatou šipku.')
+  }
 }
 function photoMode(on){
+  if(on)record('feature_used',{feature:'photo'})
   if(page==='pause')close()
   resetInputs()
   forest.classList.toggle('photo',on)
@@ -283,6 +307,7 @@ function photoMode(on){
 }
 canvas.addEventListener('wheel',e=>{
   if(!running||!player.photo||e.ctrlKey||e.metaKey)return
+  activity()
   e.preventDefault()
   player.zoom=clamp(player.zoom*Math.exp(-.00195*e.deltaY),1,4.2)
 },{passive:false})
@@ -304,6 +329,7 @@ canvas.addEventListener('pointerdown',e=>{
 })
 canvas.addEventListener('pointermove',e=>{
   if(!running||e.pointerId!==drag?.id)return
+  activity()
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
   player.yaw-=dx*(e.pointerType==='touch'?.0061:.0048)/(player.zoom||1)
   player.pitch=clamp(player.pitch+dy*.0045/(player.zoom||1),-1.47,1.56)
@@ -335,6 +361,7 @@ joystick.onpointermove=moveStick
 joystick.onlostpointercapture=()=>{stick={x:0,y:0};movingTouch=null;$('#joystick div').style.transform=''}
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||!loading.hidden)return
+  if(running||page==='inspect')activity()
   if(!e.repeat&&!muted&&!isPlaying()&&!e.target.closest?.('[data-do="sound"]'))syncSound(true)
   if(modal.open&&!e.repeat){
     if(page==='inspect'&&/^Digit[123]$/.test(e.code)){
@@ -365,6 +392,7 @@ window.addEventListener('blur',resetInputs)
 document.addEventListener('visibilitychange',()=>{
   syncSound()
   updateButtons()
+  previous=performance.now()
   if(document.hidden){if(actionTime)completePick();save();if(running)pause()}
 })
 window.addEventListener('pagehide',save)
@@ -392,9 +420,11 @@ function dispatch(action,value){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-do]')
   if(actionTime)return
+  if(running||page==='inspect')activity()
   if(b?.dataset.do!=='sound'&&!muted&&!isPlaying())syncSound(true)
   if(b)dispatch(b.dataset.do,b.dataset.value)
 })
+record('game_opened')
 preload()
 const safety='Pro skutečný sběr se podle hry neřiď. Neznámé houby neochutnávej a určení ověř s mykologem.'
 const warn=()=>`<p class="safety">${icon('info')}<span>${safety}</span></p>`
@@ -504,6 +534,7 @@ function mountModel(id,v=0,condition="normal",picked=false){
   })
 }
 function atlas(){
+  record('feature_used',{feature:'atlas'})
   origin=page
   atlasEntry(0)
 }
@@ -635,7 +666,11 @@ function inspect(){
 function guess(value){
   if(chosen.index in trip.answers)return
   trip.answers[chosen.index]=value;focus=null
-  if(!history.seen.includes(chosen.id)){history.seen.push(chosen.id);store('history',history)}
+  record('mushroom_answered',{species:chosen.id,guess:value})
+  if(!history.seen.includes(chosen.id)){
+    history.seen.push(chosen.id);store('history',history)
+    if(history.seen.length===species.length)record('atlas_completed')
+  }
   if(value!=='?')chime(value===chosen.id)
   save();inspect()
 }
@@ -653,11 +688,13 @@ function completePick(){
   view.endPick();forest.classList.remove('picking')
   actionTime=null
   trip.basket.push(chosen.index);chosen.taken=true
+  record('mushroom_picked',{species:chosen.id,weight_g:chosen.weight,count:trip.basket.length,...checkpoint(trip)})
   if(guide===chosen)guide=null
   scoreUntil=clock+2
   chime();updateScore();save();close();render(0)
 }
 function basket(){
+  record('feature_used',{feature:'basket'})
   origin=page
   const picked=trip.basket.map(i=>world.finds[i]),n=picked.length
   const count=n<=GOAL?n+' ze '+GOAL:n+' hub'
@@ -674,6 +711,7 @@ function basket(){
   mountPanel(canvas,import('./basket.js'),({mountBasket})=>{releaseBasket=mountBasket(canvas,picked)})
 }
 function map(){
+  record('feature_used',{feature:'map'})
   origin=page
   const searching=guide&&guide!==sign
   const bearing=['S','SV','V','JV','J','JZ','Z','SZ'][(Math.round(player.yaw*4/Math.PI)%8+8)%8]
@@ -710,6 +748,7 @@ function finish(){
   const answers=Object.entries(trip.answers),correct=answers.filter(([id,answer])=>world.finds[id].id===answer).length
   const largest=trip.basket.map(i=>world.finds[i]).sort((a,b)=>b.weight-a.weight)[0]
   if(!trip.done){
+    record('expedition_completed',{count:trip.basket.length,weight_g:total(),...checkpoint(trip)})
     trip.done=true;history.trips++;history.record=Math.max(history.record,total());history.biggest=Math.max(history.biggest,largest.weight)
     store('history',history);store('trip',null);saved=null;chime()
   }
@@ -740,7 +779,7 @@ function more(action,value){
     }
     case 'prev':atlasEntry(atlasIndex-1);break
     case 'next':atlasEntry(atlasIndex+1);break
-    case 'readFind':detail(chosen.id,chosen.condition,chosen);break
+    case 'readFind':record('feature_used',{feature:'atlas'});detail(chosen.id,chosen.condition,chosen);break
     case 'clue':{
       const section=$('#clue'),toggle=sheet.querySelector('[data-do="clue"]')
       section.hidden=!section.hidden
