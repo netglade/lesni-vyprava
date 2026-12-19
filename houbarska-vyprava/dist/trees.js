@@ -48,10 +48,10 @@ function stemSurface(rows,heights,y){
 
 // One continuous surface per stem, with the root flares carried up into
 // the weight-bearing wood. Both sides of the join share identical samples.
-function bole(t,wood,at,bark,seed,shade,site){
+function stemRings(t,at,seed){
   const {x,z,y,r,h,type}=t,rng=random(seed^0x2a790acc),phase=rng()*turn
   const flutes=rootPlan(t,seed),parts=flutes[0].parts
-  const sides=flutes.length*(parts+1),angles=[],uv=[],offset=rng()*.78
+  const sides=flutes.length*(parts+1),angles=[],offset=rng()*.78
   const rough=type==='buk'?.034:type==='briza'?.039:type==='dub'?.082:.057
   const toe=flutes[0].angle-flutes[0].half
   for(const f of flutes){
@@ -94,6 +94,12 @@ function bole(t,wood,at,bark,seed,shade,site){
   })
   // Guard against a folded collar when a strong rib points up a steep bank.
   for(let i=1;i<6;i++)for(let j=0;j<sides;j++)rings[i][j].y=max(rings[i][j].y,rings[i-1][j].y+.032)
+  return {rings,height,flutes,parts,sides,angles,offset,toe,rng,phase}
+}
+
+function bole(t,wood,at,bark,seed,shade,site){
+  const {x,z,y,r,h}=t,uv=[]
+  const {rings,height,flutes,parts,sides,angles,offset,toe,rng,phase}=stemRings(t,at,seed)
   const base=wood.pos.length/3,normal=vec(),across=vec(),along=vec(),wet=flutes[0].wet
   const skin=rings.filter((_,i)=>!i||height[i-1]<5.7).map(()=>[])
   const vLengths=Array.from({length:sides},(_,j)=>(rings[0][j].y-y)*.49)
@@ -143,7 +149,7 @@ function bole(t,wood,at,bark,seed,shade,site){
   return rings
 }
 
-export function addTree(t,wood,crown,fir,rnd,season,shade,pineTips=fir,site){
+function stemAxis(t,rnd){
   const {x,z,y,h,type}=t,spruce=type==='smrk',pine=type==='borovice',birch=type==='briza',oak=type==='dub'
   const seed=(rnd()*4294967296)^Math.round(x*193195+z*718273),rng=random(seed)
   const growth=t.growth,heading=turn*rng(),phase=turn*rng(),angle=turn*rng()
@@ -166,6 +172,38 @@ export function addTree(t,wood,crown,fir,rnd,season,shade,pineTips=fir,site){
     const drift=birch?u*u*(2.5-1.5*u):u*(1.56-.56*u)
     return vec(x+dx*f+X*arc-Z*wave+crook+drift*reachX,y+h*v,z+dz*f+Z*arc+X*wave-crook*.59+drift*reachZ)
   }
+  return {at,seed,rng,phase}
+}
+
+// Rebuild only the chosen trunk on demand. A vertical slice through each
+// ring follows the same lean, root flare and bark ridges as the forest mesh.
+export function climbingStem(t,worldSeed){
+  const {at,seed}=stemAxis(t,random(worldSeed^Math.imul(t.index+1,74287)))
+  const {rings,height}=stemRings(t,at,seed)
+  const centres=height.map(h=>at(h/t.h))
+  function edge(i,angle){
+    const row=rings[i],c=centres[i],dx=cos(angle),dz=sin(angle)
+    const side=p=>(p.z-c.z)*dx-(p.x-c.x)*dz
+    for(let j=0;j<row.length;j++){
+      const a=row[j],b=row[(j+1)%row.length],u=side(a),v=side(b)
+      if(u<=0&&v>0)return a.clone().lerp(b,-u/(v-u))
+    }
+  }
+  return (h,angle)=>{
+    const y=t.y+h
+    let a=edge(0,angle)
+    for(let i=1;i<rings.length;i++){
+      const b=edge(i,angle)
+      if(b.y>=y)return a.lerp(b,(y-a.y)/(b.y-a.y))
+      a=b
+    }
+    return a
+  }
+}
+
+export function addTree(t,wood,crown,fir,rnd,season,shade,pineTips=fir,site){
+  const {x,z,h,type,growth}=t,spruce=type==='smrk',pine=type==='borovice',birch=type==='briza',oak=type==='dub'
+  const {at,seed,rng,phase}=stemAxis(t,rnd)
   const bark=birch?[2.94,.97,.94]:pine?[1.14,1.01,.88]:type==='buk'?[1.14,1.12,1.02]:oak?[1.05,1.01,.99]:[.97,.985,.93]
   bark.repeat=max(1,Math.round(turn*t.r/(type==='buk'?1.39:1.04)))
   bark[0]+=.046*sin(x*3.23+z)

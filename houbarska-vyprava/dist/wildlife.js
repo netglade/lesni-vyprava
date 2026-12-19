@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 import {elevation,random,sign,radius} from './ecology.js'
 import {lighting} from './light.js'
+import {climbingStem} from './trees.js'
 
 const {PI,sin,cos,min,max,sqrt,abs,hypot,floor}=Math,TAU=2*PI
 const strides={deer:3.14,hare:1.76,squirrel:.84}
@@ -113,7 +114,9 @@ function groundShadow(root,mat,length,width){
       }`})
   const m=new T.Mesh(g,shadow);m.raycast=()=>{};root.add(m)
   const p=g.attributes.position
-  return (terrain,air)=>{
+  return (terrain,air,offGround=false)=>{
+    m.visible=!offGround
+    if(offGround)return
     for(let i=0;i<p.count;i++)p.setY(i,terrain(p.getX(i),p.getZ(i))+.014)
     p.needsUpdate=true
     shadow.uniforms.strength.value=.48-.25*air
@@ -243,7 +246,26 @@ function boundingLeg(root,mat,front,side,coat,isSquirrel){
   const calf=segment(front?.016:.024,shade(coat,.82))
   const paw=segment(front?.012:.015,isSquirrel?shade(coat,.63):swatch(0xb49571))
   const contact=(front?.86:.09)+side*(front?.028:.012)
-  return (phase,stride,hip,terrain)=>{
+  return (phase,stride,hip,terrain,grip)=>{
+    let grasp
+    if(grip){
+      // Short paired pulls on bark. On the way down the hind feet point
+      // back up the trunk, anchoring the squirrel as the forepaws reach.
+      const {cycle,effort,turn,leap}=grip
+      const pivot=sin(PI*turn)
+      const t=(cycle+turn+(front?.5:0)+side*.045+1)%1
+      const reach=(t<.5?.5-2*t:smooth(.5,1,t)-.5)*(effort+.55*pivot)
+      const lift=sin(PI*clip((t-.5)*2))*(effort+.6*pivot)
+      const x=(front?.219:-.174)+.29*reach+(front?.07:-.07)*leap
+      const toe=[x,.006+.072*lift+.046*leap]
+      const wrist=[x+(front?-.056:mix(-.072,.072,turn)),toe[1]+(front?.034:.054)]
+      const joint=[hip[0]+(front?-.04:.071)+.05*reach,hip[1]-.062+.024*lift]
+      if(grip.weight===1){
+        upper(hip,joint);calf(joint,wrist);paw(wrist,toe)
+        return
+      }
+      grasp=[joint,wrist,toe]
+    }
     const t=(phase-contact+1.5)%1-.5,stand=front?.053:.063
     const u=clip(((t< -stand?t+1:t)-stand)/(1-2*stand))
     const swing=sin(PI*u),reach=front?(isSquirrel?.056:.098):.163
@@ -261,6 +283,10 @@ function boundingLeg(root,mat,front,side,coat,isSquirrel){
     const vx=ankle[0]-hip[0],vy=ankle[1]-hip[1],d=max(.001,hypot(vx,vy))
     const bend=(front?-1:1)*sqrt(max(.00009,(front?.117:.158)**2-.25*d*d))
     const knee=[hip[0]+.5*vx-bend*vy/d,hip[1]+min(front?-.046:-.056,.5*vy+bend*vx/d)]
+    if(grasp)for(const [i,p] of [knee,ankle,toe].entries()){
+      p[0]=mix(p[0],grasp[i][0],grip.weight)
+      p[1]=mix(p[1],grasp[i][1],grip.weight)
+    }
     upper(hip,knee);calf(knee,ankle);paw(ankle,toe)
   }
 }
@@ -327,10 +353,18 @@ function squirrel(parent,mat){
     const red=shade(coat,.83+.17*cos(31*v+3*u)+.1*sin(47*v-i*.52))
     return tone(red,cream,.35*smooth(.42,.98,u)+.2*smooth(7,11,i))
   },40)
-  return boundingAnimal(root,mat,body,coat,'squirrel',(phase,air,angle,elapsed)=>{
+  return boundingAnimal(root,mat,body,coat,'squirrel',(phase,air,angle,elapsed,grip)=>{
+    head.rotation.y=0
     head.rotation.z=-.64*angle-.08
     tail.rotation.z=.16+.72*air-.58*angle+.1*sin(TAU*phase-.7)
     tail.rotation.y=.14*sin(9*elapsed)
+    if(grip){
+      const {effort,turn,leap,weight,direction}=grip
+      head.rotation.z=mix(head.rotation.z,.12+.16*(1-effort)-angle+.045*sin(8*elapsed),weight)
+      head.rotation.y=weight*(.41*sin(4*elapsed)*(1-effort)+.28*direction*sin(PI*turn))
+      tail.rotation.z=mix(tail.rotation.z,.95-.29*turn+.13*sin(TAU*phase-.6)*effort-.39*leap+.065*sin(6*elapsed),weight)
+      tail.rotation.y=mix(tail.rotation.y,.18*sin(5*elapsed)-.45*direction*sin(PI*turn),weight)
+    }
   })
 }
 
@@ -342,20 +376,26 @@ function boundingAnimal(root,mat,body,coat,kind,pose){
   const legs=[-1,1].flatMap(s=>[false,true].map(front=>({front,move:boundingLeg(root,mat,front,s,coat,isSquirrel)})))
   const shadow=groundShadow(root,mat,.81,.35)
   return {root,pose(path,t,elapsed){
-    const {x:px,z:pz,dx,dz,length}=path,py=elevation(px,pz)
-    root.position.set(px,py,pz);root.rotation.y=-Math.atan2(dz,dx)
+    const {x:px,z:pz,dx,dz,length,grip}=path,py=elevation(px,pz)
+    root.position.set(px,py,pz);root.rotation.set(0,-Math.atan2(dz,dx),0)
+    if(grip){
+      root.position.copy(grip.point)
+      root.rotation.set(0,PI-grip.azimuth,grip.tilt,'YXZ')
+      root.rotateY(PI*grip.turn*grip.direction)
+    }
     const terrain=(u,v)=>(elevation(px+size*(dx*u-dz*v),pz+size*(dz*u+dx*v))-py)/size
-    const jumps=Math.round(length/stride),phase=t*jumps%1
+    const jumps=Math.round(length/stride),phase=grip?grip.cycle%1:t*jumps%1
     const air=sin(PI*clip((phase-.14)/.68))**2
-    const angle=.218*sin(TAU*phase)+Math.atan2(terrain(.27,0)-terrain(-.27,0),.54)*.82
+    const angle=grip ? .086*grip.effort*sin(TAU*phase) : .218*sin(TAU*phase)+Math.atan2(terrain(.27,0)-terrain(-.27,0),.54)*.82
     body.rotation.z=angle
-    body.position.y=.194+air*(.158+.029*cos(elapsed*6))-.017*cos(TAU*phase)
-    pose(phase,air,angle,elapsed)
+    body.position.y=grip ? mix(.177,.149+.028*grip.leap+.018*grip.effort*air,grip.weight)
+      : .194+air*(.158+.029*cos(elapsed*6))-.017*cos(TAU*phase)
+    pose(phase,air,angle,elapsed,grip)
     for(const {front,move} of legs){
       const x=front?.133:-.144
-      move(phase,length/jumps/size,[x*cos(angle),body.position.y+x*sin(angle)+(front?-.019:.018)],terrain)
+      move(phase,length/jumps/size,[x*cos(angle),body.position.y+x*sin(angle)+(front?-.019:.018)],terrain,grip)
     }
-    shadow(terrain,air)
+    shadow(terrain,air,!!grip)
   }}
 }
 
@@ -500,8 +540,71 @@ function escapeRoute(path,hard,clearance){
   }}
 }
 
+function approaching({x,z,dx,dz,length},u){
+  return {x:x+dx*length*(1-u),z:z+dz*length*(1-u),dx:-dx,dz:-dz,length}
+}
+
+// Run in, spring over the roots, then turn on the bark and descend head first.
+// Both take-off points and the entire escape route must be clear beforehand.
+function squirrelClimb(world,player,trunks,hard,all,rnd){
+  const {x,z,y,yaw,pitch=0}=player
+  const candidates=[]
+  for(const tree of trunks){
+    const dx=tree.x-x,dz=tree.z-z,d=hypot(dx,dz)
+    if(d<4||d>10||tree.r<.18||tree.h<7||tree.growth?.broken)continue
+    const side=dx*cos(yaw)+dz*sin(yaw)
+    if(dx*sin(yaw)-dz*cos(yaw)<.81*d||abs(Math.atan2(tree.y+1.25-y,d)-pitch)>.46)continue
+    if(!lineClear(x,z,dx/d,dz/d,d-tree.r-.16,hard,.025))continue
+    candidates.push({tree,side,score:abs(side)*.35+abs(d-6.5)*.24+rnd()})
+  }
+  candidates.sort((a,b)=>a.score-b.score)
+  for(const {tree,side} of candidates){
+    const view=Math.atan2(z-tree.z,x-tree.x)
+    for(const dir of side>0?[1,-1]:[-1,1]){
+      const start=view+dir*1.29,end=view+dir*.86
+      const run=angle=>{
+        const dx=cos(angle),dz=sin(angle),r=tree.r+.89
+        const x=tree.x+dx*r,z=tree.z+dz*r,length=5*strides.squirrel
+        if(!lineClear(x-.57*dx,z-.57*dz,dx,dz,length+.57,hard,.14))return
+        if(hypot(x+dx*length,z+dz*length)>radius+3)return
+        return {x,z,dx,dz,length}
+      }
+      const approach=run(start),path=run(end)
+      if(!approach||!path)continue
+      const route=escapeRoute(path,all,crossings.squirrel.clearance)
+      if(!route)continue
+      const surface=climbingStem(tree,world.seed)
+      const low=.68,high=2.24+.52*rnd(),rise=high-low
+      const jump=.32,up=jump+rise/1.76,turnAt=up+.72,down=turnAt+.56+.22
+      const leave=down+rise/1.42,duration=leave+jump
+      function at(time){
+        const turn=smooth(turnAt,turnAt+.56,time)
+        const azimuth=mix(start,end,turn),out=time>=down
+        const air=clip(max(jump-time,time-leave)/jump)
+        const progress=out?clip((time-down)/(leave-down)):clip((time-jump)/(up-jump))
+        const cycle=progress*5
+        const effort=smooth(0,.09,progress)*smooth(1,.91,progress)
+        const along=progress-.009*sin(TAU*cycle)*effort
+        const h=low+rise*(out?1-along:along)+.055*sin(PI*turn)
+        const point=surface(h,azimuth)
+        const tangent=surface(h+.09,azimuth).sub(surface(h-.09,azimuth))
+        const slope=Math.atan2(tangent.x*cos(azimuth)+tangent.z*sin(azimuth),tangent.y)
+        const tilt=(PI*.5+slope)*(1-smooth(.03,.94,air))
+        const leap=sin(PI*air)
+        if(air>0){
+          const {x,z}=out?path:approach
+          point.lerp(new T.Vector3(x,elevation(x,z),z),air)
+          point.y+=.21*leap
+        }
+        return {point,azimuth,tilt,turn,direction:-dir,cycle,effort,leap,weight:smooth(1,.62,air)}
+      }
+      return {path,route,climb:{approach,duration,at}}
+    }
+  }
+}
+
 // Prefer an opening between two foreground trees and a concealed start.
-function crossing(world,obstacles,player,kind,rnd){
+function crossing(world,obstacles,player,kind,rnd,tryClimb){
   const {x,z,yaw}=player,fX=sin(yaw),fZ=-cos(yaw)
   const roaming=kind!=='bird',small=kind==='squirrel'||kind==='hare'
   const {clearance,height,distance:range,length:span}=crossings[kind]
@@ -509,6 +612,10 @@ function crossing(world,obstacles,player,kind,rnd){
   const trunks=world.trees.filter(candidates)
   const all=roaming?[...world.trees,...world.rocks.filter(r=>r.r>(small?.1:.22)),...obstacles,{...sign,r:.49}]:world.trees
   const hard=roaming?all.filter(candidates):trunks
+  if(tryClimb){
+    const trip=squirrelClimb(world,player,trunks,hard,all,rnd)
+    if(trip)return trip
+  }
   const face=rnd()<.5?-1:1
   const paths=[]
   for(let i=0;i<96;i++){
@@ -581,10 +688,10 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
   let last=null
   const root=group(scene),models=new Map(),moving=new Map()
   root.name='Lesní zvěř'
-  function show(kind,p,time,rnd){
-    const crossingPath=crossing(world,obstacles,p,kind,rnd)
+  function show(kind,p,time,rnd,tryClimb=kind==='squirrel'&&rnd()<.7){
+    const crossingPath=crossing(world,obstacles,p,kind,rnd,tryClimb)
     if(!crossingPath)return 0
-    const {path,route}=crossingPath
+    const {path,route,climb}=crossingPath
     const name=kind==='bird'?(rnd()<.58?'jay':'blackbird'):kind
     if(!models.has(name)){
       const coat=surface(uniforms)
@@ -594,11 +701,12 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
     const {model,coat}=models.get(name)
     model.root.visible=true;coat.uniforms.visibility.value=0
     const speed=mix(...crossings[kind].speed,rnd())
-    const duration=path.length/speed
-    moving.set(kind,{model,coat,path,route,speed,elapsed:0})
-    model.pose(path,0,0)
+    const run=path.length/speed
+    const delay=climb?run+climb.duration:0
+    moving.set(kind,{model,coat,path,route,speed,run,climb,delay,elapsed:0})
+    model.pose(climb?approaching(climb.approach,0):path,0,0)
     last={x:p.x,z:p.z,time}
-    return duration
+    return delay+run
   }
   return {
     move(player,time,paused=false){
@@ -610,13 +718,18 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
       let crossingNow=false
       for(const [kind,active] of moving){
         active.elapsed+=dt
-        const {model,coat,path,route,elapsed,speed}=active
-        const distance=elapsed*speed,u=distance/path.length
+        const {model,coat,path,route,elapsed,speed,run,climb,delay}=active
+        const distance=max(0,elapsed-delay)*speed
         if(distance>=route.total){model.root.visible=false;moving.delete(kind);continue}
-        if(u<1)crossingNow=true
-        model.pose(route.at(distance),u,elapsed)
+        if(distance<path.length)crossingNow=true
+        if(climb&&elapsed<run){
+          const u=elapsed/run
+          model.pose(approaching(climb.approach,u),u,elapsed)
+        }else if(elapsed<delay){
+          model.pose({...path,grip:climb.at(elapsed-run)},0,elapsed)
+        }else model.pose(route.at(distance),distance/path.length,elapsed)
         // The last six metres lie entirely outside the walkable map.
-        coat.uniforms.visibility.value=smooth(0,.141,u)*smooth(0,6,route.total-distance)
+        coat.uniforms.visibility.value=smooth(0,.141,elapsed/run)*smooth(0,6,route.total-distance)
       }
       if(walking&&!crossingNow){
         for(const clock of clocks){
@@ -631,11 +744,11 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
         }
       }
     },
-    preview(kind,player,time){
+    preview(kind,player,time,climb=false){
       if(!clocks.some(clock=>clock.kind===kind))return 0
       for(const {model} of moving.values())model.root.visible=false
       moving.clear()
-      return show(kind,player,time,random(world.seed^crossings[kind].salt))
+      return show(kind,player,time,random(world.seed^crossings[kind].salt),kind==='squirrel'&&climb)
     },
     dispose(){
       scene.remove(root)

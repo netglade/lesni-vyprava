@@ -97,6 +97,51 @@ test('Při chůzi vpřed je veverka uprostřed přeběhu dobře vidět',()=>{
   fauna.dispose()
 })
 
+test('Veverka vyšplhá na kmen, otočí se, sleze hlavou dolů a pokračuje za hranici lesa',()=>{
+  const scene=new Scene(),p=player(),world=generate(490123,9),fauna=wildlife(scene,world,{})
+  const duration=fauna.preview('squirrel',p,0,true)
+  const animal=scene.getObjectByName('squirrel')
+  let time=0,up=false,down=false,top=0,host
+  for(let i=1;i<=480;i++){
+    const before=animal.position.clone()
+    fauna.move(p,time+=duration/480)
+    const {x,y,z}=animal.position
+    const h=y-elevation(x,z)
+    assert.ok(animal.position.distanceTo(before)<.12)
+    if(h<1)continue
+    const facing=new Vector3(1,0,0).applyQuaternion(animal.quaternion)
+    if(!host)host=world.trees.find(t=>Math.hypot(x-t.x,z-t.z)<t.r+.26)
+    assert.ok(host&&Math.hypot(x-host.x,z-host.z)<host.r+.45)
+    if(h<1.9&&y>before.y&&facing.y>.9)up=true
+    if(h<1.9&&y<before.y&&facing.y<-.9)down=true
+    if(!top){
+      const position=animal.position.clone(),orientation=animal.quaternion.clone()
+      for(let j=0;j<20;j++)fauna.move({...p,photo:true},time+=.1)
+      assert.deepEqual(animal.position,position)
+      assert.ok(animal.quaternion.equals(orientation))
+    }
+    top=Math.max(top,h)
+  }
+  assert.ok(up&&down&&top>2)
+  assert.equal(animal.position.y,elevation(animal.position.x,animal.position.z))
+  for(let i=0;i<600&&animal.visible;i++)fauna.move(p,time+=.1)
+  assert.equal(animal.visible,false)
+  assert.ok(Math.hypot(animal.position.x,animal.position.z)>radius)
+  fauna.dispose()
+})
+
+test('Na volném prostranství bez stromů veverka přeběhne po zemi',()=>{
+  const scene=new Scene(),p=player(),fauna=wildlife(scene,{seed:12,month:9,trees:[],rocks:[]},{})
+  const duration=fauna.preview('squirrel',p,0,true)
+  assert.ok(duration>1&&duration<4)
+  for(let i=1;i<90;i++){
+    fauna.move(p,duration*i/90)
+    const {x,y,z}=scene.getObjectByName('squirrel').position
+    assert.equal(y,elevation(x,z))
+  }
+  fauna.dispose()
+})
+
 test('První setkání přijdou brzy, další mají delší rozestupy měřené chůzí',()=>{
   const scene=new Scene(),p=player(),w=generate(490123,9)
   const fauna=wildlife(scene,w,{},[],random(55))
