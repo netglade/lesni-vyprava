@@ -51,7 +51,7 @@ async function launch(assets,sources){
 const script='('+launch.toString()+')('+JSON.stringify(images)+','+JSON.stringify([...modules])+').catch(e=>{console.error(e);document.getElementById("notice").hidden=false;document.getElementById("notice").textContent="Hru nelze načíst. Otevři soubor v běžném prohlížeči s podporou WebGL 2."})'
 const html=read(atlas?'modely.html':'index.html').replace(/^.*<link rel="preload".*\n/gm,'')
   .replace('<script defer src="./version.js"></script>','')
-  .replace('<small class="gameVersion"></small>',()=>`<small class="gameVersion">${gameVersion()}</small>`)
+  .replace(/(<a class="gameVersion" [^>]+>)[^<]*/,(_,link)=>link+gameVersion())
   .replace(/href="\.\/([^"]+\.(?:png|svg))"/g,(_,key)=>'href="'+uri(key)+'"')
   .replace('<link rel="stylesheet" href="./'+style+'">',()=>'<style>'+css+'</style>')
   .replace('<script type="module" src="./'+entry+'"></script>',()=>'<script>'+script.replace(/<\/script/gi,'<\\/script')+'</script>\n<!--\n'+licenses.replaceAll('-->','-- >')+'\n-->')

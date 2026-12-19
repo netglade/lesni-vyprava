@@ -5,7 +5,11 @@ import vm from 'node:vm'
 import assert from 'node:assert/strict'
 import {readFileSync,readdirSync} from 'node:fs'
 import {HDRLoader} from '../dist/vendor/HDRLoader.js'
+import {gameVersion} from './version.mjs'
 const html=readFileSync(process.argv[2]||'../Lesni-vyprava.html','utf8')
+const link=html.match(/<a class="gameVersion" href="([^"]+)"[^>]*>([^<]+)<\/a>/)
+assert.equal(link?.[1],'https://github.com/netglade/lesni-vyprava/releases')
+assert.equal(link[2],gameVersion())
 const script=html.match(/<script>([\s\S]+?)<\/script>/)[1]
 new vm.Script(script)
 const args=script.slice(script.indexOf('})({')+3,script.lastIndexOf(').catch('))

@@ -1,0 +1,81 @@
+name: Publish game releases
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  commits:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      revisions: ${{ steps.list.outputs.revisions }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: list
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]]; then
+            revisions="$GITHUB_SHA"
+          else
+            revisions=$(git rev-list --first-parent --reverse "$BEFORE..$GITHUB_SHA")
+          fi
+          printf '%s\n' "$revisions" | jq -Rc -s 'split("\n") | map(select(length > 0))' | sed 's/^/revisions=/' >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: commits
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        revision: ${{ fromJSON(needs.commits.outputs.revisions) }}
+    concurrency: release-${{ matrix.revision }}
+    defaults:
+      run:
+        working-directory: houbarska-vyprava
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ matrix.revision }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Test the game and verify the offline download
+        run: |
+          version=$(node scripts/changelog.mjs --version)
+          node scripts/changelog.mjs --notes > "$RUNNER_TEMP/notes.md"
+          npm ci --ignore-scripts
+          npm test
+          asset="$RUNNER_TEMP/Lesni-vyprava-$version.html"
+          node scripts/offline.mjs "$asset"
+          node --experimental-vm-modules scripts/check-offline.mjs "$asset"
+      - name: Publish the tested commit with its HTML file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node scripts/changelog.mjs --version)
+          sha=$(git rev-parse HEAD)
+          if git show-ref --verify --quiet "refs/tags/$version"; then
+            test "$(git rev-parse "refs/tags/$version^{commit}")" = "$sha"
+          fi
+          asset="$RUNNER_TEMP/Lesni-vyprava-$version.html"
+          if gh release view "$version" --json isDraft,assets > "$RUNNER_TEMP/release.json"; then
+            jq -e --arg file "$(basename "$asset")" '.isDraft == false and any(.assets[]; .name == $file and .size > 0)' "$RUNNER_TEMP/release.json"
+          else
+            gh release create "$version" "$asset" --target "$sha" \
+              --title "Lesní výprava $version" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

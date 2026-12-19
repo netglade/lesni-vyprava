@@ -7,6 +7,13 @@
 - Každý commit automaticky zvýší číslo verze hry na úvodní obrazovce a v pauze. První dvě čísla vycházejí z `houbarska-vyprava/package.json`, třetí je počet commitů podle `git rev-list --count HEAD`. Číslo nezvyšuj ručně a generovaný soubor `houbarska-vyprava/dist/version.js` necommituj.
 - Zdrojový kód hry i herní podklady v `houbarska-vyprava/dist/` patří do Gitu. Samostatné exporty a náhledy v kořeni zůstávají lokální.
 
+## Vydání na GitHubu
+
+- Před každým commitem přidej do kořenového `changelog.md` 1–3 stručné české odrážky pro hráče. Z kořene spusť `node houbarska-vyprava/scripts/changelog.mjs "První novinka." "Druhá novinka."` s vlastními texty. Skript sám doplní nadpis příští verze. Commit zůstává anglicky.
+- Těsně před commitem ověř, že číslo nové sekce stále odpovídá počtu commitů na `HEAD` plus jedna. Pokud mezitím commitovalo jiné vlákno, zachovej jeho záznam a přesuň jen vlastní body pod správnou verzi. Do stejného commitu jako úpravy hry zahrň i svůj záznam v `changelog.md`.
+- GitHub Actions po pushi na `main` pro každý nový commit spustí testy, ověří offline HTML a zveřejní vydání s příslušnými body a souborem ke stažení. Nevytvářej druhý commit pro číslo verze, tag ani HTML. Po pushi zkontroluj výsledek workflow a přílohu vydání.
+- Číslo verze v hlavním menu i v pauze otevírá přehled všech vydání na `https://github.com/netglade/lesni-vyprava/releases`. Odkaz musí fungovat i z offline HTML.
+
 ## Testování hry
 
 - Hru testuj lokálně. Při kontrole produkce používej od prvního otevření `https://lesni-vyprava.netglade.dev/?test=1`. Tento režim vypíná odesílání do PostHogu a odděluje testovací uloženou výpravu od běžné hry.
