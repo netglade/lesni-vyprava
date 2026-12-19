@@ -186,7 +186,7 @@ function selectVariant(i){
   }
   $('source').textContent=source
   $('seedNote').textContent=changes
-  const maps=entry.id==='post'&&i?['firskin','firskin-n']:entry.maps
+  const maps=entry.maps
   if($('maps').dataset.key!==entry.id+'/'+maps.join(','))showMaps(entry,maps)
   const buttons=$('variants').children
   for(let j=0;j<buttons.length;j++)buttons[j].setAttribute('aria-pressed',j===i)
@@ -196,7 +196,7 @@ function selectVariant(i){
 }
 function changeVariant(i){
   if(i<0||i>=entry.variants.length)return
-  selectVariant(i);rebuild(entry.id!=='post')
+  selectVariant(i);rebuild(true)
 }
 function variants(){
   const strip=$('variants')

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {generate,trail,cross,loopRadius,radius,distance,pathDist} from '../dist/ecology.js'
+import {generate,trail,cross,loopRadius,pathDist} from '../dist/ecology.js'
 import {clearLine} from '../dist/walk.js'
 import {beam} from '../dist/timber.js'
 import {Vector3} from '../dist/vendor/three.module.min.js'
@@ -19,24 +19,28 @@ test('Na hlavní pěšině je za každým ze tří křížení značka pro oba s
       assert(Math.abs(Math.abs(z)<10?z-cross(x):Math.hypot(x,z)-loopRadius(Math.atan2(z,x)))<.001)
       for(const dir of [-1,1]){
         const {host}=marks.find(m=>m.from===from&&(m.host.z-z)*dir>0)
-        assert(Math.abs(host.z-z)>=2&&Math.abs(host.z-z)<=8)
-        assert(Math.hypot(host.x,host.z)<radius)
-        assert(Math.abs(host.x-trail(host.z))<=2.75)
+        assert.equal(host,world.trees[host.index])
+        assert(host.r>=.15)
+        assert(Math.abs(host.x-trail(host.z))<=6)
         assert(clearLine(from,host,world.trees,.22))
         assert(pathDist(host.x,host.z)>.8)
-        if(host.index===undefined){
-          assert(world.rocks.every(r=>distance(r,host)>r.r+.16))
-          assert(world.finds.every(f=>distance(f,host)>.35))
-        }else assert.equal(host,world.trees[host.index])
       }
     }
   }
 })
 
-test('Na holém okraji pěšiny nesou značky sloupky a zůstanou mimo cestu',()=>{
-  const marks=waymarks({trees:[],rocks:[],finds:[]})
-  assert.equal(marks.length,6)
-  assert(marks.every(({host})=>pathDist(host.x,host.z)>.8))
+test('Přes delší mezeru pokračuje hledání k nejbližšímu vhodnému kmeni podél pěšiny',()=>{
+  const tree=(z,offset,r=.25)=>({x:trail(z)+offset,z,r})
+  const near=tree(16,1.5),far=tree(20,-1.5)
+  const trees=[far,tree(10,4),tree(9,-1.5,.09),near]
+  const marks=waymarks({trees})
+  assert.equal(marks.length,1)
+  assert.equal(marks[0].host,near)
+  assert(near.z-marks[0].from.z>8)
+})
+
+test('Bez stromů nevzniknou žádné značky ani náhradní sloupky',()=>{
+  assert.deepEqual(waymarks({trees:[]}),[])
 })
 
 test('Tesané dřevo má prostorový reliéf, spojitý obvod a samostatná čela',()=>{

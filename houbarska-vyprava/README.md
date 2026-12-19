@@ -1,6 +1,6 @@
 # Lesní výprava
 
-Česká 3D hra o hledání hub. Začínáš u rozcestníku U Tří smrků. Hlavní pěšinu poznáš podle červené turistické značky na kmeni nebo dřevěném sloupku za každou křižovatkou. Vlevo od cesty pod smrky si můžeš hned prohlédnout první dvojici plodnic. Nasbírej nejméně šest jedlých hub a vrať se k rozcestníku. Na výpravu máš neomezený čas.
+Česká 3D hra o hledání hub. Začínáš u rozcestníku U Tří smrků. Hlavní pěšinu poznáš podle červené turistické značky na kmeni nejbližšího vhodného stromu podél cesty za každou křižovatkou. Vlevo od cesty pod smrky si můžeš hned prohlédnout první dvojici plodnic. Nasbírej nejméně šest jedlých hub a vrať se k rozcestníku. Na výpravu máš neomezený čas.
 
 ## Jak hrát
 

@@ -14,7 +14,7 @@ import {sticks,litter} from './features.js'
 import {localCover,grass} from './groundcover.js'
 import {duffStudy} from './duff.js'
 import {debrisStudy} from './debris.js'
-import {trailFurniture,markCentre} from './waymarks.js'
+import {signpost,markCentre} from './waymarks.js'
 import {mossBeds} from './epiphytes.js'
 import {elevation,random} from './ecology.js'
 import {addTree} from './trees.js'
@@ -117,7 +117,7 @@ export function buildModel(lib,e,v,seed){
       const finish=root.userData.finish=forestFinish(u)
       finish.apply(root.children[0].children[0],{variant:seed})
     }
-  }else if(group==='trees'||id==='post'&&v)treeModel(root,e,group==='trees'?v:0,seed,u,lib)
+  }else if(group==='trees'||id==='post')treeModel(root,e,v,seed,u,lib)
   else if(group==='animals'){
     const phase=e.bird?[0,.25,.75][v]:[.06,.43,.84,.06][v]
     const variation=seed?(rnd()-.5)*.24:0
@@ -163,11 +163,9 @@ export function buildModel(lib,e,v,seed){
     rig.left.rotation.y=Math.PI
     rig.grip(v===3?35+14*rnd():1+12*rnd(),v===1?.7+.3*rnd():.23*rnd(),rnd())
     root.userData.hand=(v?rig.other:rig.hand).getWorldPosition(V())
-  }else if(id==='sign'||id==='post'){
-    const route=trailFurniture(root,{trees:[],rocks:[],finds:[]},shade,maps,u,seed??367)
-    const frame=route.frames[id==='sign'?0:1]
-    for(const node of root.children)node.visible=node===frame||node===frame.userData.boards
-    root.userData.yaw=frame.rotation.y+.18
+  }else if(id==='sign'){
+    const {head}=signpost(root,shade,maps,u,seed??367)
+    root.userData.yaw=head.rotation.y+.18
   }else throw Error('Neznámý model '+id)
   root.updateMatrixWorld(true)
   const box=new T.Box3()
@@ -206,7 +204,7 @@ export function releaseModel(model){
   for(const m of materials){
     // Mushroom skin and the file-backed maps are shared across studies.
     if(m.userData.mushroomSurface)continue
-    for(const t of [m.map,m.bumpMap,m.uniforms?.paint?.value])if(t?.isCanvasTexture||t?.isDataTexture)t.dispose()
+    for(const t of [m.map,m.bumpMap])if(t?.isCanvasTexture||t?.isDataTexture)t.dispose()
     m.dispose()
   }
   root.removeFromParent()

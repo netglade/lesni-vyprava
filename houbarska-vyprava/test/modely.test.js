@@ -34,7 +34,7 @@ test('Katalog zahrnuje každý druh houby, stromu a každý model z balíčku sk
 
 test('Modely bez závislosti na HTML canvas mají ve všech variantách platný rozsah a geometrii',()=>{
   for(const e of catalog){
-    if(['sign','post','glove','knife'].includes(e.id))continue
+    if(['sign','glove','knife'].includes(e.id))continue
     for(const [i,label] of e.variants.entries()){
       const m=buildModel(lib,e,i,e.seed)
       const msg=e.id+' / '+label
@@ -87,8 +87,8 @@ test('Každá varianta popisuje původ modelu a účinek klíče',()=>{
   }
   assert.equal(sets.size,Object.keys(models).length)
   assert.equal(modelOrigin(get('timber')).asset.url,'https://polyhaven.com/a/dead_tree_trunk_02')
-  assert.match(modelOrigin(get('post'),0).asset.label,/Rough Wood/)
-  assert.match(modelOrigin(get('post'),1).asset.label,/Fir Tree/)
+  assert.match(modelOrigin(get('sign'),0).asset.label,/Rough Wood/)
+  assert.match(modelOrigin(get('post'),0).asset.label,/Fir Tree/)
   assert.match(modelOrigin(get('leaf'),1).source,/features.js/)
   assert.match(modelOrigin(get('smrk'),get('smrk').states.indexOf('base')).changes,/zbytku třeně/)
   assert.match(modelOrigin(get('turkey'),1).changes,/7/)

@@ -86,31 +86,30 @@ export function beam(length,h,d,phase,relief,post=false){
   return g
 }
 
-export function timberMaterial(maps,uniforms,paint){
+export function timberMaterial(maps,uniforms){
   const mat=new T.ShaderMaterial({
-    uniforms:{...uniforms,boards:{value:maps.tramy},relief:{value:maps['tramy-n']},paint:{value:paint}},
+    uniforms:{...uniforms,boards:{value:maps.tramy},relief:{value:maps['tramy-n']}},
     vertexShader:`
-      attribute vec4 finish;
+      attribute vec2 finish;
       attribute float endGrain;
       varying vec3 wp,N;
       varying vec2 tex;
-      varying vec4 surface;
+      varying vec2 surface;
       varying float cut;
       void main(){
         wp=position;N=normal;tex=uv;surface=finish;cut=endGrain;
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
     fragmentShader:lighting+`
-      uniform sampler2D boards,relief,paint,moss;
+      uniform sampler2D boards,relief,moss;
       varying vec3 wp,N;
       varying vec2 tex;
-      varying vec4 surface;
+      varying vec2 surface;
       varying float cut;
       void main(){
         vec3 n=normalize(N),eye=normalize(cameraPosition-wp);
         vec3 dx=dFdx(wp),dy=dFdy(wp);
         vec2 tx=dFdx(tex),ty=dFdy(tex);
-        vec2 px=dFdx(surface.yz),py=dFdy(surface.yz);
         vec3 u=normalize(dx*ty.y-dy*tx.y);
         vec3 v=normalize(dy*tx.x-dx*ty.x);
         vec3 base;
@@ -126,17 +125,11 @@ export function timberMaterial(maps,uniforms,paint){
           vec3 grain=textureGrad(relief,q,tx,ty).rgb*2.-1.;
           base=textureGrad(boards,q,tx,ty).rgb*vec3(1.18,1.065,.932);
           // The damp foot picks up moss in hollows, tapering into dry wood.
-          if(surface.w>-.5 && surface.z< -6.){
+          if(surface.y<.62){
             vec3 mossy=textureGrad(moss,q*2.7,tx*2.7,ty*2.7).rgb;
-            float damp=smoothstep(6.1,10.4,-surface.z);
+            float damp=1.-smoothstep(.016,.6,surface.y);
             float cover=smoothstep(.45,.82,mossy.g*.78+.52*damp-.34*depth);
             base=mix(base,mossy*vec3(.98,1.14,.91),damp*cover);
-          }
-          // Paint hugs the hewn post, including local dents and splits.
-          if(surface.w>0. && abs(surface.y)<.5 && abs(surface.z)<.5){
-            vec4 ink=textureGrad(paint,surface.yz+.5,px,py);
-            ink.a*=1.-smoothstep(.475,.499,max(abs(surface.y),abs(surface.z)));
-            base=mix(base,ink.rgb*(.83+.54*base.g),ink.a*.89*smoothstep(-.42,-.10,depth));
           }
           n=normalize(n+1.23*(u*grain.x+v*grain.y));
         }
@@ -148,6 +141,5 @@ export function timberMaterial(maps,uniforms,paint){
       }`
   })
   mat.userData.sunCaster='SOLID'
-  mat.addEventListener('dispose',()=>paint.dispose())
   return mat
 }

@@ -9,7 +9,7 @@ import {forestDuff} from './duff.js'
 import {mossBeds} from './epiphytes.js'
 import {rhizosphere} from './roots.js'
 import {brackets} from './brackets.js'
-import {trailFurniture} from './waymarks.js'
+import {signpost,waymarks,markCentre} from './waymarks.js'
 import {addTree} from './trees.js'
 import {wildlife} from './wildlife.js'
 import {horizon} from './horizon.js'
@@ -200,8 +200,8 @@ export function sapling(chunk,x,z,h,bearing,rnd,shade){
       leader*1.14,.28*leader,0,.1,[1.15,1.28,1.03])
   }
 }
-function understory(world,group,shade,rnd,posts){
-  const obstacles=[...posts,...world.trees,...world.rocks,...world.finds.map(f=>({...f,r:f.scale*.24+.14})),{...start,r:2.9},{...sign,r:1.1}]
+function understory(world,group,shade,rnd){
+  const obstacles=[...world.trees,...world.rocks,...world.finds.map(f=>({...f,r:f.scale*.24+.14})),{...start,r:2.9},{...sign,r:1.1}]
   // Natural regeneration in small groups rather than single evenly spaced firs.
   for(let i=0;i<1180;i++){
     const X=rnd()*144-72,Z=rnd()*144-72
@@ -278,7 +278,8 @@ export async function makeForest(canvas,world){
   const matsMoss=mossBeds(scene,uniforms,library,world.seed),site=rhizosphere(world,matsMoss)
   const duff=forestDuff(scene,world,uniforms)
   const cones=debris(scene,world,uniforms)
-  const route=trailFurniture(scene,world,shade,maps,uniforms)
+  const marker=signpost(scene,shade,maps,uniforms)
+  const targets=new Map(waymarks(world).map(({from,host})=>[host,Math.atan2(from.x-host.x,from.z-host.z)]))
   const stands=new Map(),fungi=brackets(world.seed)
   for(const t of world.trees){
     const key=Math.floor(t.x/16)+':'+Math.floor(t.z/16)
@@ -290,16 +291,16 @@ export async function makeForest(canvas,world){
       const {wood,crown,fir,pine}=group(t.x,t.z)
       crown.baseY=t.y
       const rings=addTree(t,wood,crown,fir,random(world.seed^Math.imul(t.index+1,74287)),uniforms.autumn.value,shade,pine,site)
-      route.onTree(t,rings,wood)
+      if(targets.has(t))(wood.marks??=[]).push(markCentre(t,rings,targets.get(t)))
       duff.addTree(t,rings[0])
       fungi.onTree(t,rings)
     }
     flush()
   }
-  const objects=landscape(scene,world,shade,uniforms,library,route.posts)
+  const objects=landscape(scene,world,shade,uniforms,library)
   fungi.onWood(objects.hosts)
   const shelves=fungi.mesh(scene,uniforms)
-  understory(world,group,shade,rnd,route.posts)
+  understory(world,group,shade,rnd)
   sticks(world,group,shade);litter(scene,world,uniforms)
   flush()
   const scrub=thicket(scene,world,shade,uniforms)
@@ -360,7 +361,7 @@ export async function makeForest(canvas,world){
   }
   const selector=sight(fruit.items,camera,lens.unobscured)
   return {
-    obstacles:[...objects.obstacles,...route.posts],
+    obstacles:objects.obstacles,
     beginPick(f,player){objects.closeTo(player,f);shadows.on(f);harvest=picking(gear,fruit.items[f.index],f,player)},
     endPick(){if(harvest){objects.closeTo(camera.position);harvest.end();
       thumbPad.set(0,-100,0);thumbJoint.copy(thumbPad)
@@ -417,7 +418,7 @@ export async function makeForest(canvas,world){
     target:selector.at,
     aimAt:selector.aimAt,
     dispose(){
-      route.dispose();duff.dispose();cones.dispose();matsMoss.dispose();animals.dispose();fruit.dispose()
+      marker.dispose();duff.dispose();cones.dispose();matsMoss.dispose();animals.dispose();fruit.dispose()
       const mats=new Set()
       scene.traverse(m=>{if(!m.userData.shared)m.geometry?.dispose();if(m.material)for(const mat of [m.material].flat())mats.add(mat)})
       mats.forEach(m=>{if(m.map!==gloves)m.map?.dispose();m.dispose()})

@@ -443,7 +443,7 @@ const dates=s=>{
   return first[0].toUpperCase()+first.slice(1)+' – '+months[s.months[1]]
 }
 const bookLink=s=>`<a href="${s.url}" target="_blank" rel="noopener noreferrer">Česká mykologická společnost</a>`
-const over=(label,symbol)=>`<div class="eyebrow">${symbol?icon(symbol):$('.titleBlock .blaze').outerHTML}${label}</div>`
+const over=(label,symbol)=>`<div class="eyebrow">${symbol?icon(symbol):''}${label}</div>`
 const menuItem=(action,label,symbol,value)=>button(action,(symbol?icon(symbol):'')+label,'menuItem',value)
 const homeButton=()=>button('home',icon('steps')+'Hlavní menu','textBtn')
 let origin=''

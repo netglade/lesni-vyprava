@@ -23,10 +23,6 @@ const banner = `
   <div class="scene">
     <div class="menu">
       <div class="brand">
-        <svg class="blaze" aria-hidden="true" viewBox="0 0 54 46">
-          <path fill="#fffbed" d="M2 2L15 1 36 2 52 1 51 9 52 15 2 14ZM1 31L52 30 51 41 52 44 31 44 26 45 2 44Z"/>
-          <path fill="#dd4837" d="M2 16L26 17 51 16 52 29 36 28 1 29Z"/>
-        </svg>
         ${mark}${read('vetvicka.svg')}
         <h1>Lesní <span>výprava</span></h1>
       </div>

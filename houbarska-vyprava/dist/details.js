@@ -252,10 +252,9 @@ const up=new T.Vector3(0,1,0),V=(x,y,z)=>new T.Vector3(x,y,z)
 function tilt(x,z,span){
   return V(elevation(x-span,z)-elevation(x+span,z),2*span,elevation(x,z-span)-elevation(x,z+span)).normalize()
 }
-export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
+export function landscape(scene,world,shade,uniforms,{models,maps}){
   const rnd=random(world.seed^982198),groups=new Map(),meshes=[],mats={}
   const placed=footprints(),fruit=footprints()
-  for(const p of posts)placed.add(p.x,p.z,p.r)
   for(const t of world.trees)placed.add(t.x,t.z,t.r*.91)
   for(const f of world.finds)fruit.add(f.x,f.z,0)
   const nearFind=fruit.near

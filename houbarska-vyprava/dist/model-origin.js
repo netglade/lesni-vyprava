@@ -120,10 +120,10 @@ export function modelOrigin(e,v=0){
     v?'Mění se šířka úchopu levé ruky ('+(v===3?'35–49':'1–13')+' mm), uvolnění prstů ('+(v===1?'70–100':'0–23')+' %) a natočení rukávu.':
       'Mění se síla sevření pravé ruky a natočení rukávu. Nůž i základní tvar rukavice zůstávají stejné.',
     'scripts/hands.mjs · glove.js · harvest.js',credit('leather','Textura')),type:'Kombinovaný model'}
-  if(id==='post'&&v)return own('Hra vykreslí značku přímo na kůru smrku.',
+  if(id==='post')return own('Hra vykreslí značku přímo na kůru smrku.',
     'Mění se tloušťka, zakřivení a povrch kmene. Značka kopíruje nový kmen ve výšce 1,49 m a zachová si barvy.',
-    'trees.js · waymarks.js · bark.js',credit('fir','Kůra'))
-  if(id==='sign'||id==='post')return own('Dřevo tvaruje hra podle reliéfu textury.',
-    'Mění se kresba a reliéf dřeva, prohnutí sloupu a nerovnosti řezu. '+(id==='sign'?'Liší se i délka, výška a jas prken stříšky. Nápisy zůstávají stejné.':'Malovaná značka zůstává stejná.')+' Herní klíč je 367.',e.source,credit('wood','Textura'))
+    e.source,credit('fir','Kůra'))
+  if(id==='sign')return own('Dřevo tvaruje hra podle reliéfu textury.',
+    'Mění se kresba a reliéf dřeva, prohnutí sloupu a nerovnosti řezu. Liší se i délka, výška a jas prken stříšky. Nápisy zůstávají stejné. Herní klíč je 367.',e.source,credit('wood','Textura'))
   return own(...studies[id])
 }
