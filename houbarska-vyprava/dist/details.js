@@ -2,6 +2,7 @@ import {partGrass,footprints} from './groundcover.js'
 import * as T from './vendor/three.module.min.js'
 import {random,moisture,pathDist,clearing,elevation,distance,glen,radius,sign} from './ecology.js'
 import {lighting,mossCover} from './light.js'
+import {rainReflection} from './rain.js'
 const {cos,sin,floor,max}=Math
 const TAU=Math.PI*2
 const living=['fern','sprigs','grass','sorrel']
@@ -41,9 +42,11 @@ export function readModels(file){
   return models
 }
 
-export function material(key,uniforms,maps){
+export function material(key,uniforms,maps,localWetness=false){
   const plant=living.includes(key),bump=normalMaps.includes(key)
   const defines={}
+  if(localWetness)defines.LOCAL_WETNESS=1
+  if(key==='block')defines.ROCK=1
   if(plant)defines.PLANT=1
   if(key==='fern')defines.FERN=1
   if(key==='twig')defines.TWIG=1
@@ -58,7 +61,7 @@ export function material(key,uniforms,maps){
     varying vec3 wp,N;
     varying vec2 tex;
     varying vec3 variation;
-    varying float h;
+    varying float h,humidity;
     uniform float time;
     uniform vec3 pressLeft,pressRight;
     uniform vec3 focusEye;
@@ -68,6 +71,16 @@ export function material(key,uniforms,maps){
       wp=(instanceMatrix*vec4(position,1.)).xyz;
       h=position.y;
       variation=instanceColor;
+      #ifdef LOCAL_WETNESS
+        // Landscape instances pack brightness, warmth and site moisture
+        // into one attribute. Studio scans still supply ordinary RGB.
+        float warmth=instanceColor.g;
+        variation=instanceColor.r*vec3(1.+warmth,1.,1.-warmth);
+        #ifdef MOSS
+          variation=instanceColor.r*vec3(warmth,1.11,.95);
+        #endif
+        humidity=instanceColor.b;
+      #endif
       #ifdef TWIG
         float sink=smoothstep(6.6,8.98,distance(instanceMatrix[3].xz,focusEye.xz));
         wp.y-=sink*(.12+max(.0,wp.y-instanceMatrix[3].y));
@@ -104,10 +117,10 @@ export function material(key,uniforms,maps){
       #endif
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
     }`,
-    fragmentShader:lighting+`
+    fragmentShader:lighting+rainReflection+`
     varying vec3 wp,N,variation;
     varying vec2 tex;
-    varying float h;
+    varying float h,humidity;
     uniform sampler2D albedo,alphaTex,relief,moss;
     void main(){
       #ifdef PLANT
@@ -156,9 +169,48 @@ export function material(key,uniforms,maps){
       #elif defined(GRASS)
         direct*=.82;
       #endif
-      vec3 c=lambert(color,n,direct,ao,scatter);
-      float rim=pow(max(0.,dot(n,normalize(sunVector+normalize(cameraPosition-wp)))),19.);
-      c+=vec3(.041,.045,.028)*rim;
+      vec3 eye=normalize(cameraPosition-wp);
+      #ifdef LOCAL_WETNESS
+        // Keep the moisture pattern attached to moving blades via their UVs.
+        #ifdef PLANT
+          float patchiness=noise2(tex*9.+variation.rg*13.);
+        #else
+          vec2 grain=wp.xz+wp.y*vec2(.57,-.72);
+          float patchiness=.66*noise2(grain*4.3)+.34*noise2(grain*24.);
+        #endif
+        float wet=smoothstep(.32,.73,humidity+.38*(patchiness-.5));
+        float film=wet*smoothstep(.21,.76,patchiness+.18*n.y);
+        #ifdef ROCK
+          float roughness=mix(.78,.24,film);
+          float stain=.22*wet+.16*film;
+          float sheen=.21+1.12*film;
+        #elif defined(MOSS)
+          float tips=smoothstep(.008,.025,h);
+          float roughness=.91-.19*film*tips;
+          float stain=wet*(.21-.11*tips);
+          float sheen=.27*film*tips;
+        #elif defined(PLANT)
+          float roughness=mix(.77,.31,film);
+          float stain=.14*wet;
+          float sheen=.17+.66*film;
+          #ifdef GRASS
+            sheen*=.48;
+          #endif
+        #else
+          #ifdef LOG
+            film*=1.-.91*lichen;
+          #endif
+          float roughness=mix(.84,.52,film);
+          float stain=.17*wet+.11*film;
+          float sheen=.17+.58*film;
+        #endif
+        color*=1.-stain*vec3(1.05,1.,.91);
+        vec3 c=lambert(color,n,direct,ao,scatter)+sheen*rainReflection(n,eye,roughness,direct,ao);
+      #else
+        vec3 c=lambert(color,n,direct,ao,scatter);
+        float rim=pow(max(0.,dot(n,normalize(sunVector+eye))),19.);
+        c+=vec3(.041,.045,.028)*rim;
+      #endif
       gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),1.);
       #include <colorspace_fragment>
     }`})
@@ -193,7 +245,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
     const id=key+'-'+index
     if(!groups.has(id))groups.set(id,{key,index,list:[]})
     const t=tone*(.87+.22*rnd()),warm=(rnd()-.5)*.24
-    groups.get(id).list.push({x,z,mat,c:new T.Color().setRGB(t*(1+warm),t,t*(1-warm))})
+    groups.get(id).list.push({x,z,mat,c:new T.Color().setRGB(t,warm,moisture(x,z))})
   }
   function free(x,z,r){
     return x*x+z*z<edge*edge&&pathDist(x,z)>=.69+r&&distance({x,z},sign)>=r+1&&
@@ -298,10 +350,10 @@ export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
       if(d>.13&&mossCover(x,z,world.month,world.trees)>.32)put('sorrel',x,z,.41+rnd()*.64,rnd()*TAU,0,cycle('sorrel'),1.16)
     }
   }
-  mats.sprigs=material('sprigs',uniforms,maps)
+  mats.sprigs=material('sprigs',uniforms,maps,true)
   const limits={block:[13,31],oldoak:[14,30],stump:[14,30],fallen:[14,31],timber:[15,34],twig:[9.5,9.5],grass:[12,12],fern:[18,18],sorrel:[4.1,4.1]}
   for(const {key,index,list} of groups.values()){
-    const src=models[key][index],mat=mats[key]??=material(key,uniforms,maps)
+    const src=models[key][index],mat=mats[key]??=material(key,uniforms,maps,true)
     const [range,far]=limits[key]
     function instantiate(geo,low,high){
       const o=new T.InstancedMesh(geo,mat,list.length)
@@ -341,7 +393,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
         q.setFromAxisAngle(up,r()*TAU)
         pt.set(X,elevation(X,Z)-.003,Z);scale.set(s*1.24,s,s*1.21)
         mesh.setMatrixAt(mesh.count,mat.compose(pt,q,scale))
-        mesh.setColorAt(mesh.count++,col.setRGB(lum*warm,lum*1.11,lum*.95))
+        mesh.setColorAt(mesh.count++,col.setRGB(lum,warm,moisture(X,Z)))
       }
     }
     return slots

@@ -56,6 +56,29 @@ test('Navigace k houbám a zpět se vyhne pařezům a ležícím kmenům',()=>{
   }
 })
 
+test('Vlhkost kamenů a podrostu zůstává při přesunu i změně detailu vázaná na stanoviště',()=>{
+  const scene=new Scene(),world=generate(529,9)
+  const detail=landscape(scene,world,{shadow(){}},{},{models,maps:{}})
+  const seen=new Set()
+  for(const p of [start,{x:-34.98,z:-10.73,yaw:.42},{x:12.05,z:37.93,yaw:.37},start]){
+    detail.move(p)
+    for(const mesh of scene.children){
+      const flags=mesh.material.defines
+      if(!mesh.count||!mesh.visible)continue
+      assert.equal(flags.LOCAL_WETNESS,1)
+      const m=mesh.instanceMatrix.array
+      for(let i=0;i<mesh.count;i++){
+        const wet=mesh.instanceColor.getZ(i)
+        assert.ok(Math.abs(wet-moisture(m[16*i+12],m[16*i+14]))<1e-5)
+        if(flags.ROCK)seen.add(wet>.6?'wet':'dry')
+        if(flags.PLANT)seen.add('plant')
+      }
+    }
+  }
+  assert.deepEqual(seen,new Set(['wet','dry','plant']))
+  detail.dispose()
+})
+
 test('Rukavice mají souvislý povrch a všechny polohy prstů zachovají počet vrcholů',()=>{
   const data=readFileSync(new URL('../dist/art/hands.bin',import.meta.url))
   const hands=readHands(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
