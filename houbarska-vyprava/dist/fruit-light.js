@@ -1,4 +1,4 @@
-import {lighting} from './light.js'
+import {forestLight} from './light.js'
 import {BufferAttribute} from './vendor/three.module.min.js'
 
 // One set of materials per forest, shared by every live specimen and cut foot.
@@ -10,14 +10,13 @@ export function forestFinish(light){
     const m=source.clone()
     m.onBeforeCompile=shader=>{
       source.onBeforeCompile(shader)
-      for(const name of ['sunMatrix','sunDepth','sunPixel','sunVector','shade','noiseMap'])shader.uniforms[name]=light[name]
       const varying='varying vec3 surfacePoint; varying vec2 soilMask;\n'
       shader.vertexShader=varying+'attribute vec2 stemSoil;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         surfacePoint=position;
         soilMask=stemSoil*vec2(.0001,.1217);
       `)
-      shader.fragmentShader=lighting+varying+`
+      shader.fragmentShader=varying+`
         float soilNoise(vec3 pos){
           vec2 xy=pos.xy+vec2(23.,73.)*floor(pos.z);
           return mix(noise2(xy),noise2(xy+vec2(23.,73.)),smoothstep(0.,1.,fract(pos.z)));
@@ -55,11 +54,13 @@ export function forestFinish(light){
           vec3 tint=mix(vec3(.96,.985,.965),vec3(1.,.98,.90),skyGap);
           float localOcclusion=1.-contact*(.52+.14*(1.-occ));
           float gloss=localOcclusion*(1.-stain*.84);
+          vec3 bounce=mix(vec3(.94,1.,.89),vec3(.97,.99,1.),smoothstep(.0,.13,height));
           reflectedLight.directDiffuse*=tint*key*localOcclusion;
-          reflectedLight.indirectDiffuse*=tint*ambient*localOcclusion;
-          reflectedLight.directSpecular*=key*gloss;
+          reflectedLight.indirectDiffuse*=tint*bounce*ambient*localOcclusion;
+          reflectedLight.directSpecular*=key*gloss*.72;
           reflectedLight.indirectSpecular*=ambient*gloss;
         `)
+      forestLight(shader,light)
     }
     pool.set(source,m)
     return m

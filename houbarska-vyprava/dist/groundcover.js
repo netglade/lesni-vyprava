@@ -1,5 +1,5 @@
 import {needleCover} from './litter-field.js'
-import {mossCover} from './light.js'
+import {mossCover,forestLight,lighting} from './light.js'
 import * as T from './vendor/three.module.min.js'
 import {random, elevation, moisture, distance, pathDist, radius, terrainSurface} from './ecology.js'
 const {cos,sin,PI}=Math,TAU=PI*2
@@ -128,18 +128,19 @@ function patch(f,mat,month,trees){
   mesh.receiveShadow=true
   return mesh
 }
-export function localCover(scene,world,light){
+export function localCover(scene,world,light,inForest=false){
   const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   // Finely branching veins on the curved, heart-shaped wood sorrel leaflets.
   mat.onBeforeCompile=shader=>{
     shader.uniforms.pressLeft=light.pressLeft;shader.uniforms.pressRight=light.pressRight
-    shader.vertexShader='attribute float sod; attribute vec2 sorrel; varying vec2 veinUV; uniform vec3 pressLeft,pressRight;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    const varying='varying vec3 patchPoint; varying vec2 veinUV;\n'
+    shader.vertexShader=varying+'attribute float sod; attribute vec2 sorrel; uniform vec3 pressLeft,pressRight;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       veinUV=sorrel;
-      vec3 patchPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+      patchPoint=(modelMatrix*vec4(transformed,1.)).xyz;
       float pressure=1.-smoothstep(.056,.116,min(distance(patchPoint,pressLeft),distance(patchPoint,pressRight)));
       transformed.y=mix(transformed.y-pressure*.041,sod,smoothstep(1.45,3.31,distance(cameraPosition.xz,patchPoint.xz)));
     `)
-    shader.fragmentShader='varying vec2 veinUV;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       if(veinUV.x>.5){
         float u=veinUV.x-1.,w=abs(veinUV.y);
         float rim=smoothstep(.88,1.,w);
@@ -149,8 +150,13 @@ export function localCover(scene,world,light){
         float mottle=.072*sin(47.*u+cos(w*25.))+.046*cos(32.*w-u*20.);
         diffuseColor.rgb*=vec3(.86,.95,.8)*(.84+mottle+.3*rim+.42*rib+.36*crossVein);
         diffuseColor.r+=.016*(rib+crossVein+rim);
-      }`).replace('#include <opaque_fragment>',`
-        outgoingLight+=diffuseColor.rgb*vec3(.39,.48,.30);
+      }`)
+    if(inForest)forestLight(shader,light)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+        ${inForest?`
+          float lit=sunAt(patchPoint,vec3(0.,1.,0.));
+          outgoingLight=outgoingLight*(.59+.60*lit)+diffuseColor.rgb*vec3(.13,.15,.12);
+        `:'outgoingLight+=diffuseColor.rgb*vec3(.39,.48,.30);'}
         #include <opaque_fragment>
       `)
   }
@@ -172,14 +178,14 @@ export function localCover(scene,world,light){
 
 // One six-blade tuft per instance. Pack the terrain tangent into each root
 // so even blades at the edge of a clump meet the sloping forest floor.
-export function grass(scene,world,shade,sample=false){
+export function grass(scene,world,light,sample=false){
   const rand=random(world.seed+1326),chunks=new Map(),edge=radius+8
-  const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{shade:{value:shade.map}},
+  const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:sample?{shade:{value:light.map}}:light,
     vertexShader:`
       attribute vec4 root,slope;
       attribute vec3 tone;
       varying vec3 col;
-      uniform sampler2D shade;
+      ${sample?'uniform sampler2D shade;':lighting}
       void main(){
         float co=cos(slope.z),si=sin(slope.z);
         vec2 axis=mat2(co,si,-si,co)*position.xz;
@@ -191,6 +197,7 @@ export function grass(scene,world,shade,sample=false){
         p.y-=smoothstep(8.,16.,d)*.2;
         float occ=texture2D(shade,root.xz*(1./144.)+.5).r;
         col=tone*mix(vec3(1.),vec3(slope.w,slope.w,1.),step(.01,position.y))*(.74+.26*occ)*occ;
+        ${sample?'':'col*=.72+.65*sunAt(root.xyz,vec3(0.,1.,0.));'}
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`varying vec3 col;void main(){gl_FragColor=vec4(pow(col,vec3(2.2)),1.);

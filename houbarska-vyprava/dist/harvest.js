@@ -2,6 +2,8 @@ import {readHands,hide} from './glove.js'
 import * as T from './vendor/three.module.min.js'
 import {sever} from './mushrooms.js'
 import {random,elevation} from './ecology.js'
+import {direction} from './sunlight.js'
+import {forestLight} from './light.js'
 const V=(x,y,z)=>new T.Vector3(x,y,z),{PI,sin,cos}=Math
 const TAU=2*PI
 const ease=(t,a,b)=>{t=Math.min(1,Math.max(0,(t-a)/(b-a)));return t*t*(3-2*t)}
@@ -168,13 +170,36 @@ function materials(gloves,normalMap){
   }
   return {leather,cloth,binding,thread,strap,skin:hide(leather)}
 }
-export function equipment(scene,glove,normalMap,data){
+export function equipment(scene,glove,normalMap,data,light){
   const root=group(scene),m=materials(glove,normalMap)
   const right=group(root),left=group(root)
   const [fist,open]=readHands(data)
   const palm=group(right);palm.position.x=11;palm.rotation.x=.24
   const {glove:hand,arm:sleeve}=gloves(palm,false,m,fist);knife(right)
   const {glove:other,arm:support}=gloves(left,true,m,open)
+  if(light){
+    // Keep leather grain, stitches and the contact shadow from the knife.
+    // Only the direct sun is occluded by the overhanging branches.
+    const surfaces=new Set()
+    root.traverse(({material})=>{
+      if(material)for(const m of [material].flat())surfaces.add(m)
+    })
+    for(const material of surfaces){
+      const finish=material.onBeforeCompile,key=material.customProgramCacheKey()
+      material.customProgramCacheKey=()=>key+'-forest'
+      material.onBeforeCompile=(shader,renderer)=>{
+        finish.call(material,shader,renderer)
+        forestLight(shader,light)
+        shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`
+          #include <aomap_fragment>
+          vec3 handPoint=cameraPosition-vViewPosition*mat3(viewMatrix);
+          float gap=sunAt(handPoint,vec3(0.,1.,0.));
+          reflectedLight.directDiffuse*=.23+.77*gap;
+          reflectedLight.directSpecular*=.15+.85*gap;
+        `)
+      }
+    }
+  }
   right.scale.setScalar(.001);left.scale.setScalar(.001)
   root.visible=false
   return {root,right,left,hand,other,
@@ -326,7 +351,7 @@ export function closeShadows(scene,sun,renderer){
       sun.shadow.intensity=0;receiver.material.opacity=0
       sun.castShadow=true
       sun.target.position.set(f.x,elevation(f.x,f.z),f.z)
-      sun.position.copy(sun.target.position).add(V(1.2,1.8,-1.5))
+      sun.position.copy(sun.target.position).addScaledVector(direction,2.5)
       receiver.visible=true
       const p=grid.attributes.position
       const x0=Math.round(f.x*6)-cells/2,z0=Math.round(f.z*6)-cells/2
@@ -339,7 +364,7 @@ export function closeShadows(scene,sun,renderer){
       grid.computeBoundingSphere()
     },
     fade(a){sun.shadow.intensity=.84*a;receiver.material.opacity=.54*a},
-    off(){receiver.visible=false;sun.castShadow=false;sun.position.set(4,6,-5);sun.target.position.set(0,0,0)},
+    off(){receiver.visible=false;sun.castShadow=false;sun.position.copy(direction);sun.target.position.set(0,0,0)},
     dispose(){sun.shadow.dispose()}
   }
 }
