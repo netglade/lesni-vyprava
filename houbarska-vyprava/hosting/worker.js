@@ -1,13 +1,11 @@
 import {DurableObject} from 'cloudflare:workers'
-import {serve,enqueue,publish} from './events.js'
 
-export default {fetch:serve}
+export default {
+  fetch(request,env){return env.ASSETS.fetch(request)}
+}
 
+// Keep the existing namespace intact without a binding or new writes.
+// A previously scheduled alarm may still fire after the deployment.
 export class HourlyTotals extends DurableObject{
-  add(action){
-    return enqueue(this.ctx.storage,action,Date.now())
-  }
-  alarm(){
-    return publish(this.ctx.storage,this.env.POSTHOG_PROJECT_TOKEN,Date.now())
-  }
+  alarm(){}
 }

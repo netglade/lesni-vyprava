@@ -1,21 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {checkpoint,gameOrigin,record} from '../dist/events.js'
-import {serve,enqueue,publish,sanitize} from '../hosting/events.js'
-
-const now=Date.UTC(2026,1,1,12,10,35)
-function memory(){
-  const rows=new Map()
-  return {
-    rows,alarm:null,
-    put(key,row){rows.set(key,structuredClone(row))},
-    delete(keys){keys.forEach(k=>rows.delete(k))},
-    getAlarm(){return this.alarm},
-    setAlarm(at){this.alarm=at},
-    list({limit}){return new Map([...rows].slice(0,limit))}
-  }
-}
+import {checkpoint,gameOrigin,record,sanitize} from '../dist/events.js'
 
 test('Čas přibývá jen při sběru a v cíli. Obnovení hry zachovává mezisoučet.',()=>{
   const trip={elapsed:35.6}
@@ -30,7 +16,7 @@ test('Čas přibývá jen při sběru a v cíli. Obnovení hry zachovává mezis
   assert.equal(checkpoint(restored).added_s,0)
 })
 
-test('Server odmítne čas mimo sběr a cíl, neznámé události, skryté identifikátory a neplatné údaje',()=>{
+test('Hra odmítne čas mimo sběr a cíl, neznámé události, skryté identifikátory a neplatné údaje',()=>{
   const time={elapsed_s:61,added_s:30},basket={weight_g:156,count:1}
   for(const [event,properties] of Object.entries({
     game_opened:{},expedition_started:{month:8,repeat:false},expedition_resumed:{source:'menu'},
@@ -55,19 +41,44 @@ test('Server odmítne čas mimo sběr a cíl, neznámé události, skryté ident
   }
 })
 
-test('Hra odesílá události bez cookies jen na vlastní produkční doméně, výpadek nic nepřeruší',async()=>{
+test('Produkční hra posílá povolené akce přímo do PostHogu EU bez cookies a údajů o hráči',async()=>{
+  const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url)))
+  assert.equal('https://'+config.routes[0].pattern,gameOrigin)
+  assert.equal(config.assets.run_worker_first,undefined)
   const calls=[]
-  const client={document:{},location:{},async fetch(...args){calls.push(args);throw Error('offline')}}
+  const client={document:{},location:{},async fetch(...args){calls.push(args);return {ok:true}}}
   for(const origin of ['null','http://localhost:3916','https://preview.example',gameOrigin]){
     client.location.origin=origin
     await record('game_opened',{},client)
   }
-  assert.equal(calls.length,1)
+  await record('game_opened',{player:'private'},client)
+  await record('mushroom_answered',{species:'smrk',guess:'?'},client)
+  assert.equal(calls.length,2)
   const [url,options]=calls[0]
-  assert.equal(url,'/events')
+  assert.equal(url,'https://eu.i.posthog.com/i/v0/e/')
+  assert.equal(options.method,'POST')
   assert.equal(options.credentials,'omit')
-  assert.equal(options.mode,'same-origin')
-  assert.deepEqual(JSON.parse(options.body),{event:'game_opened',properties:{}})
+  assert.equal(options.referrerPolicy,'no-referrer')
+  assert.equal(options.keepalive,true)
+  assert.deepEqual(options.headers,{'Content-Type':'application/json'})
+  const {api_key,timestamp,...body}=JSON.parse(options.body)
+  assert.match(api_key,/^phc_[a-zA-Z0-9]+$/)
+  assert.equal(Date.parse(timestamp)%60000,0)
+  const privacy={$process_person_profile:false,$geoip_disable:true}
+  assert.deepEqual(body,{event:'game_opened',distinct_id:'lesni-vyprava-hosting',properties:privacy})
+  const answer=JSON.parse(calls[1][1].body)
+  assert.equal(answer.distinct_id,body.distinct_id)
+  assert.deepEqual(answer.properties,{species:'smrk',guess:'?',result:'unknown',...privacy})
+})
+
+test('Chyba přenosu je vidět v konzoli a nepřeruší hru',async()=>{
+  const warnings=[]
+  const client={document:{},location:{origin:gameOrigin},console:{warn:(...args)=>warnings.push(args)}}
+  client.fetch=async()=>({ok:false,status:403})
+  await record('game_opened',{},client)
+  client.fetch=async()=>{throw Error('offline')}
+  await record('game_opened',{},client)
+  assert.deepEqual(warnings,[['PostHog:','game_opened',403],['PostHog:','game_opened','network error']])
 })
 
 test('Testovací režimy na produkci neposílají ani sběr, dokončení nebo čas',async()=>{
@@ -76,63 +87,13 @@ test('Testovací režimy na produkci neposílají ani sběr, dokončení nebo č
   const time=checkpoint({elapsed:84})
   for(const mode of [
     {navigator:{webdriver:true}},{process:{versions:{node:'24'}}},{document:undefined},
+    ...['HeadlessChrome/128','Codex','Chrome-Lighthouse'].map(userAgent=>({navigator:{userAgent}})),
     ...['?test=1','?statistika=1','?zpomalenySber','?other=1&test=1'].map(search=>({location:{origin:gameOrigin,search}}))
   ]){
-    for(const event of ['game_opened','mushroom_picked','expedition_completed']){
-      await record(event,time,{...client,...mode})
-    }
+    const browser={...client,...mode},basket={count:6,weight_g:305,...time}
+    await record('game_opened',{},browser)
+    await record('mushroom_picked',{...basket,species:'smrk'},browser)
+    await record('expedition_completed',basket,browser)
   }
   assert.deepEqual(calls,[])
-})
-
-test('Worker předá pouze povolenou akci, běžné požadavky na soubory nic nezaznamenají',async()=>{
-  const config=JSON.parse(readFileSync(new URL('../wrangler.jsonc',import.meta.url)))
-  assert.deepEqual(config.assets.run_worker_first,['/events'])
-  assert.equal('https://'+config.routes[0].pattern,gameOrigin)
-  const actions=[]
-  const env={POSTHOG_PROJECT_TOKEN:'test',ASSETS:{fetch:()=>new Response('asset')},
-    TOTALS:{getByName(name){assert.equal(name,'site');return {async add(data){actions.push(data)}}}}}
-  const ctx={waitUntil(){}}
-  const action={event:'feature_used',properties:{feature:'guide'}}
-  function send(data,origin=gameOrigin,agent='Browser'){
-    return serve(new Request(gameOrigin+'/events',{
-      method:'POST',headers:{Origin:origin,'Content-Type':'application/json','User-Agent':agent,'CF-Connecting-IP':'192.0.2.1',cookie:'secret'},
-      body:JSON.stringify(data)
-    }),env,ctx)
-  }
-  assert.equal(await (await serve(new Request(gameOrigin+'/forest.js'),env,ctx)).text(),'asset')
-  assert.equal((await send(action,'https://other.example')).status,403)
-  for(const agent of ['HeadlessChrome/128','Codex','Chrome-Lighthouse']){
-    assert.equal((await send(action,gameOrigin,agent)).status,204)
-  }
-  assert.equal((await send({event:'feature_used',properties:{feature:'gps'}})).status,400)
-  assert.equal((await send('a'.repeat(520))).status,413)
-  assert.equal((await send({...action,distinct_id:'secret'})).status,202)
-  assert.deepEqual(actions,[action])
-})
-
-test('PostHog EU přijímá akce bez identity hráče. Při výpadku zůstávají ve frontě se stejným UUID.',async()=>{
-  const storage=memory(),sent=[]
-  const action={event:'mushroom_picked',properties:{count:1,species:'smrk',weight_g:120,elapsed_s:50,added_s:50}}
-  await enqueue(storage,action,now)
-  await enqueue(storage,{event:'game_opened',properties:{}},now+1000)
-  assert.equal(storage.alarm,now+30000)
-  const request=async(url,options)=>{
-    assert.equal(url,'https://eu.i.posthog.com/batch/')
-    assert.deepEqual(options.headers,{'Content-Type':'application/json'})
-    sent.push(JSON.parse(options.body))
-    return {ok:sent.length>1}
-  }
-  await publish(storage,'test',now+30000,request)
-  assert.equal(storage.rows.size,2)
-  assert.equal(storage.alarm,now+90000)
-  await publish(storage,'test',now+90000,request)
-  assert.deepEqual(sent[0],sent[1])
-  assert.equal(storage.rows.size,0)
-  const [a,b]=sent[0].batch
-  assert.notEqual(a.uuid,b.uuid)
-  assert.equal(a.distinct_id,b.distinct_id)
-  assert.equal(a.timestamp,'2026-02-01T12:10:00.000Z')
-  assert.deepEqual(a.properties,{...action.properties,$process_person_profile:false,$geoip_disable:true})
-  assert.deepEqual(b.properties,{$process_person_profile:false,$geoip_disable:true})
 })

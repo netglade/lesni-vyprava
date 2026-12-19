@@ -67,7 +67,7 @@ Spusť `npm test` pro kontrolu reprodukovatelnosti, sezónnosti, vhodných stano
 
 ## Herní statistiky v PostHogu EU
 
-Na doméně `lesni-vyprava.netglade.dev` posílá hra vybrané akce na vlastní cestu `/events`. Cloudflare Worker kontroluje typy a rozsah hodnot a zařadí povolené údaje do společné fronty. Zhruba po 30 sekundách odešle dávku do PostHogu EU. Provoz na souborech hry se už neměří. Hra při pauze, odchodu ani v pravidelných intervalech nic nehlásí. Místní i přenosná verze fungují bez odesílání.
+Na doméně `lesni-vyprava.netglade.dev` hra zkontroluje povolené údaje a každou akci ihned odešle z prohlížeče přes [Capture API](https://posthog.com/docs/api/capture) do PostHogu EU. V [Analytics → Events](https://eu.posthog.com/project/408423/activity/events) hledej například `game_opened`. Hra neodesílá `$pageview`. Při výpadku sítě nebo blokování analytiky se přenos neopakuje. Chybu lze najít v konzoli prohlížeče. Místní i přenosná verze fungují bez odesílání.
 
 | Událost | Význam a vlastnosti |
 | --- | --- |
@@ -82,7 +82,7 @@ Na doméně `lesni-vyprava.netglade.dev` posílá hra vybrané akce na vlastní 
 | `mushroom_picked` | Dokončený sběr, druh, hmotnost houby v gramech a počet hub v košíku. První sběr má `count = 1`. |
 | `expedition_completed` | První dokončení výpravy u rozcestníku, celková hmotnost a počet hub |
 
-Při testování produkce otevři [hru v testovacím režimu](https://lesni-vyprava.netglade.dev/?test=1). Parametry `test`, `statistika` a `zpomalenySber` i automatizace rozpoznaná přes WebDriver vypínají veškeré odesílání a na produkci mají samostatné uložené výpravy. Worker zahazuje i požadavky známých testovacích klientů podle hlavičky prohlížeče. Agenta v běžném prohlížeči nemusí být možné poznat, proto pro testy vždy používej uvedený odkaz.
+Při testování produkce otevři [hru v testovacím režimu](https://lesni-vyprava.netglade.dev/?test=1). Parametry `test`, `statistika` a `zpomalenySber` i automatizace rozpoznaná přes WebDriver nebo User-Agent vypínají veškeré odesílání a na produkci mají samostatné uložené výpravy. Agenta v běžném prohlížeči nemusí být možné poznat, proto pro testy vždy používej uvedený odkaz.
 
 Délku hraní obsahují pouze události `mushroom_picked` a `expedition_completed`. V přehledu **Trends** použij následující výpočty.
 
@@ -92,7 +92,7 @@ Délku hraní obsahují pouze události `mushroom_picked` a `expedition_complete
 
 Čas běží v lese, při určování a během animace sběru. Vynechává načítání, nabídky, skrytou kartu a nečinnost přesahující minutu. Uložená výprava si pamatuje, zda došlo k prvnímu nálezu, a sekundu posledního sběru.
 
-Hra nemá dialog se souhlasem. Nepoužívá analytické cookies, rozpoznávání zařízení, přehrávání relací ani identifikátory hráče či výpravy. Všechny akce mají společný zdroj a časovou značku zaokrouhlenou na minutu. UUID patří jediné události pro opakování přenosu. Do PostHogu se nepředávají hlavičky hráče, souřadnice ani uložená hra. Počet unikátních hráčů, individuální cesty a návratnost nelze z těchto dat spolehlivě zjistit. Provozní logy hostingu mají vlastní nastavení.
+Hra nemá dialog se souhlasem. Nepoužívá analytické cookies, rozpoznávání zařízení, přehrávání relací ani identifikátory hráče či výpravy. Všechny akce mají společný zdroj a časovou značku zaokrouhlenou na minutu. Při přímém spojení vidí PostHog IP adresu a běžné hlavičky prohlížeče včetně původu požadavku. Hra vypíná geolokaci podle IP a zpracování osobních profilů. Neposílá odkazující URL, souřadnice ani uloženou hru. Počet unikátních hráčů, individuální cesty a návratnost nelze z těchto dat spolehlivě zjistit.
 
 ## Grafika a zvuk
 
