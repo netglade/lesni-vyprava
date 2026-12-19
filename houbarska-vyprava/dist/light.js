@@ -396,10 +396,11 @@ void main(){
   #ifdef WOOD
     c=treeColour(norm,ao);
   #endif
+  float coverage=1.;
   #if defined(LEAF) || defined(TIPS)
-    c=leafColour(norm,ao);
+    c=leafColour(norm,ao,coverage);
   #endif
-  gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),1.);
+  gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),coverage);
   #include <colorspace_fragment>
 }`
 export function shader(label,uniforms,leaves,mask){

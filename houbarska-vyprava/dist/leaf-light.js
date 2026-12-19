@@ -21,7 +21,18 @@ float upperLight(vec3 p){
   float edge=smoothstep(.454,.50,max(abs(coord.x-.5),abs(coord.y-.5)));
   return mix(cover,.34,edge);
 }
-vec3 leafColour(vec3 norm,float ao){
+// Keep the binary silhouette in depth (including the sight ray). The unused
+// alpha of the opaque colour buffer tells the lens where coverage is marginal.
+float cutoutCoverage(float alpha,float cut){
+  if(alpha<cut)discard;
+  #ifdef MODEL_STUDIO
+    return 1.;
+  #else
+    return smoothstep(cut,cut+.38,alpha);
+  #endif
+}
+vec3 leafColour(vec3 norm,float ao,out float coverage){
+  coverage=1.;
   vec4 leaf=texture2D(leaves,tex);
   vec3 face=normalize(cross(dFdx(wp),dFdy(wp)));
   if(face.y<0.)face*=-1.;
@@ -47,7 +58,7 @@ vec3 leafColour(vec3 norm,float ao){
       cut=mix(cut,.075,rib);
     }
     cut-=.11*float(tile==12.);
-    if(leaf.a<cut)discard;
+    coverage=cutoutCoverage(leaf.a,cut);
     // The texture is premultiplied before mip generation, including fine twigs.
     base=leaf.rgb/max(.03,leaf.a);
     face=normalize(mix(face,dot(norm,face)<0.?-norm:norm,.69));
@@ -74,7 +85,7 @@ vec3 leafColour(vec3 norm,float ao){
       // Below a pixel per needle, preserve the coverage of the tuft
       // rather than eroding all of its outer shoots in the mip chain.
       float cut=.40-.127*smoothstep(2.6,6.45,lod);
-      if(leaf.a<cut)discard;
+      coverage=cutoutCoverage(leaf.a,cut);
       base=leaf.rgb/max(.03,leaf.a)*vec3(1.17,1.125,1.03);
       face=normalize(norm+vec3(.0,.13,.0));
       base*=.91+.25*outside;

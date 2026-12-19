@@ -56,31 +56,47 @@ const film=common+`
       dof=abs(plane-dist)/max(.26,dist);
     }
     float coc=smoothstep(.058,.54,dof)*aperture;
-    vec3 sum=texture2D(colorMap,v).rgb;
+    vec4 center=texture2D(colorMap,v);
+    vec3 sum=center.rgb;
     float n=1.;
     if(coc>.12){
-      for(int i=1;i<=16;i++){
+      int taps=focus<0.?16:24;
+      for(int i=1;i<=taps;i++){
         float q=float(i),angle=q*2.399963;
-        vec2 offset=vec2(cos(angle),sin(angle))*pixel*sqrt(q)*coc*.25;
+        vec2 offset=vec2(cos(angle),sin(angle))*pixel*sqrt(q)*coc*inversesqrt(float(taps));
         vec2 p=v+offset;
         float d=linearDepth(p);
-        float weight=1.-.91*smoothstep(.02,.13,dist-d);
-        sum+=weight*texture2D(colorMap,p).rgb;n+=weight;
+        float w=1.-.91*smoothstep(.02,.13,dist-d);
+        if(focus>=0.){
+          // Exclude the sharp cap and glove from background blur. Two layers
+          // well behind the subject can still blur into each other.
+          float occluder=smoothstep(.012,.075,dist-d)*(1.-smoothstep(.08,.47,d-focus));
+          w=(1.-occluder)*(1.-.45*q/float(taps));
+        }
+        sum+=w*texture2D(colorMap,p).rgb;n+=w;
       }
     }
     vec3 rgb=sum/n;
-    if(coc<.2){
-      vec2 k=pixel*1.035;
-      vec3 a=texture2D(colorMap,v+k).rgb,b=texture2D(colorMap,v-k).rgb;
-      vec3 c=texture2D(colorMap,v+vec2(k.x,-k.y)).rgb,d=texture2D(colorMap,v+vec2(-k.x,k.y)).rgb;
-      vec3 blur=.25*(a+b+c+d);
-      // A subpixel needle or blade can cover one bright pixel. Do not sharpen
-      // that isolated sample on a moving camera. Stills have real multisampling.
-      vec3 lo=min(rgb,min(min(a,b),min(c,d))),hi=max(rgb,max(max(a,b),max(c,d)));
-      vec3 Y=vec3(.2126,.7152,.0722);
-      float edge=dot(hi-lo,Y)/(.031+dot(hi,Y));
-      float stepWeight=focus<0.?.0:smoothstep(.43,.88,edge);
-      rgb+=clamp((rgb-blur)*mix(.21,-.19,stepWeight),-.24*rgb,.37*rgb+.003);
+    if(coc<(focus<0.?.2:.85)){
+      // Four bilinear taps cover the 3x3 neighbourhood. The eight-sample
+      // still keeps its original radius and sharpening.
+      vec2 k=pixel*(focus<0.?1.035:.69);
+      vec4 a=texture2D(colorMap,v+k),b=texture2D(colorMap,v-k);
+      vec4 c=texture2D(colorMap,v+vec2(k.x,-k.y)),d=texture2D(colorMap,v+vec2(-k.x,k.y));
+      vec3 blur=.25*(a.rgb+b.rgb+c.rgb+d.rgb);
+      vec3 detail=rgb-blur;
+      vec3 sharp=clamp(.21*detail,-.24*rgb,.37*rgb+.003);
+      if(focus<0.)rgb+=sharp;
+      else{
+        vec4 lo=min(center,min(min(a,b),min(c,d))),hi=max(center,max(max(a,b),max(c,d)));
+        vec3 Y=vec3(.2126,.7152,.0722);
+        float edge=dot(hi.rgb-lo.rgb,Y)/(.025+dot(hi.rgb,Y));
+        float fine=1.-lo.a;
+        float contrast=smoothstep(.29,.74,edge);
+        float blend=max(contrast,.86*fine);
+        float strength=.34+.32*fine;
+        rgb+=mix(sharp,-strength*detail,blend)*(1.-smoothstep(.0,.85,coc));
+      }
     }
     float seed=dither(gl_FragCoord.xy);
     float ao=0.;
@@ -92,7 +108,7 @@ const film=common+`
         ao+=horizon(dist,r*pixel*radius,dist*radius*pixel.y*3.7);
         r=mat2(.383,.924,-.924,.383)*r;
       }
-      rgb*=1.-min(.47,ao*.12);
+      rgb*=1.-min(.47,ao*.12)*(focus<0.?1.:1.-smoothstep(.65,2.,coc));
     }
     vec4 mist=texture2D(atmosphere,v)*.28;
     for(int i=0;i<8;i++){

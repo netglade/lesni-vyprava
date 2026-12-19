@@ -62,12 +62,24 @@ export function material(key,uniforms,maps){
     uniform float time;
     uniform vec3 pressLeft,pressRight;
     uniform vec3 focusEye;
+    #ifdef DETAIL_LOD
+      uniform vec3 lodEye;
+      uniform vec2 limits;
+      flat varying vec2 fadeLOD;
+    #endif
     ${partGrass}
     void main(){
       tex=uv; N=normalize(mat3(instanceMatrix)*normal);
       wp=(instanceMatrix*vec4(position,1.)).xyz;
       h=position.y;
       variation=instanceColor;
+      #ifdef DETAIL_LOD
+        // Both meshes use the same origin, even during the macro camera move.
+        float d=distance(instanceMatrix[3].xz,lodEye.xy);
+        float split=abs(limits.x);
+        float t=lodEye.z>0.?step(split,d):smoothstep(split-.9,split+.9,d);
+        fadeLOD=vec2(t,lodEye.z>0.?0.:smoothstep(limits.y-3.,limits.y-.4,d));
+      #endif
       #ifdef TWIG
         float sink=smoothstep(6.6,8.98,distance(instanceMatrix[3].xz,focusEye.xz));
         wp.y-=sink*(.12+max(.0,wp.y-instanceMatrix[3].y));
@@ -109,7 +121,16 @@ export function material(key,uniforms,maps){
     varying vec2 tex;
     varying float h;
     uniform sampler2D albedo,alphaTex,relief,moss;
+    #ifdef DETAIL_LOD
+      uniform vec2 limits;
+      flat varying vec2 fadeLOD;
+    #endif
     void main(){
+      #ifdef DETAIL_LOD
+        // Complementary masks retain opaque depth without a second scene pass.
+        float rank=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        if((rank<fadeLOD.x)!=(limits.x<0.)||rank<fadeLOD.y)discard;
+      #endif
       #ifdef PLANT
         float a=texture2D(alphaTex,tex).r;
         if(a<.37)discard;
@@ -300,18 +321,27 @@ export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
   }
   mats.sprigs=material('sprigs',uniforms,maps)
   const limits={block:[13,31],oldoak:[14,30],stump:[14,30],fallen:[14,31],timber:[15,34],twig:[9.5,9.5],grass:[12,12],fern:[18,18],sorrel:[4.1,4.1]}
+  const lodEye={value:new T.Vector3()}
   for(const {key,index,list} of groups.values()){
     const src=models[key][index],mat=mats[key]??=material(key,uniforms,maps)
     const [range,far]=limits[key]
     function instantiate(geo,low,high){
-      const o=new T.InstancedMesh(geo,mat,list.length)
+      const surface=low===0?mat:(mats[key+'Far']??=material(key,uniforms,maps))
+      if(src.far){
+        surface.defines.DETAIL_LOD=1
+        surface.uniforms.lodEye=lodEye
+        surface.uniforms.limits={value:new T.Vector2(low===0?range:-range,far)}
+      }
+      const o=new T.InstancedMesh(geo,surface,list.length)
       o.instanceMatrix.setUsage(T.DynamicDrawUsage)
       o.setColorAt(0,new T.Color());o.frustumCulled=false
       o.userData.shared=true;scene.add(o)
       meshes.push({o,list,low:low*low,high:high*high,hasFar:!!src.far})
     }
-    instantiate(src.near,0,range)
-    if(src.far)instantiate(src.far,range,far)
+    // Keep both levels resident over the blend plus the .33 m update margin.
+    const overlap=src.far?1.3:0
+    instantiate(src.near,0,range+overlap)
+    if(src.far)instantiate(src.far,range-overlap,far)
   }
   // Test each clump against the terrain, not just the soil under the stem.
   // Feather the detail into the ground texture well before its draw limit.
@@ -359,6 +389,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
   return {
     obstacles,hosts,closeTo,
     move(p,all=false){
+      lodEye.value.set(p.x,p.z,p.photo?1:0)
       const yaw=p.yaw??0,dx=sin(yaw),dz=-cos(yaw)
       if(!all&&last&&distance(p,last)<.33&&Math.abs(last.yaw-yaw)<.21)return
       if(!all)closeTo(p)
