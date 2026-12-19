@@ -66,13 +66,29 @@ function topography(x,z) {
 // Small banks and shallow ruts follow the footpath. The forest's hydrology
 // uses the broader terrain to preserve generated expeditions across upgrades.
 export function elevation(x,z){
-  const u=Math.min(1,pathDist(x,z)*1.32),m=u*u*(3-2*u)
+  const d=pathDist(x,z),base=topography(x,z)
+  // Low interlocking ridges rather than isolated domes. Sample them in
+  // the terrain itself so roots, fruit, debris and the camera agree.
+  const wet=blend(.23,.77,water(x,z,base))
+  const fold=Math.sin(6.32*x+2.03*z+1.24*Math.sin(z*3.86))
+  const lobe=Math.cos(7.15*z-3.54*x+.83*fold)
+  const pad=blend(-.68,1.56,fold+.87*lobe+.44*Math.sin(4.47*x-5.31*z))
+  const reliefFine=(.021+.048*wet)*(pad-.38)+.009*fold*lobe
+  return bankHeight(x,z,base,d)+blend(.76,1.3,d)*reliefFine
+}
+// Use the original large-scale profile to accept or reject a fallen log.
+// Changing that decision advances the random stream for the whole stand.
+export function layoutHeight(x,z){
+  return bankHeight(x,z,topography(x,z),pathDist(x,z))
+}
+function bankHeight(x,z,base,d){
+  const u=Math.min(1,d*1.32),m=u*u*(3-2*u)
   const hummock=Math.sin(x*3.2+Math.cos(z*2.7))*.033+Math.cos(z*4.18-x*.85)*.021+
       .012*Math.sin(6.7*x+1.35*z)*Math.cos(5.3*z)+.045*Math.sin(x*1.53-z*1.61)
   const outer=blend(32*32,55*55,x*x+z*z)
   const relief=outer===0?0:outer*(1.39*Math.sin(.165*x-.09*z)+.92*Math.cos(.18*z+.064*x)+
       1.67*Math.exp(-(((x-40)/9)**2+((z-10)/15)**2))-1.8*glen(x,z))
-  return topography(x,z)+(.1+.9*m)*hummock-.063*(1-m)+relief
+  return base+(.1+.9*m)*hummock-.063*(1-m)+relief
 }
 // Match the actual triangles in forest. At leaf scale even the difference
 // between the continuous heightfield and its sampled mesh is conspicuous.
@@ -90,7 +106,8 @@ export function terrainSurface(){
   }
 }
 
-export const moisture = (x,z) => .52 + .16*Math.cos(z*.34+x*.27) + .135*Math.sin(x*.45-z*.2) - topography(x,z)*.105 + (x*x+z*z>35*35?glen(x,z)*.32:0)
+const water = (x,z,base) => .52 + .16*Math.cos(z*.34+x*.27) + .135*Math.sin(x*.45-z*.2) - base*.105 + (x*x+z*z>35*35?glen(x,z)*.32:0)
+export const moisture = (x,z) => water(x,z,topography(x,z))
 // A separate stream keeps all saved find indices, states and weights intact.
 // The first guided find stays clear. Small caps catch more drifting litter.
 export function litterAt(f,month=9){
