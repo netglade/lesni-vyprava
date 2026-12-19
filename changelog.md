@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.63
+
+- Mladé i vzrostlé duby mají silnější křivolaké větve. Rozbíhají se do stran a na koncích nesou zaoblené trsy listí.
+
 ## v1.0.62
 
 - V lese narazíš na vývraty s odkrytými kořeny, rozeklané pahýly a vějíře ulomených větví.

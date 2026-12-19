@@ -121,6 +121,17 @@ test('Mladé i dospělé buky mají široké vějíře listů skloněné nad i p
   }
 })
 
+test('Mladé i dospělé duby nesou listí na širokých rozsochách i v horní třetině koruny',()=>{
+  for(const height of [4.6,8.5,12,17])for(const seed of [167,891,514,2057]){
+    const [,crown]=generate('dub',height,seed)
+    const outer=crown.sprays.filter(({p})=>{
+      const u=(p.y-y)/height
+      return u>.65&&p.distanceTo(stem(height,u))>Math.min(1.7,.15*height)
+    })
+    assert.ok(outer.length>crown.sprays.length*(height<9.5?.23:.35))
+  }
+})
+
 test('Bříza má horní patro i převislý lem, dub roste strměji než buk',()=>{
   const slopes=type=>[167,891,514].flatMap(seed=>generate(type,17,seed)[1].sprays)
   const fraction=(sprays,match)=>sprays.filter(match).length/sprays.length

@@ -355,7 +355,7 @@ function leafColor(s,u){
 function leaves(s,axis,from,to,a,size,c,n){
   const {t,rnd,crown,leaf}=s,oak=t.type==='dub'
   const layer=rnd()-.44,tilt=(leaf()-.5)*(oak?1.13:.77)
-  const scale=oak?1:s.young?1.24:1.142
+  const scale=oak?(s.young?1.125:1.085):s.young?1.24:1.142
   const offset=side(leaf),density=fullness(s,station(axis,(from+to)*.5))
   for(let i=0;i<n;i++){
     const sign=i%2?offset:-offset,last=i===n-1
@@ -365,9 +365,9 @@ function leaves(s,axis,from,to,a,size,c,n){
     const opening=last?.035+turn*.42:.69+.87*turn-.27*u
     const d=a+sign*opening+.11*layer
     const p=station(axis,mix(from,to,u),d)
-    const upper=oak?max(0,layer)*.83+.24*u:.153*u-.064
-    const len=size*(.67+.55*extent)*(last?1.01:.88+.21*leaf())*scale
-    const width=len*(oak?.485+.154*leaf():.559+.14*leaf())
+    const upper=oak?max(0,layer)*.73+.16*u:.153*u-.064
+    const len=size*(.67+.55*extent)*(last?(oak?.89:1.01):.88+.21*leaf())*scale
+    const width=len*(oak?.562+.195*leaf():.559+.14*leaf())
     let dy=len*(upper+(oak?.41:.48)*layer+(slope-.53)*(oak?.86:.667))
     if(p.y-t.y<5.4&&dy<0)dy=max(dy,min(0,floorBelow(p,d,len,width)-p.y+.57*width))
     const roll=tilt+(bank-.5)*(oak?1.87:.92)
@@ -417,16 +417,54 @@ function beechFans(s,limb,a,twist,l,w,c){
   }
 }
 
+// An oak limb divides twice. The heavier inner fork turns back across
+// the bend and carries its own crown below the top of the tree.
+function oakForks(s,limb,a,twist,l,w,c,u,leader){
+  const {rnd,young,t}=s
+  const sign=twist<0?-1:1,az=a-sign*(.55+.33*rnd())
+  const start=station(limb,.81+.93*rnd())
+  const run=l*(.56+.31*rnd())
+  const headroom=t.y+t.h-start.y
+  const up=min(headroom*.777,max(run*.39,headroom*(.39+.29*rnd()+(leader?.11:0))))
+  const knee=tip(start,az,run*.36,up*.39)
+  const bend=tip(knee,az+sign*1.03,run*.32,up*.17)
+  const peak=tip(bend,az-sign*.53,run*.32,up*.44)
+  const boughWidth=w*(leader?.745:.677)
+  const axis=bough(s,[start,knee,bend,peak],[boughWidth,boughWidth*.81,boughWidth*.53,.004],young?4:5)
+  const size=.16+l*(.212+.059*rnd())
+  leaves(s,axis,1.34,3,az,size,c,6)
+  for(const side of [-1,1]){
+    const d=az+side*(.83+.58*rnd())
+    const from=station(axis,.78+.94*rnd())
+    const reach=run*(.41+.34*rnd())
+    const mid=tip(from,d,reach*.57,reach*(.15+.22*rnd()))
+    const end=tip(mid,d-side*.73,reach*.48,reach*(.32+.41*rnd()))
+    const branch=bough(s,[from,mid,end],[w*.215,w*.127,.003],3)
+    const color=tint(c,.87+.23*rnd())
+    leaves(s,branch,.31,2,d-side*.45,size*.91,color,6)
+    leaves(s,branch,.21,1.46,d+side*.69,size*.78,color,4)
+  }
+  // The outer fork gets shorter towards the top, rounding the outline.
+  const dir=a+twist*.81
+  const base=station(limb,2.77+.82*rnd())
+  const reach=l*(.29+.111*rnd())*(1-.49*u*u)
+  const elbow=tip(base,dir,reach*.49,reach*.42)
+  const top=tip(elbow,a-twist*.5,reach*.53,reach*(.34+.32*rnd()))
+  const split=bough(s,[base,elbow,top],[w*.32,w*.213,.003],4)
+  leaves(s,split,.42,2,a,l*.231+.16,c,7)
+  leaves(s,split,.26,1.66,dir+1.16,l*.252+.11,c,5)
+}
+
 function hardwood(s){
   const {t:{type,h,r},at,low,phase,rnd,young,wind}=s
   const oak=type==='dub',dominant=floor(rnd()*(oak?3:2))
   const n=young?5:(s.t.growth?.fork?5:7)+floor(2.28*rnd())
-  const spread=min(oak?4.47:4.08,.42+.294*h)*(.77+.35*rnd())*s.width*(oak?1:young?.955:1.101)
+  const scale=oak?(young?1.008:1.218):young?.955:1.101
+  const spread=min(oak?4.47:4.08,.42+.294*h)*(.77+.35*rnd())*s.width*scale
   const bias=.11+.23*rnd()+s.bias
-  // Give the extra beech shoots their own stream so they cannot move
-  // existing forks or change the positions of later branches.
-  const buds=oak?null:random(Math.round(5781*s.t.x-581*s.t.z+3911*phase))
-  const beech=buds&&{...s,rnd:buds,leaf:buds}
+  // Separate seeds keep the existing scaffold stable as side shoots grow.
+  const buds=random(Math.round(oak?2963*s.t.x-487*s.t.z+3721*phase:5781*s.t.x-581*s.t.z+3911*phase))
+  const extra={...s,rnd:buds,leaf:buds}
   let a=phase
   for(let i=0;i<n;i++){
     // A tall side stem competes for the light. The next scaffold can start
@@ -434,16 +472,21 @@ function hardwood(s){
     const u=(i+.13+.56*rnd())/n,v=low+u*(.91-low)
     const leader=i===dominant||(i>1&&rnd()<(oak?.16:.33))
     a+=1.39+2.35*rnd()
-    const l=spread*(.77+.36*rnd())*(1+bias*cos(a-wind))*(1-.41*u**3)
-    const height=leader?h*(.92-v)*(.55+.41*rnd()):min(h*(1-v),l*(.28+.49*rnd()))
-    const rise=oak?height*.78:height,twist=side(rnd)*(.38+.45*rnd())
-    const p=at(v),w=min(.229,r*(1-v)**.81*(leader?.61:oak?.396:.36))*(.86+.25*rnd())
-    const q=tip(p,a,l*(leader?.215:.263),rise*(.265+.107*rnd()))
-    const b=tip(q,a+twist,l*.223,rise*(.216+.12*rnd())-(oak?.091:.036)*l)
-    const m=tip(b,a-(oak?.62:.06)*twist,l*.194,rise*.212+(oak?.103:.036)*l)
+    const profile=oak?.976+.178*sin(PI*u)-.46*u**3:1-.41*u**3
+    const l=spread*(.77+.36*rnd())*(1+bias*cos(a-wind))*profile
+    const room=h*(1-v)
+    const height=leader?h*(.92-v)*(.55+.41*rnd()):min(room,l*(.28+.49*rnd()))
+    const rise=oak?min(room*.68,height*(leader?.89:.78)+min(room*.25,l*.54)*(leader?.12:young?.33:.61)):height
+    const twist=side(rnd)*(.38+.45*rnd())*(oak?1.27:1)
+    const thickness=oak?(leader?.688:.588):leader?.61:.36
+    const p=at(v),w=min(.229,r*(1-v)**(oak?.73:.81)*thickness)*(.86+.25*rnd())
+    const q=tip(p,a,l*(leader?.215:.263),rise*(.265+.107*rnd())+(oak?.065*l:0))
+    const b=tip(q,a+twist,l*.223,rise*(.216+.12*rnd())-(oak?.142:.036)*l)
+    const m=tip(b,a-(oak?.78:.06)*twist,l*.194,rise*.212+(oak?.117:.036)*l)
     const e=tip(m,a+twist*.42,l*.18,rise*.13+l*(rnd()-.43)*(oak?.38:.145))
     const end=tip(e,a+twist*(oak?1.14:.51),l*.19,rise*.082+.083*l)
-    const limb=scaffold(s,[p,q,b,m,e,end],[w,w*.81,w*.61,w*.4,w*.205,.004],young?4:leader?7:5)
+    const widths=oak?[w,w*.944,w*.817,w*.611,w*.343,.004]:[w,w*.81,w*.61,w*.4,w*.205,.004]
+    const limb=scaffold(s,[p,q,b,m,e,end],widths,young?4:leader?7:5)
     const count=young?3:4+floor(2*rnd())
     for(let j=0;j<count;j++){
       const side=j%2?1:-1
@@ -454,27 +497,28 @@ function hardwood(s){
       const elbow=tip(start,d,length*.49,up*.55+length*(rnd()-.49)*(oak?.45:.17))
       const link=tip(elbow,d+side*.57,length*.28,up*.27)
       const last=tip(link,d-side*(oak?.65:.14),length*.24,up*.23+length*.131)
-      const radius=w*(j<2?.337:j<4?.212:.147)
+      const radius=w*(j<2?.337:j<4?.212:.147)*(oak?1.17:1)
       const rib=bough(s,[start,elbow,link,last],[radius,.72*radius,.44*radius,.004],young?3:4)
       const c=leafColor(s,u),size=l*(.19+.166*rnd())+.16
       const fork=tip(elbow,d+side*1.14,length*.51,length*(rnd()-.27)*.73)
-      const twigEnd=tip(fork,d+side*.29,length*.19,length*.146)
+      const twigEnd=tip(fork,d+side*.29,length*.19,length*(oak?.241:.146))
       const lateral=bough(s,[elbow,fork,twigEnd],[radius*.44,radius*.21,.003],3)
       leaves(s,rib,1.18,3,d,size,c,4+floor(2*rnd()))
       leaves(s,lateral,.17,2,d+side*.84,size*.91,c,3)
       leaves(s,rib,.08,1,d-side*1.15,size*.77,c,2)
-      if(beech){
+      if(!oak){
         const az=d-side*(.93+.47*buds())
         const base=station(rib,.6+.91*buds(),az)
         const reach=length*(.45+.31*buds()),lift=reach*(.32+.54*buds())
-        const twig=twigLine(beech,base,tip(base,az,reach,lift),radius*.28)
-        leaves(beech,twig,.14,2,az,size*.91,tint(c,.93+.19*buds()),young?5:4)
+        const twig=twigLine(extra,base,tip(base,az,reach,lift),radius*.28)
+        leaves(extra,twig,.14,2,az,size*.91,tint(c,.93+.19*buds()),young?5:4)
       }
     }
     const c=leafColor(s,u)
     leaves(s,limb,3.18,5,a+twist,.22+l*.34,c,5)
     leaves(s,limb,.46,3.09,a-twist*1.52,.24+l*.242,c,3)
-    if(beech)beechFans(beech,limb,a,twist,l,w,c)
+    if(oak)oakForks(extra,limb,a,twist,l,w,c,u,leader)
+    else beechFans(extra,limb,a,twist,l,w,c)
     if(!young&&(leader||i===0||i===n-2)){
       // Short shoots at a fork interrupt bare poles with a much finer layer
       // of branching. Grow them uphill and outwards from the real crotch.
@@ -493,14 +537,12 @@ function hardwood(s){
     const d=a+j*2.39
     const axis=leaderShoot(s,.861+.025*j,d,spread*(.22-.024*j),h*(.059-.006*j))
     leaves(s,axis,.19,2,d,spread*(.23+.151*rnd()),leafColor(s,1),4)
-    if(beech){
-      const base=station(axis,.64+.57*buds())
-      const angle=d+(j%2?1:-1)*(.59+.44*buds())
-      const length=spread*(.18+.1*buds())
-      const end=tip(base,angle,length,length*(.25+.68*buds()))
-      const twig=twigLine(beech,base,end,.011)
-      leaves(beech,twig,.14,2,angle,spread*.241,leafColor(beech,1),4)
-    }
+    const base=station(axis,oak?.44+.72*buds():.64+.57*buds())
+    const angle=d+(j%2?1:-1)*(oak?.78+.46*buds():.59+.44*buds())
+    const reach=spread*(oak?.17+.083*buds():.18+.1*buds())
+    const end=tip(base,angle,reach,reach*(oak?.16+.42*buds():.25+.68*buds()))
+    const twig=twigLine(extra,base,end,oak?.015:.011)
+    leaves(extra,twig,oak?.24:.14,2,angle,spread*.241,leafColor(extra,1),oak?6:4)
   }
 }
 
