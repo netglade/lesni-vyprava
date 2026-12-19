@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.54
+
+- Na lesních cestách potkáš dvakrát tolik motýlů a chrobáků, na pasece dvakrát tolik čmeláků.
+- Mraveniště, mravenčí stezky a roje mušek najdeš na stejných místech jako dřív.
+
 ## v1.0.53
 
 - Mladé borovice mají větve blíž k zemi. U vyšších stromů je vidět delší kus kmene a koruna se rozkládá víc do stran.

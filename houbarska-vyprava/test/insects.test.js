@@ -10,27 +10,47 @@ import {clearLine,obstacles} from '../dist/walk.js'
 import {landscape,readModels} from '../dist/details.js'
 import {Scene,Texture,Vector3} from '../dist/vendor/three.module.min.js'
 
-test('Hmyz má stálá řídká stanoviště podle prostředí a sezóny, nezávislá na sběru',()=>{
+function checkPopulation(sites,month){
+  const count=kind=>sites.filter(s=>s.kind===kind).length
+  const expected=month<=9?[8,4,10,3]:month===10?[2,2,6,2]:[0,0,6,1]
+  assert.deepEqual(['butterfly','bee','beetle','midges'].map(count),expected)
+  assert.ok(count('nest')>=1&&count('nest')<=2)
+}
+
+test('Počty motýlů, čmeláků a chrobáků se mění s měsícem, sběr stanoviště neposouvá',()=>{
   const keys=new Set()
   for(const seed of [0,42,529,5347,71,8836]){
     const world=generate(seed,9),{sites}=insectHabitats(world)
     world.finds[0].taken=true
     assert.deepEqual(insectHabitats(world).sites,sites)
-    assert.deepEqual(new Set(sites.map(s=>s.kind)),new Set(['butterfly','bee','beetle','nest','midges']))
-    assert.ok(sites.length<=16)
+    checkPopulation(sites,9)
     keys.add(sites.find(s=>s.kind==='nest').x)
     for(const s of sites){
       assert.ok(Math.hypot(s.x,s.z)<radius-2&&distance(s,start)>3.8)
-      for(const q of sites)if(s!==q)assert.ok(distance(s,q)>(s.kind===q.kind?2*s.range:5))
-      if(s.kind==='bee')assert.ok(clearing(s.x,s.z)<7.9&&pathDist(s.x,s.z)>.65)
+      for(const q of sites)if(s!==q){
+        if(s.kind===q.kind)assert.ok(distance(s,q)>s.range+q.range)
+        if(s.kind!==q.kind||s.kind==='bee')assert.ok(distance(s,q)>5)
+      }
+      if(s.kind==='bee')assert.ok(s.range>2.4&&clearing(s.x,s.z)<7.9&&pathDist(s.x,s.z)>.65)
       if(s.kind==='butterfly')assert.ok(pathDist(s.x,s.z)<.01)
       if(s.kind==='beetle')assert.ok(pathDist(s.x,s.z)<.28&&area(s.x,s.z)!=='okraj')
       if(s.kind==='midges')assert.ok(glen(s.x,s.z)>.35||moisture(s.x,s.z)>.61)
     }
   }
   assert.equal(keys.size,6)
-  const late=insectHabitats(generate(5347,11)).sites
-  assert.ok(late.length<=6&&!late.some(p=>['bee','butterfly'].includes(p.kind)))
+  for(const month of [6,7,8,10,11])checkPopulation(insectHabitats(generate(5347,month)).sites,month)
+})
+
+test('Nová stanoviště zachovávají polohu původního mraveniště i všech rojů',()=>{
+  const {sites}=insectHabitats(generate(529,9))
+  const fixed=sites.filter(s=>s.kind==='nest'||s.kind==='midges')
+  // Reference positions from v1.0.53, before the second placement pass.
+  assert.deepEqual(fixed.map(s=>[s.kind,+s.x.toFixed(5),+s.z.toFixed(5)]),[
+    ['nest',9.92260,6.66144],
+    ['midges',-36.02301,-4.52082],
+    ['midges',-25.19772,1.63813],
+    ['midges',-8.83242,5.47883]
+  ])
 })
 
 test('Proud mravenců vede souvisle z pěšiny k jehličnanu a projde jím hráč i mezi kládami',()=>{
@@ -40,6 +60,7 @@ test('Proud mravenců vede souvisle z pěšiny k jehličnanu a projde jím hrá�
     const world=generate(seed,9),growth=insectCover()
     const detail=landscape(new Scene(),world,{shadow(){}},{},{models,maps:{}},growth)
     const {sites}=insectHabitats(world,detail.occupied,growth),barriers=[...obstacles(world),...detail.obstacles]
+    checkPopulation(sites,9)
     const colonies=sites.filter(s=>s.kind==='nest')
     assert.ok(colonies.length>=1&&colonies.length<=2)
     for(const s of colonies){

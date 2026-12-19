@@ -41,25 +41,25 @@ export function insectHabitats(world,wood,cover){
   blocked.add(sign.x,sign.z,.7)
   const free=(x,z,r)=>!blocked.near(x,z,r)&&!wood?.near(x,z,r)
   const inside=p=>hypot(p.x,p.z)<radius-2&&distance(p,start)>3.8
-  function spaced(p,kind){
-    return sites.every(q=>distance(p,q)>(kind===q.kind?2*q.range:5))
+  function spaced(p,kind,gap){
+    return sites.every(q=>distance(p,q)>(kind===q.kind?gap:5))
   }
   function add(p,kind,range){
     sites.push({...p,kind,range,phase:rand()*tau})
   }
   // Start on a footpath, search to either side for a dry, gently sloping
   // patch next to a conifer. Keep enough room for the player all the way.
-  function path(section){
+  function path(section,extra=false){
     if(section===0){
       const z=range(6.5,20.8)
       return {x:trail(z),z}
     }
     if(section===1){
-      const x=range(5,32)
+      const x=extra?range(-35,-5):range(5,32)
       return {x,z:cross(x)}
     }
     if(section===2){
-      const a=range(0,PI),r=loopRadius(a)
+      const a=extra?range(-PI,0):range(0,PI),r=loopRadius(a)
       return {x:r*cos(a),z:r*sin(a)}
     }
     const z=range(-39,38)
@@ -75,7 +75,7 @@ export function insectHabitats(world,wood,cover){
       if(pathDist(x,z)<2.05||moisture(x,z)>.62||clearing(x,z)<9||!free(x,z,.63))continue
       if(!conifers.some(t=>(t.x-x)**2+(t.z-z)**2<2.1**2))continue
       const nest={x,z,dx,dz,length,bend:range(.12,.29),phase:rand()*tau,kind:'nest',range:16}
-      if(!inside(nest)||distance(start,end)<4||!spaced(nest,'nest'))continue
+      if(!inside(nest)||distance(start,end)<4||!spaced(nest,'nest',2*nest.range))continue
       const steps=Math.ceil(length/.067)
       const points=Array.from({length:steps+1},(_,j)=>antPath(nest,j/steps))
       if(points.some(p=>!free(p.x,p.z,.34)||roots.near(p.x,p.z,.08)))continue
@@ -108,32 +108,47 @@ export function insectHabitats(world,wood,cover){
     }
     return cover<.96
   }
-  function scatter(kind,count,reach,candidate,suitable){
-    for(let i=0,n=0;i<260&&n<count;i++){
+  function scatter(kind,count,reach,candidate,suitable,minGap=2*reach){
+    const placed=sites.filter(s=>s.kind===kind).length
+    for(let i=0,n=placed;i<(placed?520:260)&&n<count;i++){
       const p=candidate(i,n)
-      if(!inside(p)||!spaced(p,kind)||!suitable(p))continue
+      const gap=Math.max(2*reach-i/90,minGap)
+      if(!inside(p)||!spaced(p,kind,gap)||!suitable(p))continue
       add(p,kind,reach);n++
     }
   }
   const warm=month<=9
-  if(month<11){
-    scatter('butterfly',warm?4:1,6,(i,n)=>path(n===0&&i<70?0:1+Math.floor(rand()*3)),
-      p=>free(p.x,p.z,1.29)&&opening(p)&&moisture(p.x,p.z)<.75)
-    scatter('bee',warm?2:1,4,()=>{
-      const a=rand()*tau,d=range(2,8)
-      return {x:d*cos(a),z:d*sin(a)-8}
-    },p=>clearing(p.x,p.z)<7.9&&pathDist(p.x,p.z)>.65&&free(p.x,p.z,.51))
+  function visitors(extra){
+    const factor=extra?2:1
+    if(month<11){
+      scatter('butterfly',factor*(warm?4:1),6,(i,n)=>path(n===0&&i<70?0:1+Math.floor(rand()*3),extra),
+        p=>free(p.x,p.z,1.29)&&opening(p)&&moisture(p.x,p.z)<.75)
+      scatter('bee',factor*(warm?2:1),4,()=>{
+        const a=rand()*tau,d=extra?range(4,8.8):range(2,8)
+        return {x:d*cos(a),z:d*sin(a)-8}
+      },p=>clearing(p.x,p.z)<7.9&&pathDist(p.x,p.z)>.65&&free(p.x,p.z,.51),extra?5:8)
+    }
+    scatter('beetle',factor*(warm?5:3),2.4,i=>{
+      const p=path(i%4,extra)
+      p.x+=range(-.25,.25);p.z+=range(-.18,.18)
+      return p
+    },p=>pathDist(p.x,p.z)<.28&&area(p.x,p.z)!=='okraj'&&free(p.x,p.z,.44))
   }
-  scatter('beetle',warm?5:3,2.4,i=>{
-    const p=path(i%4)
-    p.x+=range(-.25,.25);p.z+=range(-.18,.18)
-    return p
-  },p=>pathDist(p.x,p.z)<.28&&area(p.x,p.z)!=='okraj'&&free(p.x,p.z,.44))
+  // Finish the original seeded layout before adding more visitors. The
+  // extra sites also use the other halves of the cross path and outer loop.
+  visitors(false)
   scatter('midges',warm?3:month===10?2:1,3.8,(i,n)=>{
     const z=range(-27,5)
     if(!n&&i<60)return {x:-39-.15*z-2*sin(.25*z)+range(-2,2),z}
     const x=range(-33,-7)
     return {x,z:cross(x)+range(-2,2)}
   },p=>(glen(p.x,p.z)>.35||moisture(p.x,p.z)>.61)&&free(p.x,p.z,.78))
+  visitors(true)
+  // Four flowers share a small clearing. Where two are closer than eight
+  // metres, keep their display ranges disjoint for the shared bee model.
+  const bees=sites.filter(s=>s.kind==='bee')
+  for(const a of bees)for(const b of bees)if(a!==b){
+    a.range=Math.min(a.range,distance(a,b)*.49)
+  }
   return {sites}
 }
