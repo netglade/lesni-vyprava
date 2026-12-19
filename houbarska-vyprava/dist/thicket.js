@@ -1,3 +1,4 @@
+import {distribute,regrowth} from './regrowth.js'
 import {partGrass,footprints} from './groundcover.js'
 import * as T from './vendor/three.module.min.js'
 import {random,moisture,pathDist,clearing,elevation,area,start,sign,nursery,radius} from './ecology.js'
@@ -198,7 +199,9 @@ export function material(uniforms,near,far,kind,low=false){
     }`})
 }
 
-export function thicket(scene,world,shade,uniforms,cover){
+// Keep the seeded grass, foliage variants and ant habitat intact. The
+// colony plan supplies final positions after insect sites are known.
+export function thicketSeeds(world,cover){
   const rnd=random(world.seed^0x37a881),bands=[]
   const autumn=Math.max(0,(world.month-8)/3)
   const {add,near}=footprints()
@@ -206,17 +209,16 @@ export function thicket(scene,world,shade,uniforms,cover){
   for(const p of world.rocks)add(p.x,p.z,p.r)
   for(const f of world.finds)add(f.x,f.z,.14+f.scale*.088)
   function band(kind,low,high){
-    const mats=[false,true].map(far=>material(uniforms,low,high,kind,far))
     const entries=Array.from({length:3},()=>[])
     function add(x,z,size,warm){
       cover?.plant(x,z,size*(kind==='grass'?.067:.19))
-      const base=new T.Matrix4().makeRotationY(rnd()*TAU)
-      base.scale(new T.Vector3(size,size*(.85+.29*rnd()),size))
-      base.setPosition(x,elevation(x,z)-.009,z)
+      const az=rnd()*TAU,aspect=.85+.29*rnd()
       const c=new T.Color(1+warm*.72,1-warm*.21,.98-warm*.25).multiplyScalar(.84+.42*rnd())
-      entries[floor(rnd()*entries.length)].push({x,z,base,c})
+      const variant={az,aspect,c}
+      const list=entries[floor(rnd()*entries.length)]
+      list.push(kind==='grass'?plant(variant,{x,z,s:size}):variant)
     }
-    bands.push({kind,mats,entries,low,high})
+    bands.push({kind,entries,low,high})
     return add
   }
   const tree=band('sapling',14,54),bush=band('bilberry',9,23),tuft=band('grass',7,17)
@@ -227,10 +229,7 @@ export function thicket(scene,world,shade,uniforms,cover){
       const size=s*(.47+.77*rnd())*(1.-.26*d/r)
       if(pathDist(x,z)<(isGrass?.49:.69)||near(x,z,(isGrass?.05:.18)*size))continue
       if(isGrass)tuft(x,z,size,warm)
-      else{
-        bush(x,z,size,warm)
-        shade.shadow(x,z,.29*size,.36)
-      }
+      else bush(x,z,size,warm)
     }
   }
   const reach=radius+16,sites=Math.round(1310*(reach/40.5)**2)
@@ -251,21 +250,41 @@ export function thicket(scene,world,shade,uniforms,cover){
     for(let j=0,n=1+rnd()*4+young;j<n;j++){
       const x=X+3.1*(rnd()-.5),z=Z+3.1*(rnd()-.5),s=.39+(1.89+.21*young)*rnd()**1.65
       if(pathDist(x,z)<.69+.45*s||near(x,z,s*.34)||(x-start.x)**2+(z-start.z)**2<12||(x-sign.x)**2+(z-sign.z)**2<2)continue
-      tree(x,z,s,(.13+rnd())*autumn);shade.shadow(x,z,s*.61,.48);add(x,z,.085*s)
+      tree(x,z,s,(.13+rnd())*autumn);add(x,z,.085*s)
     }
   }
   for(const [x,z,r,s] of [[-.19,21.92,.58,.79],[-1.95,23.68,.74,.92],[3.16,22.3,.91,1.28],[.29,19.5,1.1,1.26],[-3.4,20.7,1.24,1.17]]){
     patch(x,z,17,r,s,false);patch(x,z,12,r*1.45,s*1.18,true)
   }
+  for(const band of bands)band.seeds=band.entries.map(()=>floor(rnd()*999999))
+  return bands
+}
+
+function plant({az,aspect,c},{x,z,s}){
+  const base=new T.Matrix4().makeRotationY(az)
+  base.scale(new T.Vector3(s,s*aspect,s))
+  base.setPosition(x,elevation(x,z)-.009,z)
+  return {x,z,base,c}
+}
+
+export function thicket(scene,world,shade,uniforms,bands=thicketSeeds(world),plan=regrowth(world,[],[])){
   const sections=[]
-  for(const {kind,entries,mats,low,high} of bands)for(const plants of entries){
-    const seed=floor(rnd()*999999)
-    for(const far of [false,true]){
-      const mesh=new T.InstancedMesh(shoots(kind,seed,far),mats[+far],plants.length)
-      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-      mesh.frustumCulled=false;scene.add(mesh)
-      // Cover the full blend and the half-metre CPU update margin.
-      sections.push({mesh,plants,min2:far?(low-2.1)**2:0,max2:(far?high+.6:low+2.1)**2})
+  for(const {kind,entries,seeds,low,high} of bands){
+    const mats=[false,true].map(far=>material(uniforms,low,high,kind,far))
+    const tall=kind==='sapling'
+    const groups=kind==='grass'?entries:distribute(entries,tall?plan.saplings:plan.bilberries,(variant,p)=>{
+      shade.shadow(p.x,p.z,p.s*(tall?.61:.29),tall?.48:.36)
+      return plant(variant,p)
+    })
+    for(const [index,plants] of groups.entries()){
+      const seed=seeds[index]
+      for(const far of [false,true]){
+        const mesh=new T.InstancedMesh(shoots(kind,seed,far),mats[+far],plants.length)
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+        mesh.frustumCulled=false;scene.add(mesh)
+        // Cover the full blend and the half-metre CPU update margin.
+        sections.push({mesh,plants,min2:far?(low-2.1)**2:0,max2:(far?high+.6:low+2.1)**2})
+      }
     }
   }
   let x=Infinity,z=Infinity,yaw=Infinity

@@ -18,7 +18,8 @@ import {horizon} from './horizon.js'
 import {sight} from './aim.js'
 import {thumbPad,thumbJoint} from './mushrooms.js'
 import {handData} from './glove.js'
-import {thicket} from './thicket.js'
+import {thicket,thicketSeeds} from './thicket.js'
+import {regrowth} from './regrowth.js'
 import {direction,sunlight} from './sunlight.js'
 import {scans,landscape,barkScans} from './details.js'
 import {localCover,grass} from './groundcover.js'
@@ -266,9 +267,9 @@ export function sapling(chunk,x,z,h,bearing,rnd,shade){
   const leader=h*(1-top)
   b.add('young',at(top),bearing,.022*leader,leader*1.02,.21*leader,0,.1,[1.12,1.24,.98])
 }
-function understory(world,group,shade,rnd,cover){
+// Reproduce the cover used to choose ant trails in saved expeditions.
+export function coniferCover(world,rnd,cover){
   const obstacles=[...world.trees,...world.rocks,...world.finds.map(f=>({...f,r:f.scale*.24+.14})),{...start,r:2.9},{...sign,r:1.1}]
-  // Natural regeneration in small groups rather than single evenly spaced firs.
   for(let i=0;i<1180;i++){
     const X=rnd()*144-72,Z=rnd()*144-72
     if(hypot(X,Z)>72||clearing(X,Z)<8.6)continue
@@ -279,7 +280,8 @@ function understory(world,group,shade,rnd,cover){
       const a=rnd()*TAU,d=j?.53+rnd()*2.2:0
       const x=X+cos(a)*d,z=Z+sin(a)*d,h=age*(j?.19+.75*rnd():1)
       if(pathDist(x,z)<.71+.28*h||obstacles.some(p=>(x-p.x)**2+(z-p.z)**2<(p.r+.30*h)**2))continue
-      sapling(group(x,z),x,z,h,rnd()*TAU,rnd,shade)
+      // Preserve the pollen stream too: bearing, lean and four draws per branch.
+      for(let k=0;k<2+4*(27+Math.floor(h*12));k++)rnd()
       cover.plant(x,z,h*.23)
       obstacles.push({x,z,r:h*.20})
     }
@@ -369,12 +371,18 @@ export async function makeForest(canvas,world){
   const objects=landscape(scene,world,shade,uniforms,library,growth)
   fungi.onWood(objects.hosts)
   const shelves=fungi.mesh(scene,uniforms)
-  understory(world,group,shade,rnd,growth)
+  coniferCover(world,rnd,growth)
   sticks(world,group,shade);litter(scene,world,uniforms)
   flush()
-  const scrub=thicket(scene,world,shade,uniforms,growth)
+  const seeds=thicketSeeds(world,growth)
   const {sites}=insectHabitats(world,objects.occupied,growth)
   for(const s of sites)if(s.kind==='nest')shade.shadow(s.x,s.z,.63,.64)
+  const plan=regrowth(world,objects.hosts,sites)
+  objects.plantFerns(plan.ferns)
+  const scrub=thicket(scene,world,shade,uniforms,seeds,plan)
+  const shape=random(world.seed^0x7d36b)
+  for(const {x,z,s} of plan.conifers)sapling(group(x,z),x,z,s,shape()*TAU,shape,shade)
+  flush()
   objects.move(start,true);cones.move(start)
   const canopyTarget=sunlight(renderer,scene,uniforms)
   horizon(group,world,random(world.seed^3789))

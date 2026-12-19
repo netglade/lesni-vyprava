@@ -1,3 +1,4 @@
+import {distribute} from './regrowth.js'
 import {footRadius} from './mushrooms.js'
 import {partGrass,footprints,coverCells} from './groundcover.js'
 import * as T from './vendor/three.module.min.js'
@@ -260,19 +261,33 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover){
   const nearFind=fruit.near
   const edge=radius+9,coord=(max=edge)=>(2*rnd()-1)*max
   const attempts=(count,previous,next=edge)=>Math.round(count*(next/previous)**2)
-  const obstacles=[],hosts=[]
+  const obstacles=[],hosts=[],fernVariants=new Map()
   const cycle=(key)=>floor(rnd()*models[key].length)
   function put(key,x,z,s,az=rnd()*TAU,dy=0,index=cycle(key),tone=1,gain=1){
-    if(key==='fern'||key==='grass')cover?.plant(x,z,s*(key==='fern'?.33:.079))
+    if(key==='grass')cover?.plant(x,z,s*.079)
+    if(key==='fern'){
+      // Sample the original cover for insects without building a second set
+      // of transforms. Preserve all draws shared with the grass below.
+      cover?.plant(x,z,s*.33)
+      if(!fernVariants.has(index))fernVariants.set(index,[])
+      fernVariants.get(index).push({az,gain,t:tone*(.87+.22*rnd()),warm:(rnd()-.5)*.24})
+      return
+    }
+    const id=key+'-'+index
+    if(!groups.has(id))groups.set(id,{key,index,list:[]})
+    const t=tone*(.87+.22*rnd()),warm=(rnd()-.5)*.24
+    const entry=instance(key,x,z,s,az,dy,gain,t,warm)
+    groups.get(id).list.push(entry)
+    if(key==='timber'||key==='fallen'||key==='oldoak'||key==='stump'){
+      hosts.push({key,x,z,mat:entry.mat,geometry:models[key][index].near,s})
+    }
+  }
+  function instance(key,x,z,s,az,dy,gain,t,warm){
     const q=new T.Quaternion().setFromUnitVectors(up,tilt(x,z,key==='timber'||key==='fallen'?1.04:.14))
     q.multiply(new T.Quaternion().setFromAxisAngle(up,az))
     const y=elevation(x,z)+dy
     const mat=new T.Matrix4().compose(V(x,y,z),q,V(s,s*gain,s))
-    if(key==='timber'||key==='fallen'||key==='oldoak'||key==='stump')hosts.push({key,x,z,mat,geometry:models[key][index].near,s})
-    const id=key+'-'+index
-    if(!groups.has(id))groups.set(id,{key,index,list:[]})
-    const t=tone*(.87+.22*rnd()),warm=(rnd()-.5)*.24
-    groups.get(id).list.push({x,z,mat,c:new T.Color().setRGB(t,warm,moisture(x,z))})
+    return {x,z,mat,c:new T.Color().setRGB(t,warm,moisture(x,z))}
   }
   function free(x,z,r){
     return x*x+z*z<edge*edge&&pathDist(x,z)>=.69+r&&distance({x,z},sign)>=r+1&&
@@ -318,7 +333,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover){
     if(pathDist(x,z)<.55||clearing(x,z)<7.8||x*x+z*z>edge*edge||nearFind(x,z,.26))continue
     put('twig',x,z,.24+rnd()*.53,rnd()*TAU,-.006,cycle('twig'),1.06)
   }
-  // Fern colonies, with bare brown areas between them. Keep sightlines to fruit.
+  // Fern variants and the historical insect cover.
   for(let i=0,n=attempts(634,37);i<n;i++){
     const X=coord(),Z=coord()
     if(X*X+Z*Z>edge*edge||clearing(X,Z)<8.5||moisture(X,Z)<.3)continue
@@ -327,7 +342,6 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover){
       const a=rnd()*TAU,d=.14+rnd()*1.08,x=X+cos(a)*d,z=Z+sin(a)*d,s=size*(.41+.8*rnd())
       if(pathDist(x,z)<.68+.21*s||nearFind(x,z,.27+s*.36))continue
       put('fern',x,z,s,a,-.013,cycle('fern'),1.04,.8+.4*rnd())
-      shade.shadow(x,z,s*.39,.41)
     }
   }
   for(const [x,z,s] of [[-2,21.99,1.26],[-1.88,21.8,.92],[-2.8,22.03,1.13],[2.65,22.6,1.42],[-.34,21.5,1.17],[-1.92,22.66,.81],[.14,22.24,.63],[.21,21.74,.96],[-2.66,22.61,1.06],[-2.11,23.38,1.03],[-1.99,23.66,.74],[-1.51,23.92,.48]]){
@@ -385,7 +399,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover){
   mats.sprigs=material('sprigs',uniforms,maps,true)
   const limits={block:[13,31],oldoak:[14,30],stump:[14,30],fallen:[14,31],timber:[15,34],twig:[9.5,9.5],grass:[12,12],fern:[18,18],sorrel:[8.8,8.8]}
   const lodEye={value:new T.Vector3()}
-  for(const {key,index,list} of groups.values()){
+  function batch(key,index,list){
     const src=models[key][index],mat=mats[key]??=material(key,uniforms,maps,true)
     const [range,far]=limits[key]
     function instantiate(geo,low,high){
@@ -405,6 +419,16 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover){
     const overlap=src.far?1.3:0
     instantiate(src.near,0,range+overlap)
     if(src.far)instantiate(src.far,range-overlap,far)
+  }
+  for(const {key,index,list} of groups.values())batch(key,index,list)
+  function plantFerns(plants){
+    const lists=distribute([...fernVariants.values()],plants,({az,gain,t,warm},{x,z,s})=>{
+      shade.shadow(x,z,s*.39,.41)
+      return instance('fern',x,z,s,az,-.013,gain,t,warm)
+    })
+    let i=0
+    for(const index of fernVariants.keys())batch('fern',index,lists[i++])
+    fernVariants.clear()
   }
   // Cache only the cells within reach of the macro lens. Pack their
   // matrices into four shared draws, even where several beds meet.
@@ -483,7 +507,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover){
   }
   let last=null
   return {
-    obstacles,hosts,closeTo,occupied:placed,
+    obstacles,hosts,closeTo,plantFerns,occupied:placed,
     move(p,all=false){
       lodEye.value.set(p.x,p.z,p.photo?1:0)
       const yaw=p.yaw??0,dx=sin(yaw),dz=-cos(yaw)

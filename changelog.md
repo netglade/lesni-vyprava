@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.58
+
+- Kapradiny a borůvčí rostou v navazujících trsech a mezi nimi se střídají hloučky různě vysokých stromků.
+- Kolem padlých kmenů zůstávají nepravidelná volná místa. Z pěšiny je lépe vidět na první houby.
+
 ## v1.0.57
 
 - Pěšiny se místy zužují a ztrácejí pod listím. Na okrajích vystupují kořeny a drobné kamínky.

@@ -1,0 +1,77 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {generate,clearing,moisture,pathDist,random} from '../dist/ecology.js'
+import {insectCover,insectHabitats,antPath} from '../dist/insect-habitats.js'
+import {landscape,readModels} from '../dist/details.js'
+import {thicket,thicketSeeds} from '../dist/thicket.js'
+import {coniferCover} from '../dist/forest.js'
+import {Scene} from '../dist/vendor/three.module.min.js'
+import {regrowth,windfalls} from '../dist/regrowth.js'
+import {footprints} from '../dist/groundcover.js'
+
+const data=readFileSync(new URL('../dist/art/les.bin',import.meta.url))
+const models=readModels(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+
+function prepare(world){
+  const scene=new Scene(),cover=insectCover(),shade={shadow(){}}
+  const detail=landscape(scene,world,shade,{},{models,maps:{}},cover)
+  coniferCover(world,random(world.seed+336),cover)
+  const seeds=thicketSeeds(world,cover)
+  const {sites}=insectHabitats(world,detail.occupied,cover,detail.hosts)
+  return {scene,detail,sites,seeds,shade,plan:regrowth(world,detail.hosts,sites)}
+}
+
+test('Porosty nechávají místo cestám, nálezům, padlým kmenům i mravencům',()=>{
+  for(const [seed,month,stands] of [[661,9,2],[529,11,1],[142,6,2]]){
+    const world=generate(seed,month,stands)
+    const {detail,sites,plan}=prepare(world)
+    const gap=windfalls(detail.hosts,seed),fruit=footprints()
+    for(const f of world.finds)fruit.add(f.x,f.z,.32+.14*f.scale)
+    for(const nest of sites)if(nest.kind==='nest')for(let i=0;i<=48;i++){
+      const p=antPath(nest,i/48)
+      fruit.add(p.x,p.z,.12)
+    }
+    const sizes={conifers:.33,saplings:.38,ferns:.39,bilberries:.22}
+    for(const [kind,rows] of Object.entries(plan)){
+      assert.ok(rows.length>400)
+      for(const {x,z,s} of rows){
+        const r=s*sizes[kind]
+        assert.ok(clearing(x,z)>8.7&&pathDist(x,z)>.69)
+        assert.ok(!fruit.near(x,z,r)&&!gap.near(x,z,r))
+        if(kind==='ferns')assert.ok(moisture(x,z)>=.30)
+      }
+    }
+    const low=footprints(),tall=footprints()
+    for(const p of plan.bilberries)low.add(p.x,p.z,.8)
+    for(const p of plan.conifers)if(p.s>1.8)tall.add(p.x,p.z,2.4)
+    assert.ok(plan.ferns.filter(p=>low.near(p.x,p.z,0)).length>250)
+    assert.ok(plan.conifers.filter(p=>p.s<1&&tall.near(p.x,p.z,0)).length>50)
+    world.finds[0].taken=true
+    assert.deepEqual(regrowth(world,detail.hosts,sites),plan)
+    detail.dispose()
+  }
+})
+
+test('Kapradiny, borůvčí a stromky používají polohy z jednoho plánu bez zásahu do výpravy',()=>{
+  const world=generate(661,9,2),before=structuredClone(world)
+  const {scene,detail,plan,shade,seeds}=prepare(world)
+  detail.plantFerns(plan.ferns)
+  const shrubs=thicket(scene,world,shade,{},seeds,plan)
+  const eye={x:0,z:25,yaw:0}
+  detail.move(eye,true);shrubs.move(eye,true)
+  const key=(x,z)=>Math.fround(x)+','+Math.fround(z)
+  for(const [kind,rows] of [['FERN',plan.ferns],['SAPLING',plan.saplings],['BILBERRY',plan.bilberries]]){
+    const missing=new Set(rows.map(({x,z})=>key(x,z)))
+    for(const mesh of scene.children){
+      const flags=mesh.material.defines
+      if(!flags[kind]||flags.LOW_DETAIL)continue
+      assert.ok(mesh.count<=mesh.instanceMatrix.count)
+      const m=mesh.instanceMatrix.array
+      for(let j=0;j<mesh.count;j++)assert.ok(missing.delete(key(m[16*j+12],m[16*j+14])))
+    }
+    assert.equal(missing.size,0,kind)
+  }
+  assert.deepEqual(world,before)
+  detail.dispose();shrubs.dispose()
+})
