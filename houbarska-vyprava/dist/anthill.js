@@ -1,18 +1,10 @@
 import * as T from './vendor/three.module.min.js'
 import {antPath} from './insect-habitats.js'
+import {colonyWorkers} from './ant-workers.js'
 
-const {sin,cos,hypot,sqrt,max,min,PI}=Math,TAU=2*PI
+const {sin,cos,hypot,sqrt,max,PI}=Math,TAU=2*PI
 const V=(...v)=>new T.Vector3(...v),C=c=>new T.Color(c),up=V(0,1,0)
 const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b)
-
-// One circuit takes two units of progress. The two lanes meet in a
-// semicircle at the foraging end. Only the nest hides a worker between trips.
-export function workerPosition(site,progress,lane,wiggle){
-  const turn=lane*PI/(2*site.length),offset=progress-1
-  const angle=max(-1,min(1,offset/turn))*PI/2
-  const u=1-max(Math.abs(offset),turn)+lane/site.length*cos(angle)
-  return antPath(site,u,-lane*sin(angle)+.003*sin(43*u+wiggle))
-}
 
 export function anthill(root,base,scale,site,maps,tools){
  const {rand,range,pick,small,cyl,bridge,instance,batch,grid,mesh,mat}=tools
@@ -49,10 +41,7 @@ export function anthill(root,base,scale,site,maps,tools){
  sticks.computeBoundingSphere()
  const bark=batch(root,new T.IcosahedronGeometry(1,0),mat(0xffffff,.96),chips)
 
- // Both directions use the same path. Workers with a needle always head
- // home. Stagger the initial positions to avoid empty stretches of trail.
- const moving=Math.ceil(site.length*39),antN=moving+36
- const pace=(.055+.004*sin(site.phase))/site.length
+ const {workers,advance}=colonyWorkers(site),antN=workers.length
  const mats=[mat(0x211810,.47),mat(0x83371b,.52),mat(0x28180f,.58),mat(0xa07347,.79)]
  const pool=[],scales=[antN*3,antN*2,antN*22,antN],limiters=[0,0,0,0]
  for(let i=0;i<4;i++){
@@ -60,16 +49,6 @@ export function anthill(root,base,scale,site,maps,tools){
    g.name=['ants','thoraxes','legs','cargo'][i]
    g.instanceMatrix.setUsage(T.DynamicDrawUsage)
    g.frustumCulled=false;g.count=0;root.add(g);pool.push(g)
- }
- const agents=[]
- for(let i=0;i<antN;i++){
-   const onTrail=i<moving,d=i%2===0?-1:1
-   const lane=onTrail?range(.006,.013):range(0,TAU)
-   const start=onTrail?2*(i+.22+.56*rand())/moving:rand()
-   // Vary the stride around a common pace so a long watch doesn't slowly
-   // pile workers on top of each other and open gaps in the column.
-   const speed=onTrail?pace:range(.025,.069)
-   agents.push({start,lane,d,speed,wiggle:range(0,TAU),size:range(.99,1.22),carry:rand()<.33,onTrail})
  }
  const local=new T.Object3D(),rot=new T.Matrix4(),q=new T.Matrix4(),v=V(),to=V(),aux=V()
  function set(id){
@@ -83,41 +62,44 @@ export function anthill(root,base,scale,site,maps,tools){
   v.set(a,b,c);to.set(x,y,z);aux.subVectors(to,v);local.position.copy(v).lerp(to,.5)
   local.scale.set(r,aux.length(),r);local.quaternion.setFromUnitVectors(up,aux.normalize());set(id)
  }
- function path({onTrail,lane,wiggle},u){
+ function path({onTrail,bearing},along,side){
    if(onTrail){
-     const p=workerPosition(site,u,lane,wiggle)
+     const p=antPath(site,along/site.length,side)
      return [(p.x-site.x)/scale,(p.z-site.z)/scale]
    }
-   const a=lane+.18*sin(9*u+wiggle),r=15+u*270
-   return [sin(a)*r,cos(a)*r*.9+9]
+   return [(cos(bearing)*along-sin(bearing)*side)/scale,(sin(bearing)*along+cos(bearing)*side)/scale]
  }
  function ground(x,z){
    const soil=base(x,z)+.94
    return x*x+z*z>370**2?soil:max(height(x,z)+2.5,soil)
  }
  const forward=V(),normal=V(),left=V(),sizeVector=V()
- return (t,age,{distance,player})=>{
+ return (t,dt,{distance,player})=>{
    sticks.count=Math.round(sticks.instanceMatrix.count*(1-smooth(1.48,4.35,distance)))
    bark.visible=distance<2.6
    limiters.fill(0)
-   if(distance<site.length+3)for(const ag of agents){
+   if(distance>=site.length+3){
+     for(const g of pool)g.count=0
+     return
+   }
+   advance(dt)
+   for(const ag of workers){
      if(!ag.onTrail&&distance>2.65)continue
-     const {d,size,speed,wiggle}=ag,freq=13.7+2.1*cos(4*wiggle)
-     const stride=.00049*sin(3*t+wiggle)+(ag.onTrail?.005*sin(1.6*t+wiggle)/site.length:0)
-     const u=(100+ag.start+t*speed*(ag.onTrail?1:d)+stride)%(ag.onTrail?2:1)
-     const [x,z]=path(ag,u)
+     const {along,side,size,wiggle}=ag
+     const [x,z]=path(ag,along,side)
      const near=hypot(site.x+x*scale-player.x,site.z+z*scale-player.z)
      if(near>2.65)continue
-     const [x2,z2]=path(ag,u+(ag.onTrail?.0004:.003*d))
+     const look=ag.heading+.15*(1-smooth(0,.026,ag.speed))*sin(11*t+wiggle)
+     const [x2,z2]=path(ag,along+.001*cos(look),side+.001*sin(look))
      const y=ground(x,z)
      forward.set(x2-x,ground(x2,z2)-y,z2-z).normalize()
      normal.set(ground(x-1,z)-ground(x+1,z),2,ground(x,z-1)-ground(x,z+1)).normalize()
      left.crossVectors(forward,normal).normalize();normal.crossVectors(left,forward).normalize()
-     const s=size*smooth(0,.01,min(u,(ag.onTrail?2:1)-u))*(1-smooth(2,2.65,near))
+     const s=size*smooth(0,.032,along)*(1-smooth(2,2.65,near))
      rot.makeBasis(forward,normal,left);rot.scale(sizeVector.setScalar(s));rot.setPosition(x,y,z)
      part(0,-2.61,1.84,0,1.98,1.32,1.32);part(1,.38,1.86,0,1.53,.81,.76);part(1,1.12,2.06,0,.91,.72,.81)
      part(0,2.81,2.01,0,1.19,1,1.07);part(0,-.96,2.1,0,.32,.55,.42)
-     const phase=freq*t+wiggle
+     const phase=ag.stride
      if(near<1.53)for(const s of [-1,1]){
        for(let j=0;j<3;j++){
          const a=phase+j*PI+(s===1?PI:0),m=1-j,k=.45+1.52*m+.54*cos(a)
@@ -126,9 +108,9 @@ export function anthill(root,base,scale,site,maps,tools){
          stickPart(2,k+.96*m+.46*cos(a),.33+.54*max(0,sin(a)),s*3.04,k+1.91*m+.42*cos(a),.17+.54*max(0,sin(a)),s*3.82,.094)
        }
        stickPart(2,3.54,2.38,s*.43,4.4,3.27,s*1.51,.114)
-       stickPart(2,4.4,3.27,s*1.51,6,2.61+.62*sin(t*8+s),s*2.08,.089)
+       stickPart(2,4.4,3.27,s*1.51,6,2.61+.62*sin(t*8+s+wiggle),s*(2.08+.54*sin(t*13+wiggle+s)),.089)
      }
-     if(ag.carry&&(ag.onTrail?u>1:d<0)){
+     if(ag.carry){
        const tilt=sin(wiggle),length=8.6+2.2*cos(wiggle)
        stickPart(3,3.8-2.7*tilt,2.4,-5.1,3.8+4.5*tilt,3.6+sin(t*3+wiggle),length,.47)
      }

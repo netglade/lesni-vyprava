@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {area,clearing,distance,generate,glen,moisture,pathDist,radius,start,terrainSurface} from '../dist/ecology.js'
 import {antPath,insectCover,insectHabitats} from '../dist/insect-habitats.js'
 import {insects} from '../dist/insects.js'
-import {workerPosition} from '../dist/anthill.js'
+import {colonyWorkers} from '../dist/ant-workers.js'
 import {clearLine,obstacles} from '../dist/walk.js'
 import {landscape,readModels} from '../dist/details.js'
 import {Scene,Texture,Vector3} from '../dist/vendor/three.module.min.js'
@@ -59,6 +59,47 @@ test('Proud mravenců vede souvisle z pěšiny k jehličnanu a projde jím hrá�
   }
 })
 
+test('Mravenci se rozcházejí do stran, zastavují a vracejí se k hnízdu různými oblouky',()=>{
+  const site={length:3.85,phase:2.4}
+  const {workers,advance}=colonyWorkers(site)
+  const trail=workers.filter(a=>a.onTrail)
+  const turns=[],stopped=new Set(),crossed=new Set(),explored=new Set()
+  let home=0
+  for(let i=0;i<200;i++){
+    const before=trail.map(a=>[a.dir,a.side,a.along,a.stride])
+    advance(.1)
+    for(const [j,a] of trail.entries()){
+      const [dir,side,along,stride]=before[j]
+      assert.ok(a.along>=0&&a.along<site.length+.045&&Math.abs(a.side)<.07)
+      assert.ok(!a.carry||a.dir<0)
+      if(a.dir!==dir){
+        if(a.dir<0)turns.push(a.along)
+        else home++
+      }else{
+        if(side*a.side<0)crossed.add(j)
+        if(a.along===along&&a.stride===stride)stopped.add(j)
+        if(a.probe&&(a.along-along)*dir<-.001)explored.add(j)
+      }
+    }
+    const positions=trail.map(a=>a.along).sort((a,b)=>a-b)
+    assert.ok(positions.every((p,j)=>!j||p-positions[j-1]<.37))
+  }
+  assert.ok(crossed.size>trail.length*.7&&stopped.size>trail.length*.7)
+  assert.ok(explored.size>10&&home>5&&turns.length>5)
+  assert.ok(Math.max(...turns)-Math.min(...turns)>.025)
+})
+
+test('Pohyb dělnic nezávisí na snímkové frekvenci a při pauze se zastaví',()=>{
+  const site={length:4.7,phase:1.75}
+  const slow=colonyWorkers(site),fast=colonyWorkers(site)
+  for(let j=0;j<90;j++){
+    slow.advance(1/30)
+    fast.advance(1/60);fast.advance(1/60)
+  }
+  slow.advance(0)
+  assert.deepEqual(slow.workers,fast.workers)
+})
+
 test('Vzlet při přiblížení, pohyb dělnic po stezce, fotorežim a omezení vzdálených modelů',()=>{
   const world=generate(5347,9),{sites}=insectHabitats(world)
   const scene=new Scene(),ground=terrainSurface()
@@ -91,11 +132,6 @@ test('Vzlet při přiblížení, pohyb dělnic po stezce, fotorežim a omezení 
     const surfaces=[]
     nest.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh)surfaces.push(o.name)})
     assert.deepEqual(surfaces,['anthill'])
-    const outgoing=workerPosition(site,.99,.009,1),turn=workerPosition(site,1,.009,1)
-    const returning=workerPosition(site,1.01,.009,1)
-    assert.ok(distance(outgoing,site)<distance(turn,site)&&distance(returning,site)<distance(turn,site))
-    assert.ok(distance(outgoing,returning)<.025)
-    assert.ok(distance(workerPosition(site,0,.009,1),workerPosition(site,2,.009,1))<.021)
     for(const u of [.92,.57,.25]){
       const player=antPath(site,u)
       move(player)
@@ -113,6 +149,8 @@ test('Vzlet při přiblížení, pohyb dělnic po stezce, fotorežim a omezení 
       }
       assert.ok(seen)
       const before=a.slice()
+      move({...player,photo:true})
+      assert.deepEqual(a,before)
       for(let i=0;i<5;i++)move(player)
       assert.ok(before.some((v,i)=>v!==a[i]))
     }

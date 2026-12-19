@@ -85,7 +85,7 @@ export function insects(scene,world,uniforms,maps,sites){
       elapsed+=dt;state.age+=dt
       if(kind==='nest'){
         state.player=player;state.distance=d
-        animate(elapsed,state.age,state)
+        animate(elapsed,dt,state)
         return
       }
       const disturbed=state.distance>config.alert&&d<=config.alert
