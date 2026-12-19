@@ -5,7 +5,7 @@ import {mushroom} from '../dist/mushrooms.js'
 import {obstacles,walkPath,clearLine} from '../dist/walk.js'
 import {orchard} from '../dist/fruit.js'
 import {picking,gripPoint,holdKnife,closeShadows} from '../dist/harvest.js'
-import {Group,DirectionalLight,PlaneGeometry,MeshBasicMaterial,PerspectiveCamera,Box3} from '../dist/vendor/three.module.min.js'
+import {Group,DirectionalLight,PlaneGeometry,MeshBasicMaterial,PerspectiveCamera,Box3,ShaderLib} from '../dist/vendor/three.module.min.js'
 
 test('Obnovená výprava zachová rozložení lesa, hmotnost i poškození jednotlivých hub',()=>{
   const a=generate(661,9)
@@ -137,11 +137,42 @@ test('Ani načtení vzdálené plodnice nezmění její natočení, kresbu nebo 
   stand.dispose()
 })
 
+test('Houba v lese přebírá stín stromů, atlas má vlastní světlo a řez zůstává bez hlíny',()=>{
+  const f=generate(661,9).finds.find(collectible)
+  const light={shade:{value:null},sunDepth:{value:null}}
+  const stand=orchard(new Group(),{finds:[f]},()=>.382,new PlaneGeometry(),new MeshBasicMaterial(),light)
+  stand.move(f)
+  const item=stand.items[0],body=item.model.children[0]
+  const atlas=mushroom(f.id,f.variant,f.condition).children[0]
+  assert.notEqual(body.material[0],atlas.material[0])
+  assert.notEqual(body.material[1],atlas.material[1])
+  assert.equal(atlas.geometry.getAttribute('stemSoil'),undefined)
+  const shaderFor=m=>{
+    const shader={...ShaderLib.standard,uniforms:{}}
+    m.onBeforeCompile(shader)
+    return shader
+  }
+  const forestShader=shaderFor(body.material[0])
+  assert.equal(forestShader.uniforms.shade,light.shade)
+  assert.equal(forestShader.uniforms.sunDepth,light.sunDepth)
+  assert.equal(shaderFor(atlas.material[0]).uniforms.shade,undefined)
+  item.cut()
+  assert.equal(item.base.material,body.material[1])
+  for(const g of [body.geometry,item.base.geometry]){
+    const [start,end]=g.userData.stipe,mask=g.getAttribute('stemSoil')
+    assert.ok(mask.getX(start)>0)
+    assert.ok(end<mask.count)
+    assert.ok(mask.array.subarray(0,2*start).every(v=>v===0))
+    assert.ok(mask.array.subarray(2*end).every(v=>v===0))
+  }
+  stand.dispose()
+})
+
 test('Řez oddělí jen horní část a ponechá stejnou patu i po návratu do uložené výpravy',()=>{
   const finds=generate(661,9).finds.filter(collectible)
   const kinds=new Map(finds.map(f=>[f.id,f]))
   for(const f of kinds.values()){
-    const make=()=>orchard(new Group(),{finds:[{...f}]},()=>.382,new PlaneGeometry(),new MeshBasicMaterial())
+    const make=()=>orchard(new Group(),{finds:[{...f}]},()=>.382,new PlaneGeometry(),new MeshBasicMaterial(),{})
     const scene=make(),item=scene.items[0],player={x:f.x+.62,y:1,z:f.z+.5,yaw:0,pitch:-.5}
     scene.move(player)
     const body=item.model.children[0],g=body.geometry,h=g.userData.cut.height
@@ -169,6 +200,8 @@ test('Řez oddělí jen horní část a ponechá stejnou patu i po návratu do u
     // Compare the entire perimeter on the rooted side with the last
     // exposed stem ring in the hand, including any twist or bend.
     const bottom=g.index.getX(g.userData.cut.lower)
+    const soil=base.geometry.attributes.stemSoil.array
+    assert.deepEqual(soil.slice(0,2*base.geometry.userData.stipe[1]),g.attributes.stemSoil.array.slice(2*bottom,2*g.userData.stipe[1]),f.id)
     for(let i=0;i<79;i++)for(const key of ['getX','getY','getZ']){
       assert.ok(Math.abs(positions[key](i)-g.attributes.position[key](bottom+i))<1e-7,f.id)
     }
@@ -192,6 +225,7 @@ test('Řez oddělí jen horní část a ponechá stejnou patu i po návratu do u
     restored.move(player)
     assert.equal(restored.items[0].model,null)
     assert.deepEqual(restored.items[0].base.geometry.attributes.position.array,positions.array)
+    assert.deepEqual(restored.items[0].base.geometry.attributes.stemSoil.array,soil)
     restored.dispose()
   }
 })
