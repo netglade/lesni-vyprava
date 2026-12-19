@@ -21,6 +21,7 @@ const paths = {
   tree:'<path d="m12 2-6 8h3l-5 6h3l-3 3h16l-3-3h3l-5-6h3ZM12 19v3"/>',
   leaf:'<path d="M20 3C18 6 4 2 4 13c0 10 19 10 16-10ZM2 22 15 10"/>',
   rotate:'<path d="M4 9a8.6 8.6 0 1 1-.2 6M4 4v5h5"/>',
+  camera:'<path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/>',
   look:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
   info:'<circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.1"/>',
   sign:'<path d="M12 2v3m0 7v10M3 5h14l4 3.5-4 3.5H3z"/>',

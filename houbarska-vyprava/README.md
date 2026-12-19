@@ -4,17 +4,18 @@
 
 ## Jak hrát
 
-Tlačítkem **Hurá do lesa** začneš výpravu nebo se vrátíš do té rozehrané. Vítr a ptačí volání zní v nabídce stejně jako v lese. Při změně záběru i vstupu do výpravy zvuk plynule pokračuje. Pokud prohlížeč čeká na první interakci, klikni na les nebo na ikonu reproduktoru vpravo nahoře. Ztlumení si hra pamatuje i po zavření.
+Tlačítkem **Hurá do lesa** začneš první výpravu v září. Pokud máš rozehráno, na úvodu najdeš **Pokračovat** a **Nová výprava**. Vítr a ptačí volání zní v nabídce stejně jako v lese. Při změně záběru i vstupu do výpravy zvuk plynule pokračuje. Pokud prohlížeč čeká na první interakci, klikni na les nebo na ikonu reproduktoru vpravo nahoře. Ztlumení si hra pamatuje i po zavření.
 
 - Pohyb ovládáš klávesami **WASD**. Podržením **Shift** zrychlíš. Rozhlížej se tažením myši nebo šipkami. Na telefonu slouží k pohybu páčka a k rozhlížení tah druhým prstem.
 - Stiskni **C** pro podřep s nožem. Namiř bílou tečku na viditelnou část houby v dosahu. Když se tečka změní v kroužek, stiskni **E** nebo klikni na klávesu pod ním. Na dotykové obrazovce klepni na lupu. Můžeš také kliknout na klobouk nebo třeň. Prohlédni si ji ze všech stran, přibliž kolečkem nebo tlačítkem a vyzkoušej pohled pod klobouk.
 - Zkus určit druh kliknutím nebo klávesami **1–3**. „Nápověda“ ukáže jeden znak houby. Volba „Nevím“ prozradí druh. Při nesprávné odpovědi můžeš porovnat znaky obou druhů. Přes „Atlas“ si prohlédneš podrobnosti a vrátíš se ke stejnému nálezu. Po volbě „Do košíku“ nůž přeřízne třeň. Spodní část s podhoubím zůstane v zemi i po návratu do uložené výpravy. Zachová se tvar, případné poškození i hmotnost každé sebrané plodnice.
-- **P** přepne do fotorežimu. Rozhlížej se tažením a kolečkem přibliž záběr. Střed snímku určuje vzdálenost zaostření. **Enter** stáhne snímek ve formátu PNG. Klepnutím na obraz nebo klávesou **P** se vrátíš do hry. Fotorežim najdeš také v Nastavení během pauzy.
-- **B** otevře košík. Košíkem můžeš otáčet tažením nebo šipkami, přibližovat ho dvěma prsty či klávesami **+** a **−**. Dvojklik nebo **Home** obnoví pohled. V košíku je vidět až dvanáct posledních úlovků. Tlačítko „Co je uvnitř?“ ukáže všechny nálezy. Každý si můžeš otevřít v deníku.
+- **P** přepne do fotorežimu. Rozhlížej se tažením a kolečkem přibliž záběr. Střed snímku určuje vzdálenost zaostření. **Enter** stáhne snímek ve formátu PNG. Klepnutím na obraz nebo klávesou **P** se vrátíš do hry. Fotorežim najdeš i přímo v pauze.
+- **B** otevře košík. Košíkem můžeš otáčet tažením nebo šipkami, přibližovat ho dvěma prsty či klávesami **+** a **−**. Dvojklik nebo **Home** obnoví pohled. V košíku je vidět až dvanáct posledních úlovků.
 - **H** otevře atlas hub. Mezi druhy listuj šipkami vedle čísla stránky. Pod tlačítkem „Pod kloboukem“ přepneš podobu houby. Znaky, stanoviště a možné záměny jsou přímo na stránce.
-- **M** otevře mapu s polohou, směrem pohledu a cestou zpět. **R** přivolá nápovědu. Kliknutím na zlatou šipku spustíš automatickou chůzi k nálezu nebo zpět k rozcestníku. Ovládáním pohybu můžeš cestu přerušit.
-- Po sběru se na dvě sekundy ukáže stav košíku. Po šesté houbě se vlevo od „Zpět k rozcestníku“ otáčí šipka podle směru pohledu. Když míří nahoru, jdi rovně. U rozcestníku ukončíš výpravu klávesou **E**. Podrobné statistiky si můžeš rozbalit přes „Výsledky“.
-- **Tab** nebo **Esc** otevře pauzu s košíkem, atlasem, mapou a nastavením. Na telefonu klepni na pauzu vpravo nahoře. První výprava začíná v září. Další lze podniknout od června do listopadu. Vybíráš-li jiný měsíc, rozehraná výprava se nahradí. Objevené druhy zůstanou v atlasu.
+- **M** otevře mapu s polohou, směrem pohledu a cestou zpět. Volba **Najít houbu** nebo klávesa **R** zapne šipku k nálezu. Kliknutím na zlatou šipku spustíš automatickou chůzi k nálezu nebo zpět k rozcestníku. Ovládáním pohybu můžeš cestu přerušit.
+- Po sběru se na dvě sekundy ukáže stav košíku. Po šesté houbě se vlevo od „Zpět k rozcestníku“ otáčí šipka podle směru pohledu. Když míří nahoru, jdi rovně. U rozcestníku ukončíš výpravu klávesou **E**. Výsledky se zobrazí hned po dokončení výpravy.
+- **Tab** nebo **Esc** otevře pauzu s košíkem, atlasem, mapou a fotorežimem. Na telefonu klepni na pauzu vpravo nahoře. Zvuk a celou obrazovku můžeš přepnout v pravém horním rohu pauzy i hlavního menu.
+- **Nová výprava** v hlavním menu nebo v cíli otevře výběr měsíce od června do listopadu. Rozehranou výpravu nahradíš až tlačítkem **Nahradit a vyrazit**.
 
 Ukládání používá místní úložiště prohlížeče. Stejné zařízení a stejná adresa umožní pokračovat v rozehrané výpravě. V soukromém okně se postup po jeho zavření může ztratit. Hra nepoužívá mikrofon, kameru ani skutečnou polohu.
 

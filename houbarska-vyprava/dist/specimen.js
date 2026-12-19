@@ -1,7 +1,7 @@
 import {environment} from './reflection.js'
 import * as T from './vendor/three.module.min.js'
 import {mushroom} from './mushrooms.js'
-const cache=new Map(),atlasCaps=new Map()
+const atlasCaps=new Map()
 const softness={klouzek:0,cervena:.5,smrk:2/3}
 // Atlas lights are close and bright. Keep their finish local to the book,
 // since the basket and forest also use the shared specimen materials.
@@ -33,7 +33,7 @@ function makeDisplay(){
   const target=new T.Vector3(),box=new T.Box3(),size=new T.Vector3()
   let model,r,uid,width,height
   return {
-    render(id,variant,rx,ry,zoom,w,h,thumb=false,condition="normal",picked=false,atlas=false){
+    render(id,variant,rx,ry,zoom,w,h,condition="normal",picked=false,atlas=false){
       const k=id+'-'+variant+'-'+condition+'-'+picked+'-'+atlas
       if(k!==uid){
         uid=k
@@ -55,7 +55,7 @@ function makeDisplay(){
         width=w;height=h;renderer.setSize(w,h,false)
         camera.aspect=w/h;camera.updateProjectionMatrix()
       }
-      const d=(thumb?4.94:5.25)*r/Math.min(1,camera.aspect)/zoom
+      const d=5.25*r/Math.min(1,camera.aspect)/zoom
       camera.position.set(Math.sin(ry)*Math.cos(rx)*d,Math.sin(rx)*d,Math.cos(ry)*Math.cos(rx)*d).add(target)
       camera.lookAt(target)
       renderer.render(scene,camera)
@@ -64,15 +64,6 @@ function makeDisplay(){
   }
 }
 function draw(...args){display??=makeDisplay();return display.render(...args)}
-export function thumbnail(id,variant=0,condition='normal',picked=false){
-  const key=id+'-'+variant+'-'+condition+'-'+picked
-  if(!cache.has(key)){
-    const c=draw(id,variant,.25,-.43,1,266,206,true,condition,picked)
-    if(cache.size>=128)cache.delete(cache.keys().next().value)
-    cache.set(key,c.toDataURL('image/webp',.94))
-  }
-  return cache.get(key)
-}
 export function attachViewer(box,id,variant=0,condition="normal",picked=false,initialZoom=1){
   const atlas=!!box.closest('[data-page="atlas"]')
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -89,7 +80,7 @@ export function attachViewer(box,id,variant=0,condition="normal",picked=false,in
     if(!dirty&&(!auto||now-last<32))return
     const scale=Math.min(2,devicePixelRatio)
     if(auto){rotY+=Math.min(.06,(now-last)/1000)*.32}
-    const c=draw(id,variant,rotX,rotY,zoom,Math.round(width*scale),Math.round(height*scale),false,condition,picked,atlas)
+    const c=draw(id,variant,rotX,rotY,zoom,Math.round(width*scale),Math.round(height*scale),condition,picked,atlas)
     if(c.parentElement!==pole)pole.replaceChildren(c)
     last=now;dirty=false
   }

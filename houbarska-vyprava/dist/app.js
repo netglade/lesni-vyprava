@@ -50,7 +50,8 @@ function updateButtons(){
     btn.title=document.fullscreenElement?'Ukončit celou obrazovku':'Celá obrazovka'
     btn.setAttribute('aria-label',btn.title)
   }
-  $('.start').title=saved?'Pokračovat v lese':''
+  $('.start span').textContent=saved?'Pokračovat':'Hurá do lesa'
+  home.querySelector('[data-do="month"]').hidden=!saved
 }
 syncSound()
 updateButtons()
@@ -260,7 +261,7 @@ function guideToFind(){
   if(guide)tell('Rozhlédni se '+under[guide.host]+'. Sleduj zlatou šipku.')
 }
 function photoMode(on){
-  if(page==='pause'||page==='settings')close()
+  if(page==='pause')close()
   resetInputs()
   forest.classList.toggle('photo',on)
   player.photo=on
@@ -362,7 +363,7 @@ function dispatch(action,value){
     case 'full':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.())?.catch(()=>tell('Prohlížeč nepovolil celou obrazovku.'));break
     case 'photo':photoMode(true);break
     case 'duck':crouch();break
-    case 'guide':if(page==='pause'||page==='settings')close();guideToFind();break
+    case 'guide':if(page==='pause')close();guideToFind();break
     case 'walk':walkTo(guide);break
     case 'act':act();break
     case 'pause':pause();break
@@ -383,7 +384,7 @@ document.addEventListener('click',e=>{
   if(b)dispatch(b.dataset.do,b.dataset.value)
 })
 preload()
-import {thumbnail,attachViewer} from './specimen.js'
+import {attachViewer} from './specimen.js'
 import {drawMap} from './map.js'
 const safety='Pro skutečný sběr se podle hry neřiď. Neznámé houby neochutnávej a určení ověř s mykologem.'
 const warn=()=>`<p class="safety">${icon('info')}<span>${safety}</span></p>`
@@ -397,7 +398,8 @@ const dates=s=>{
 const bookLink=s=>`<a href="${s.url}" target="_blank" rel="noopener noreferrer">Česká mykologická společnost</a>`
 const over=(label,symbol)=>`<div class="eyebrow">${symbol?icon(symbol):$('.titleBlock .blaze').outerHTML}${label}</div>`
 const menuItem=(action,label,symbol,key='')=>button(action,icon(symbol)+label+(key?'<small>'+key+'</small>':''),'menuItem')
-let origin='',detailOrigin='',scrollAt=0
+const homeButton=()=>button('home',icon('steps')+'Hlavní menu','textBtn')
+let origin=''
 let atlasIndex=0
 const journalPages=new Set(['atlas','detail','map'])
 
@@ -421,15 +423,9 @@ modal.addEventListener('cancel',e=>{e.preventDefault();back()})
 modal.addEventListener('click',e=>{if(e.target===modal&&page!=='finish')back()})
 function back(){
   if(page==='finish'){goHome();return}
-  if(page==='detail'){
-    if(detailOrigin==='inspect')inspect()
-    else{basket(true);$('.contents').scrollTop=scrollAt}
-    return
-  }
-  if(page==='month'){if(trip?.done)finish();else settings();return}
-  if(page==='settings'){pause();return}
-  if(page==='help'&&origin==='settings'){settings();return}
-  if(['atlas','map','basket'].includes(page)&&origin==='pause'){pause();return}
+  if(page==='detail'){inspect();return}
+  if(page==='month'&&origin==='finish'){finish();return}
+  if(['atlas','map','basket','help'].includes(page)&&origin==='pause'){pause();return}
   close()
 }
 function pause(){
@@ -437,51 +433,34 @@ function pause(){
   const place=district(player.x,player.z)+' · '+months[trip.month]
   show('pause',`<section class="trailText">
     ${over(place)}${heading('Pauza')}
+    <div class="row decisions">${button('resume','Pokračovat '+icon('arrow'),'primary')}</div>
     <div class="menuList">
       ${menuItem('basket','Košík','basket','B')}
       ${menuItem('atlas','Atlas hub','book','H')}
       ${menuItem('map','Mapa','map','M')}
-      ${menuItem('settings','Nastavení','settings')}
+      ${menuItem('photo','Fotorežim','camera','P')}
     </div>
-    <div class="row decisions">${button('resume','Pokračovat '+icon('arrow'),'primary')}</div>
-  </section>`,'single')
-}
-function settings(){
-  show('settings',`<section class="trailText">
-    ${over('Pauza')}${heading('Nastavení')}
-    <div class="menuList">
-      ${menuItem('photo','Fotorežim','look','P')}
-      ${menuItem('guide',trip.basket.length>=GOAL?'Směr zpět':guide?'Skrýt šipku':'Najít houbu','compass','R')}
-      ${menuItem('help','Jak hrát','help')}
-      ${menuItem('month','Nová výprava','tree')}
-      ${menuItem('home','Uložit a vrátit se do menu','steps')}
+    <div class="row menuLinks">
+      ${button('help',icon('help')+'Jak hrát','textBtn')}
+      ${homeButton()}
     </div>
-    <div class="row decisions">${button('close','Zpět','primary')}<button data-do="sound"></button><button data-do="full"></button></div>
-  </section>`,'single')
+  </section>${home.querySelector('.corner').outerHTML}`,'single',false)
   updateButtons()
 }
 function help(){
   origin=page
   show('help',`<div class="padded">
-    ${over('Průvodce výpravou')}
-    ${heading('Jak hrát')}
-    <p>Najdi <strong>šest jedlých hub</strong> a vrať se k rozcestníku U Tří smrků. Na cestu máš tolik času, kolik chceš.</p>
-    <div class="tips">
-      <section>${icon('tree')}<div><h3>Všímej si stromů</h3><p>Kozák potřebuje břízu, klouzek borovici. V atlasu se dozvíš, kde a kdy který druh hledat. Jiný měsíc vybereš v pauze přes Nastavení a Novou výpravu.</p></div></section>
-      <section>${icon('look')}<div><h3>Prohlédni si nález</h3><p>Namiř bílou tečku na houbu. Až se změní v kroužek, stiskni E. Můžeš také kliknout přímo na klobouk či třeň. V detailu ji otoč, prohlédni si třeň i spodek klobouku a zkus určit druh. Volbou „Do košíku“ ji odřízneš nožem. Mladé a napadené plodnice nech v lese. Nejedlé i jedovaté houby se ti zapíšou do atlasu.</p></div></section>
-    </div>
-    <h3>Ovládání</h3>
+    ${over('Průvodce výpravou')}${heading('Jak hrát')}
+    <p>Nasbírej šest jedlých hub a vrať se k rozcestníku U Tří smrků. Čas tě netlačí.</p>
     <div class="keys">
-      <div><kbd>WASD</kbd> Chůze</div><div><kbd>Shift</kbd> Rychlá chůze</div>
-      <div><kbd>C</kbd> Dřep s nožem</div><div><kbd>E</kbd> Prozkoumat</div>
-      <div><kbd>M</kbd> Mapa</div><div><kbd>H</kbd> Atlas hub</div>
-      <div><kbd>R</kbd> Nápověda</div><div><kbd>B</kbd> Košík</div>
-      <div><kbd>Tab</kbd> Nabídka</div><div><kbd>Esc</kbd> Pauza</div><div><kbd>P</kbd> Fotorežim</div>
+      <div><kbd>WASD</kbd> Chůze</div><div><kbd>E</kbd> Prozkoumat</div>
+      <div><kbd>Shift</kbd> Zrychlit</div><div><kbd>C</kbd> Dřep</div>
+      <div><kbd>B</kbd> Košík</div><div><kbd>H</kbd> Atlas hub</div>
+      <div><kbd>M</kbd> Mapa</div><div><kbd>R</kbd> Najít houbu</div>
+      <div><kbd>P</kbd> Fotorežim</div><div><kbd>Esc</kbd> Pauza</div>
     </div>
-    <p>Ve fotorežimu skryješ ovládání. Kolečkem přiblížíš scénu a klávesou Enter uložíš snímek. Klepnutím do obrazu nebo klávesou P se vrátíš do hry.</p>
-    <p>Rozhlížej se tažením nebo šipkami. Na telefonu se pohybuj páčkou vlevo a pohled měň druhým prstem. V nastavení zvol „Najít houbu“ nebo stiskni R. Zlatá šipka ukazuje směr k nálezu, po šesté houbě k rozcestníku. Klepnutím na šipku spustíš automatickou chůzi. Chůzi můžeš kdykoli přerušit.</p>
     ${warn()}
-    ${button('close','Rozumím','primary')}
+    ${button('close','Zpět','primary')}
   </div>`,'medium')
 }
 function atlasForms(id,condition){
@@ -507,20 +486,6 @@ function atlas(){
 function atlasEntry(index){
   atlasIndex=(index+species.length)%species.length
   detail(species[atlasIndex].id)
-}
-function fillImages(){
-  const list=Array.from(sheet.querySelectorAll('[data-model]'))
-  function next(){
-    const el=list.shift()
-    if(!el?.isConnected)return
-    try{
-      const img=new Image(),f=el.hasAttribute('data-find')?world.finds[el.dataset.find]:null
-      img.alt='';img.src=thumbnail(el.dataset.model,f?.variant,f?.condition,f?.taken);el.appendChild(img)
-    }
-    catch{el.textContent=''}
-    if(list.length)requestAnimationFrame(next)
-  }
-  requestAnimationFrame(next)
 }
 // Keep the full entry visible. Use the largest spacing that fits the page
 // and reduce text size only if the tightest layout still needs more room.
@@ -559,9 +524,9 @@ window.addEventListener('resize',refitAtlas)
 document.fonts.addEventListener('loadingdone',refitAtlas)
 function detail(id,condition='normal',find=null){
   const s=byId[id]
-  const label=find?(find.taken?'Z košíku':'Nález')+' · '+weight(find.weight):'Atlas hub'
+  const label=find?'Nález · '+weight(find.weight):'Atlas hub'
   const variant=condition==='mold'?'<span class="badge poison">Napadená · nesbírat</span>':condition==='young'&&s.kind==='jedlá'?'<span class="badge bitter">Nechat dorůst</span>':badge(s)
-  const nav=find?button('close',find.taken?'Zpět ke košíku':'Zpět k nálezu','outline'):`<div class="pager">
+  const nav=find?button('close','Zpět k nálezu','outline'):`<div class="pager">
     <button data-do="prev" ${species.length<2?'disabled':''} aria-label="Předchozí druh">${icon('prev')}</button>
     <span>${atlasIndex+1} / ${species.length}</span>
     <button data-do="next" ${species.length<2?'disabled':''} aria-label="Další druh">${icon('next')}</button>
@@ -570,7 +535,7 @@ function detail(id,condition='normal',find=null){
   const warning=id==='babka'&&condition==='mold'?'':s.caution
   show(find?'detail':'atlas',`${viewer(find?'':atlasForms(id,condition))}<section class="leaf description">
     <div class="prose">
-      <header>${over(label,find?.taken?'basket':'book')}</header>
+      <header>${over(label,'book')}</header>
       <div class="caption">
         ${heading(s.name)}
         <div class="latin">${s.latin} ${variant}</div>
@@ -595,11 +560,6 @@ function detail(id,condition='normal',find=null){
   </section>`)
   fitAtlasPage()
   mountModel(id,find?.variant??(condition==='normal'?0:391),condition,find?.taken)
-}
-function openFind(f){
-  detailOrigin=page
-  scrollAt=$('.contents')?.scrollTop||0
-  detail(f.id,f.condition,f)
 }
 function choices(s){
   const families=[['smrk','hnedy','zluc','klouzek','babka'],['liska','liskovka','kremenac'],['tygrovana','zelena','cervena','bedla'],['kremenac','kozak','hnedy','smrk']]
@@ -666,64 +626,52 @@ function completePick(){
   scoreUntil=clock+2
   chime();updateScore();save();close();render(0)
 }
-function basket(expanded=false){
-  if(page!=='detail')origin=page
+function basket(){
+  origin=page
   const picked=trip.basket.map(i=>world.finds[i]),n=picked.length
   const count=n<=GOAL?n+' ze '+GOAL:n+' hub'
   show('basket',`<section class="trailText">
     ${over('Na výpravě','basket')}${heading('Můj košík')}
     <p class="meta">${count} · ${weight(total())}</p>
-    ${n?`<div class="contents" id="findList" hidden></div>`:'<p>První houby hledej pod smrky vlevo od cesty.</p>'}
-    <div class="row decisions">${button('resume','Zpět do lesa','primary')}
-    ${n?'<button data-do="contents" aria-expanded="false" aria-controls="findList">Co je uvnitř?</button>':''}</div>
+    ${n?'':'<p>První houby hledej pod smrky vlevo od cesty.</p>'}
+    <div class="row decisions">${button('close',origin==='pause'?'Zpět do pauzy':'Zpět do lesa','primary')}</div>
   </section><div class="wickerView">
     <canvas id="wicker" aria-label="Košík s úlovky. Táhni pro otočení, dvojklikem obnov pohled."></canvas>
     ${n>12?'<small>V košíku vidíš posledních 12 nálezů.</small>':''}
   </div>`,'paired')
   releaseBasket=mountBasket($('#wicker'),picked)
-  if(expanded)toggleContents()
-}
-function toggleContents(){
-  const list=$('.contents'),b=$('[data-do="contents"]')
-  if(!list.hasChildNodes()){
-    list.innerHTML=trip.basket.slice().reverse().map(i=>{
-      const f=world.finds[i]
-      return button('specimen',`<span class="mini" data-model="${f.id}" data-find="${i}"></span>
-        <span><strong>${byId[f.id].name}</strong><small>${conditions[f.condition].name} · ${under[f.host]}</small></span><span>${weight(f.weight)}</span>`,'basketEntry',i)
-    }).join('')
-    fillImages()
-  }
-  list.hidden=!list.hidden
-  b.setAttribute('aria-expanded',String(!list.hidden))
-  b.textContent=list.hidden?'Co je uvnitř?':'Skrýt přehled'
 }
 function map(){
   origin=page
+  const searching=guide&&guide!==sign
   const bearing=['S','SV','V','JV','J','JZ','Z','SZ'][(Math.round(player.yaw*4/Math.PI)%8+8)%8]
   show('map',`<div class="mapPage"><canvas id="chart" aria-label="Poloha hráče, výchozí rozcestník a hlavní porosty"></canvas></div>
   <section class="leaf map">
     ${over(months[trip.month]+' · směr '+bearing,'pin')}
     ${heading(district(player.x,player.z))}
-    <div class="legend"><span>Ty</span><span>U Tří smrků</span>${guide&&guide!==sign?'<span>Nález</span>':''}</div>
+    <div class="legend"><span>Ty</span><span>U Tří smrků</span>${searching?'<span>Nález</span>':''}</div>
     <div class="row decisions">
-      ${button('return',icon('compass')+'Navést zpět','primary')}
-      ${button('close','Zavřít mapu','textBtn')}
+      ${trip.basket.length<GOAL?button('mapguide',searching?icon('close')+'Skrýt šipku':icon('look')+'Najít houbu','textBtn'):''}
+      ${button('return',icon('compass')+'Zpět k rozcestníku','textBtn')}
     </div>
-    ${trip.basket.length<GOAL?button('mapguide',guide&&guide!==sign?'Skrýt nápovědu':'Poradit s hledáním','textBtn'):''}
   </section>`)
   drawMap($('#chart'),world,player,guide)
 }
 function chooseMonth(){
+  origin=page
   show('month',`<div class="padded">
     ${over('Nová výprava')}${heading('Kdy vyrazíš?')}
-    <p>Období určí, které houby můžeš potkat. Stromy i místa nálezů se při nové výpravě změní.</p>
-    <div class="monthGrid">${months.slice(6,12).map((m,i)=>{
-      const count=species.filter(s=>s.months[0]<=i+6&&s.months[1]>=i+6).length
-      return button('new',m+'<small>'+count+' druhů</small>','outline',i+6)
+    <div class="monthGrid" role="radiogroup" aria-label="Měsíc výpravy">${months.slice(6,12).map((m,i)=>{
+      const month=i+6
+      const count=species.filter(s=>s.months[0]<=month&&s.months[1]>=month).length
+      return `<label><input type="radio" name="month" value="${month}" ${month===9?'checked':''}>${m}<small>${count} druhů</small></label>`
     }).join('')}</div>
-    ${!trip.done?'<p class="caution">Výběrem měsíce nahradíš rozehranou výpravu. Záznamy v atlasu zůstanou.</p>':''}
-    ${button('close','Zpět','textBtn')}
-    </div>`,'narrow')
+    ${saved?'<p class="caution">Nová výprava nahradí rozehranou.</p>':''}
+    <div class="row decisions">
+      ${button('new',saved?'Nahradit a vyrazit':'Vyrazit','primary')}
+      ${button('close','Zpět','textBtn')}
+    </div>
+  </div>`,'narrow')
 }
 function finish(){
   const answers=Object.entries(trip.answers),correct=answers.filter(([id,answer])=>world.finds[id].id===answer).length
@@ -735,21 +683,21 @@ function finish(){
   show('finish',`<section class="trailText">
     ${over('U Tří smrků')}${heading('Výprava splněna')}
     <p class="meta">${trip.basket.length} hub · ${weight(total())}</p>
-    <div class="results" id="stats" hidden>
+    <div class="results">
       <span>Správně určeno <b>${correct} z ${answers.length}</b></span>
       <span>Druhů v atlasu <b>${history.seen.length} z ${species.length}</b></span>
       <span>Největší úlovek · ${byId[largest.id].name} <b>${weight(largest.weight)}</b></span>
       <span>Nejlepší košík <b>${weight(history.record)}</b></span>
       <span>Hotové výpravy <b>${history.trips}</b></span>
     </div>
-    <div class="row decisions">${button('month','Další výprava','primary')}
-      <button data-do="stats" aria-expanded="false" aria-controls="stats">Výsledky</button></div>
-    ${button('home','Hlavní menu','textBtn')}
+    <div class="row decisions">
+      ${button('month','Nová výprava','primary')}
+      ${homeButton()}
+    </div>
   </section>`,'single',false)
 }
 function more(action,value){
   switch(action){
-    case 'settings':settings();break
     case 'variant':{
       const scroll=$('.description').scrollTop,bookScroll=modal.scrollTop
       detail(...value.split('/'))
@@ -759,14 +707,11 @@ function more(action,value){
     }
     case 'prev':atlasEntry(atlasIndex-1);break
     case 'next':atlasEntry(atlasIndex+1);break
-    case 'readFind':openFind(chosen);break
-    case 'specimen':openFind(world.finds[+value]);break
-    case 'contents':toggleContents();break
-    case 'stats':
+    case 'readFind':detail(chosen.id,chosen.condition,chosen);break
     case 'clue':{
-      const section=$('#'+action)
+      const section=$('#clue')
       section.hidden=!section.hidden
-      sheet.querySelector('[data-do="'+action+'"]').setAttribute('aria-expanded',String(!section.hidden))
+      sheet.querySelector('[data-do="clue"]').setAttribute('aria-expanded',String(!section.hidden))
       break
     }
     case 'return':
@@ -777,7 +722,7 @@ function more(action,value){
     case 'guess':guess(value);break
     case 'pick':pick();break
     case 'month':chooseMonth();break
-    case 'new':begin(null,+value);break
+    case 'new':begin(null,+$('.monthGrid input:checked').value);break
     case 'mapguide':close();if(guide===sign)guide=null;guideToFind();break
   }
 }
