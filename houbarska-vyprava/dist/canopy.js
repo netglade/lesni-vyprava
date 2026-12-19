@@ -85,30 +85,37 @@ function floorBelow(p,a,len,margin){
   return elevation(x,z)+(pathDist(x,z)<.81+margin?2.12:.35)+margin*.32
 }
 
-// Spruce whorls spread in broad fans. Older ribs dip a little near the
-// trunk, then recover towards the light. The short laterals follow that
-// slope with their own small deviations and a shallower bend.
+// Close up the whorls towards the top, reducing the effects of wind,
+// missing limbs and uneven growth. A snapped crown retains its old spread.
 function spruce(s){
   const {t:{h,r},at,low,phase,rnd,crown,fir,young,light,wind,leaf}=s
   const spread=min(3.92,.49+.234*h)*(.72+.38*rnd())*s.width
   const broken=s.t.growth?.broken
-  const levels=young?5+floor(3*rnd()):min(11,7+floor(h*.18+1.39*rnd()))
+  const baseLevels=young?5+floor(3*rnd()):min(11,7+floor(h*.18+1.39*rnd()))
+  const levels=broken?baseLevels:young?Math.round(5.5+h*.48):baseLevels+2
   const weight=.043+.124*rnd(),sweep=.065+.183*rnd(),taper=.55+.47*rnd()
   const gap=rnd()*turn,scar=rnd()<.48?.46+.56*rnd():0
+  const gapLimit=broken?.61:young?0:.32
   let az=phase
   for(let i=0;i<levels;i++){
     const u=i/levels,v=mix(low,broken?.91:1,u)
-    const n=3+floor(3.15*rnd())
-    const tier=spread*(1-u*(broken?.67:1))**taper*(.89+.24*rnd())
+    const regularity=broken?0:young?.87+.12*u:min(1,.26+u*1.42)
+    const upper=broken?0:min(1,max(0,(u-.37)*1.8))
+    const available=3+floor(3.15*rnd())
+    const n=!broken&&(young||u>.35)?5:available
+    const exponent=mix(taper,young?.91:.86,regularity)
+    const radius=spread*(1-u*(broken?.67:1))**exponent*mix(.89+.24*rnd(),1,regularity)
+    const tier=radius*(broken?1:young?1.07:1+.16*upper)
     az+=.51+2.6*rnd()
     for(let j=0;j<n;j++){
-      const a=az+turn*(j+rnd()*.67)/n
-      if(u<.61&&cos(a-gap)>1-.32*scar&&rnd()<.74)continue
-      let ray=tier*(.79+.41*rnd())*(1+(.18+s.bias)*cos(a-wind))
+      const a=az+turn*(j+.335+(rnd()-.5)*(.67-.49*regularity))/n
+      if(u<gapLimit&&cos(a-gap)>1-.32*scar&&rnd()<.74)continue
+      const extent=(broken?.995:1)+(.41-.325*regularity)*(rnd()-.5)
+      let ray=tier*extent*(1+(.18+s.bias)*(1-.9*regularity)*cos(a-wind))
       const weightHere=min(1,(v*h-.62)/max(ray,1))
       const sag=weightHere*weight*(1-u)**1.68*(young?.43:1)
-      const curve=(rnd()-.5)*.64,raise=.011+u*.285+.062*rnd()
-      const p=at(v+(.55*rnd()-.22)*(1-low)/levels)
+      const curve=(rnd()-.5)*(.64-.38*regularity),raise=.011+u*.285+.062*rnd()+upper*.048
+      const p=at(v+(.55*rnd()-.22)*(1-low)/levels*(1-.75*regularity))
       const lowBranch=v*h<6.56
       if(lowBranch){
         const ground=max(floorBelow(p,a,.63*ray,.75),floorBelow(p,a+curve*.48,ray*1.14,.86))
@@ -124,26 +131,38 @@ function spruce(s){
         bough(s,[p,q,e],[w,w*.54,.0031],3)
       const lightHere=light*(.74+.28*u+.17*rnd())
       const c=[.78*lightHere,.962*lightHere,.98*lightHere]
-      const count=young?4:u<.55?6+floor(rnd()*2.2):4
+      const count=young||u>=.55?4:(broken?6:5)+floor(rnd()*2.2)
+      const offset=sin(3*a+v*13)
+      const start=broken?(lowBranch?.56:.35)+.14*offset:(lowBranch?.46:.28)+.11*offset
       for(let k=0;k<count;k++){
         const side=k%2?1:-1,t=(k+.22+.55*rnd())/count
-        const start=(lowBranch?.56:.35)+.14*sin(3*a+v*13)
         const base=t<.36?branch(0,start+(1-start)*t/.36):
           u>=.56?branch(1,(t-.36)/.64):t<.69?branch(1,(t-.36)/.33):branch(2,(t-.69)/.31)
         const d=a+curve+side*(.81+.47*rnd())*(1-.38*t)
         let len=ray*(.35+.19*rnd())*(1.12-.46*t)
         if(!lowBranch)len*=.893+.315*leaf()
-        const slope=.195*u-.035-sag*.66-.115*rnd()+.094*t
+        const relaxed=.195*u-.035-sag*.66-.115*rnd()+.094*t
+        // Let older side shoots hang below their supporting bough,
+        // keeping the low shoots near the trail almost horizontal.
+        const weightOfShoot=(.62+.38*sin(phase+2.7*a+k*3.71))*(1-.64*t)
+        const height=base.y-s.t.y
+        const clearance=min(1,max(0,young?height-1.18:(height-3.1)*.49))
+        const trail=broken?0:clearance*(1-.86*u*u)*(young?.55:1)
+        const bendDown=trail*(.115+.63*weightOfShoot)
+        const slope=relaxed-bendDown
         if(lowBranch){
           const room=base.y-floorBelow(base,d,len,.55*len)
           len=min(len,max(.24*len,room/(.58-slope)))
         }
         const dy=len*slope
-        const bank=rnd(),twist=side*(.18+.41*rnd()),bow=-len*(.014+.039*rnd())
+        const bank=rnd(),twist=side*(.18+.41*rnd()),bow=len*(-.014-.039*rnd()+.167*bendDown)
         const roll=side*(bank-.43)*(lowBranch?1.14:1.52)
         const w=len*(.46+.085*rnd())
         const show=lowBranch||k===0||k===count-1||leaf()<fullness(s,base)+.074
-        if(show)crown.spray(0,base,d,len,dy,w,bow,roll,c,twist)
+        if(show){
+          if(young&&height>2.65&&k%2)fir.add('tip',base,d,len,dy,w,bow,roll,c,twist)
+          else crown.spray(0,base,d,len,dy,w,bow,roll,c,twist)
+        }
         if(u>.77)continue
         const fringe=young||u>.53?1:1+floor(2.19*rnd())
         for(let m=0;m<fringe;m++){
@@ -152,28 +171,56 @@ function spruce(s){
           const axis=tip(base,d,len*f,dy*f+bow*bowAt)
           const stem=tip(axis,d+PI*.5,bowAt*twist*len*.15,0)
           const l=len*(.38+.49*rnd())*(1.21-.49*u)
-          const run=l*(.49+.32*rnd())
+          const curtain=trail*(.34+.75*(.5+.5*cos(d*7+phase+k*3.87+m*2.7)))*(1-.44*f)
+          const run=l*(.49+.32*rnd()),reach=run*(1-.5*curtain)
           const dip=sweep*(1-u)*weightHere*(1.16-.74*f)
-          let drop=run*(dip+.23*(rnd()-.49)-.52*slope)
+          let drop=run*(dip+.23*(rnd()-.49)-.52*slope)+curtain*l*.79
           const vigor=rnd(),direction=d+side*(.26+rnd())
           if(lowBranch){
-            const floorY=floorBelow(stem,direction,run,.32*l)
+            const floorY=floorBelow(stem,direction,reach,.32*l)
             drop=min(drop,max(.05*l,stem.y-floorY-.27*l))
           }
           const bank=(rnd()-.5)*.81,hue=tint(c,.87+.19*rnd())
-          if(show)fir.add(lowBranch?'pendant':'tip',stem,direction,run,-drop,l*(.28+vigor*.11),
+          const kind=lowBranch&&(!young||height<2.8)?'pendant':'tip'
+          if(show)fir.add(kind,stem,direction,reach,-drop,l*(.28+vigor*.11),
             -.034*run,bank,hue,0,f*min(1,hypot(len,dy))*.52)
         }
       }
-      const len=ray*(.24+.17*rnd())
+      const len=ray*(.325+(.17-.115*regularity)*(rnd()-.5))
       crown.spray(0,e,a+curve,len,len*(.088+.27*u),len*.51,.023*len,rnd()-.5,c,curve)
     }
   }
-  if(broken)return
-  for(let i=0;i<8;i++){
-    const a=az+i*2.39
-    fir.add('tip',at(.95+i*.006),a,.29-.031*i,h*(.057-.005*i),.138-.012*i,0,.5*sin(a),[.84,1.04,.89])
+  if(!broken)spruceTop(s,levels,spread,az)
+}
+
+// Short shoots between whorls soften the gaps. The two smallest whorls
+// and the upright leader scale with this tree's final year of growth.
+function spruceTop({t,young,light,phase,at,low,fir},levels,spread,az){
+  const last=(1-low)/levels,h=t.h
+  const count=young?5:4
+  for(let i=0;i<levels-1;i++){
+    const u=(i+.49)/levels
+    const l=spread*(1-u)**(young?.92:.89)
+    const v=mix(low,1,u)
+    for(let j=0;j<count;j++){
+      const a=phase+i*2.09+j*turn/count+.15*sin(i*1.24+j*4.3)
+      const station=v+(.134*sin(a*2.99)+.086*cos(5.1*j))*last
+      const origin=at(station)
+      const len=l*(.68+.13*sin(3.43*a+phase))*(young?1.06:1)
+      const dy=len*(.085+.28*u+.095*cos(1.34*a)-.1*(1-u)**2)
+      const k=light*(.65+.24*u+.07*cos(a*6.86))
+      if(origin.y-t.y<4.2&&floorBelow(origin,a,len,.61*len)>origin.y-.42*len)continue
+      fir.add('tip',origin,a,len,dy,.45*len,-.04*len,.69*cos(a*3.4),[.78*k,.962*k,.98*k],.28*sin(a))
+    }
   }
+  const crownWidth=spread*levels**-(young?.91:.86)
+  for(let i=0;i<7;i++){
+    const a=az+i*2.39
+    const lower=i<4,u=lower?.53-.012*i:.24-.012*(i-4)
+    fir.add('tip',at(1-u*last),a,crownWidth*(lower?.66:.31),h*last*(lower?.22:.13),
+      crownWidth*(lower?.29:.12),.002,.38*sin(a),[.84,1.04,.89])
+  }
+  fir.add('tip',at(1-.38*last),az,.015*last*h,.45*last*h,.085*last*h,0,0,[.89,1.065,.89])
 }
 
 // Scots pine keeps lengths of bare, crooked wood between flattened groups

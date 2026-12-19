@@ -43,6 +43,9 @@ export function sprigModel(kind,pine,variant){
   const tip=kind==='tip',young=kind==='young',outer=kind==='outer'
   const full=kind==='lower'||kind==='pendant'
   const pendant=kind==='pendant'
+  // On fine spruce shoots the last half of the woody rib tapers to a
+  // point beneath the needles. One straight fan follows the same chord.
+  const fine=!pine&&(tip||kind==='upper')
   // A solid taper keeps the silhouette intact when sighting down a branch.
   function rib(){
     if(sapling){
@@ -61,6 +64,11 @@ export function sprigModel(kind,pine,variant){
       return
     }
     for(let i=0;i<3;i++){
+      if(fine&&i===2){
+        const end=vertex(1,vec(),vec(1,0,0),-1,1,1.02,1)
+        faces.push(end-3,end-2,end,end-2,end-1,end,end-1,end-3,end)
+        break
+      }
       const t=i*.5,r=(pine?.0105:.0085)*(1-.83*t)
       for(let j=0;j<3;j++){
         const a=j*2*PI/3,n=vec(0,cos(a),sin(a))
@@ -106,15 +114,15 @@ export function sprigModel(kind,pine,variant){
     // side shoots and a lighter, more upright terminal bud.
     const count=9+variant%3
     for(let i=0;i<count;i++){
-      const t=.054+(i+.72*rnd())*.779/count
+      const t=.035+(i+.75*rnd())*.793/count
       const side=i%2?-1:1,profile=.65+.35*sin(t*3.86)
       const reach=(.193+.178*rnd())*profile
-      const span=(.156+.221*rnd())*profile*side
-      const rise=(rnd()-.43)*.126+.052*t
+      const span=(.176+.196*rnd())*profile*side
+      const rise=(rnd()-.46)*.26+.034*t-.032
       shoot(t,vec(reach,rise,span),(.065+.028*rnd())*profile,2)
     }
-    shoot(.09,vec(.51,0,0),.054,3,3,true,.60)
-    shoot(.5,vec(.556,.052,0),.099,3,4,true)
+    shoot(.09,vec(.51,0,0),.054,2,3,true,.60)
+    shoot(.5,vec(.556,.052,0),.099,2,4,true)
   }else if(tip&&pine){
     shoot(0,vec(1,0,0),.397,2,4,true)
   }else if(tip||pendant){
@@ -125,10 +133,10 @@ export function sprigModel(kind,pine,variant){
       const l=.305+.34*rnd()-.115*t
       shoot(t,vec(l,(rnd()-.5)*.19,(i%2?-1:1)*(.084+.205*rnd())),.103,pendant?2:1)
     }
-    shoot(.5,vec(.55,0,0),.092,2,3,true)
+    shoot(.5,vec(.55,0,0),.092,fine?1:2,3,true)
   }else{
     rib()
-    const count=pine?(outer?5:young?5:8):(outer?6:full?13:10)
+    const count=pine?(outer?5:young?5:8):(outer?6:full?13:8)
     for(let i=0;i<count;i++){
       // Pine buds break in small whorls near last year's growth tips.
       const t=pine?(i<3?.231:i<6?.505:.725)+.182*rnd():.045+(i+.83*rnd())*.79/count
@@ -145,7 +153,7 @@ export function sprigModel(kind,pine,variant){
         shoot(t,vec(l,fall,span),(.077+.038*rnd())*k,full?2:1)
       }
     }
-    shoot(.5,vec(.567,0,0),pine?.18:.10,2,3,true)
+    shoot(.5,vec(.567,0,0),pine?.18:.10,fine?1:2,3,true)
   }
   const g=new T.InstancedBufferGeometry()
   for(const [name,array,size] of [['position',pos,3],['normal',norm,3],['uv',uv,2],

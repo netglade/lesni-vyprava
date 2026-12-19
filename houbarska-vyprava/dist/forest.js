@@ -157,7 +157,7 @@ function terrain(scene,mat,trees){
 export function sapling(chunk,x,z,h,bearing,rnd,shade){
   const pine=area(x,z)==='borovice',y=height(x,z),b=pine?chunk.pine:chunk.fir
   const scale=pine?.22+h*.286:Math.min(.22+h*.286,.477*h),branches=27+Math.floor(h*12)
-  const lean=(rnd()-.5)*.24,spread=.94+.2*sin(x*2+z),warm=.89+.16*cos(x+z*2)
+  const lean=(rnd()-.5)*.24
   const stem=u=>{
     const f=pine?0:.0069*h*sin(u*PI)
     return vec(x+lean*u+f*sin(8*u+bearing),y-.04+(h+.04)*u,z+f*cos(6*u+bearing))
@@ -181,26 +181,61 @@ export function sapling(chunk,x,z,h,bearing,rnd,shade){
     }
   }
   shade.shadow(x,z,scale*1.41,.63)
-  for(let i=0;i<branches;i++){
-    // Keep the same four draws per branch so a new habit does not
-    // relocate the next tree or any of the neighbouring saplings.
-    const heading=rnd(),extent=rnd(),slope=rnd()
-    const tier=Math.floor(i/6),spur=i%6===5
-    const u=pine?i/branches:Math.min(.998,(tier*6+(spur?4.8:1.75)+.68*sin(tier*2.28+bearing))/branches)
-    const az=bearing+(pine?i*2.39+.38*heading:tier*2.39+(i%6)*TAU/5+.58*heading+(spur?.72:0))
-    const l=scale*spread*(.64+.66*extent)*(1.-u*.81)*(.94+.14*sin(u*25+bearing))*(spur&&!pine?.58:1)
-    const rise=l*(pine?u*.69-.12-slope*.28:u*.42-.045-slope*.13),w=l*.51
-    const py=y+h*(.12+.85*u+.012*sin(25*u+az))
-    const tint=.92+u*.36+rnd()*.22
-    const color=pine?[tint*.75,tint*.79,tint*.69]:[tint*.85*warm,tint*.95,tint*.92/warm]
-    const base=stem((py-y+.04)/(h+.04))
-    b.add('young',base,az,l,rise,w,-(pine?.087:.031)*l,.52*sin(az),color,.44*cos(az*2.3))
+  // Both species consume four draws per branch from the shared understory
+  // stream. Extra shoots between whorls must not move any neighbouring trees.
+  if(pine){
+    const spread=.94+.2*sin(x*2+z)
+    for(let i=0;i<branches;i++){
+      const heading=rnd(),extent=rnd(),slope=rnd(),u=i/branches
+      const az=bearing+(i*2.39+.38*heading)
+      const l=scale*spread*(.64+.66*extent)*(1-u*.81)*(.94+.14*sin(u*25+bearing))
+      const rise=l*(u*.69-.12-slope*.28)
+      const py=y+h*(.12+.85*u+.012*sin(25*u+az))
+      const tint=.92+u*.36+rnd()*.22
+      const base=stem((py-y+.04)/(h+.04))
+      b.add('young',base,az,l,rise,l*.51,-.087*l,.52*sin(az),[tint*.75,tint*.79,tint*.69],.44*cos(az*2.3))
+    }
+    return
   }
-  if(!pine){
-    const leader=Math.min(.122*h,.235)
-    b.add('young',stem(1.-leader/(h+.04)),bearing,.026*leader,
-      leader*1.14,.28*leader,0,.1,[1.15,1.28,1.03])
+  // Five main boughs share a height and a taper. Most of the variation
+  // lives at the foot of the crown so the tip narrows towards one bud.
+  const warm=.89+.16*cos(x+z*2)
+  const layers=Math.max(5,Math.round(branches/6.1))
+  const radius=Math.min(.39*h,.215+h*.28)*(.97+.095*sin(x*2+z))
+  const top=.924-.008*cos(bearing),whorl=5
+  const at=v=>stem((v*h+.04)/(h+.04))
+  const tint=k=>[k*.85*warm,k*.95,k*.92/warm]
+  for(let i=0;i<layers;i++){
+    const lo=Math.round(i*branches/layers),count=Math.round((i+1)*branches/layers)-lo
+    const t=i/(layers-1),u=.135+(top-.135)*(t+.04*t*(1-t)*sin(bearing))
+    const phi=bearing+i*2.08+.11*sin(1.7*i+bearing)
+    const reach=radius*((1-u)/.865)**.865*(1-.09*Math.exp(-t*16))
+    for(let j=0;j<count;j++){
+      const heading=rnd(),extent=rnd(),slope=rnd(),tone=rnd()
+      const secondary=j>=whorl
+      const a=phi+(j%whorl)*TAU/whorl+(heading-.5)*.24+(secondary?1.84:0)
+      const v=u+(.009-.004*t)*sin(2.4*a+11*t)+(secondary?.36*(1-u)/(layers-i):0)
+      const base=at(v)
+      const len=reach*(1+(extent-.5)*(.21-.12*t))*(secondary?.59:1)
+      const lift=.014+.54*t**1.42+(slope-.49)*.16+(secondary?.06:0)
+      const hue=.845+.29*u+.19*tone
+      b.add('young',base,a,len,len*(t<.5?Math.min(.19,lift):lift),len*(.544+.024*sin(a*3.1)),
+        -len*(.052+.06*(1-t)),.38*sin(a+1.6*i),tint(hue),.28*cos(a*2.3))
+    }
   }
+  // Shorter, shaded shoots fill gaps without widening the silhouette.
+  for(let i=0;i<layers-1;i++){
+    const t=(i+.45)/(layers-1),u=.135+(top-.135)*t,reach=radius*((1-u)/.865)**.895
+    for(let j=0;j<4;j++){
+      const a=bearing+2.08*i+.66+j*TAU/4
+      const base=at(u+.014*sin(a*7+i))
+      const len=reach*(.64+.13*cos(a*3+9*i)),rise=len*(.078+.29*t+.12*cos(a*4.3))
+      const hue=.77+.31*t+.065*sin(a*4.57)
+      b.add('tip',base,a,len,rise,len*.44,-.072*len,.52*cos(a*1.31),tint(hue),.32*sin(a*2.7))
+    }
+  }
+  const leader=h*(1-top)
+  b.add('young',at(top),bearing,.022*leader,leader*1.02,.21*leader,0,.1,[1.12,1.24,.98])
 }
 function understory(world,group,shade,rnd,cover){
   const obstacles=[...world.trees,...world.rocks,...world.finds.map(f=>({...f,r:f.scale*.24+.14})),{...start,r:2.9},{...sign,r:1.1}]

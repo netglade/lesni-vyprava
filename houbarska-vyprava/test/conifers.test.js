@@ -114,3 +114,28 @@ test('U smrčku zůstávají spodní větve téměř vodorovné a vrchol roste v
     assert.equal(rnd(),reference())
   }
 })
+
+test('Patra malých smrčků se plynule zužují a mezi nimi zůstávají kratší výhony',()=>{
+  for(const height of [.53,1.66,2.29,3.4,4.7])for(const seed of [123,4271,8188]){
+    const main=[],tips=[]
+    const fir={add(kind,p,a,len,rise){(kind==='young'?main:tips).push({y:p.y,len,rise})}}
+    sapling({fir,wood:new Batch(true)},-1.56,20.28,height,.7,random(seed),{shadow(){}})
+    const leader=main.pop()
+    assert.ok(leader.rise>10*leader.len&&leader.y+leader.rise>main[0].y+.85*height)
+    const groups=[]
+    for(const {y,len} of main){
+      const last=groups.at(-1)
+      if(!last||y-last.y>.02*height)groups.push({y,len,count:1})
+      else{last.len=Math.max(last.len,len);last.count++}
+    }
+    // Ignore isolated spurs between the main whorls.
+    const levels=groups.filter(g=>g.count>=4)
+    assert.ok(levels.length>=5&&tips.length>=3*(levels.length-1))
+    for(let i=1;i<levels.length;i++){
+      const lo=levels[i-1],hi=levels[i]
+      assert.ok(hi.len<lo.len*1.04)
+      assert.ok(tips.some(t=>t.y>lo.y&&t.y<hi.y&&t.len<lo.len))
+    }
+    assert.ok(levels.at(-1).len<.2*levels[0].len)
+  }
+})

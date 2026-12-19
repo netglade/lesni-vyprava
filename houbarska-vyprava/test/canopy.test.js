@@ -26,14 +26,14 @@ class Capture {
   spray(slot,p,a,length,rise,width,bow,roll,color,twist,tree){
     assert.ok(Number.isFinite(p.x+p.y+p.z+a+rise+length+width+bow+roll+twist)&&length>0&&width>0)
     assert.ok(color.every(Number.isFinite))
-    this.sprays.push({slot,p,length,rise,width,roll,tree})
+    this.sprays.push({slot,p,a,length,rise,width,roll,tree})
     this.triangles+=4
   }
 }
 
-function generate(type,h,seed=167){
+function generate(type,h,seed=167,growth){
   const x=17.4,z=-15.3,y=elevation(x,z)
-  const t={type,x,y,z,h,r:h*.021}
+  const t={type,x,y,z,h,r:h*.021,growth}
   const bufs=Array.from({length:4},()=>new Capture())
   const at=v=>new Vector3(x+.38*v,y+h*v,z+.19*v*v)
   canopy(t,...bufs,at,type==='borovice'?.6:.24,.52,random(seed),[1,.9,.8],.5)
@@ -55,19 +55,35 @@ test('Koruny používají větvení své dřeviny a samostatné koncové výhony
   }
 })
 
-test('Smrk nese téměř vodorovné postranní větévky a vzpřímenou špičku',()=>{
+test('Nad převislými větévkami se koruna smrku zužuje k jednomu vrcholovému výhonu',()=>{
+  const x=17.4,z=-15.3,y=elevation(x,z)
   for(const height of [6,17,23]){
     for(const seed of [167,891,514,2057]){
       const [,crown,fir]=generate('smrk',height,seed)
-      const laterals=fir.sprays.slice(0,-8)
-      for(const row of [crown.sprays,laterals]){
-        const flat=row.filter(s=>Math.abs(s.rise)<.35*s.length)
-        assert.ok(flat.length>.82*row.length)
-        assert.ok(row.some(s=>s.rise<0)&&row.some(s=>s.rise>0))
-      }
-      assert.ok(fir.sprays.slice(-8).every(s=>s.rise>s.length))
+      const flat=crown.sprays.filter(s=>Math.abs(s.rise)<.35*s.length)
+      assert.ok(flat.length>(height<9.5?.9:.65)*crown.sprays.length)
+      const hanging=fir.sprays.filter(s=>s.rise<-.5*s.length)
+      assert.ok(hanging.length>(height<9.5?.1:.55)*fir.sprays.length)
+      const leaders=fir.sprays.filter(s=>s.rise>5*s.length)
+      assert.equal(leaders.length,1)
+      assert.ok(leaders[0].p.y+leaders[0].rise>y+height)
+      // Measure the outline of the actual shoot ends relative to the bent trunk.
+      const tips=[...crown.sprays,...fir.sprays].map(({p,a,length,rise})=>{
+        const u=(p.y+rise-y)/height
+        const r=Math.hypot(p.x+length*Math.cos(a)-x-.38*u,p.z+length*Math.sin(a)-z-.19*u*u)
+        return {u,r}
+      })
+      const radius=lo=>Math.max(...tips.filter(t=>t.u>=lo&&t.u<lo+.1).map(t=>t.r))
+      const [lower,middle,top]=[.7,.8,.9].map(radius)
+      assert.ok(lower>middle&&middle>top&&top>0)
     }
   }
+})
+
+test('Smrk s ulomenou špičkou nedostane nový vrcholový výhon',()=>{
+  const [,crown,fir]=generate('smrk',17,891,{broken:true,dense:.4,edge:0})
+  assert.ok(crown.sprays.length>100)
+  assert.ok(fir.sprays.length>0&&fir.sprays.every(s=>s.rise<5*s.length))
 })
 
 test('Výhony vyrůstají podél celé větve a nesbíhají se do hvězdic',()=>{
