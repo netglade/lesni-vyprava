@@ -4,7 +4,7 @@ import {Scene,Raycaster,Vector3} from '../dist/vendor/three.module.min.js'
 import {generate,elevation,start,random,radius} from '../dist/ecology.js'
 import {wildlife} from '../dist/wildlife.js'
 
-const player=({x,z}=start)=>({x,z,yaw:-.065,y:elevation(x,z)+1.32})
+const player=()=>({...start,yaw:-.065,y:elevation(start.x,start.z)+1.32})
 function checkSquirrelRange(p,{x,z}){
   const d=Math.hypot(x-p.x,z-p.z)
   assert.ok(d>=7&&d<=9,`Veverka je ${d} m od hráče`)
@@ -24,22 +24,20 @@ test('Zvěř vzniká až při průchodu, klid, focení a sběr nespouštějí no
   assert.equal(scene.children.length,0)
 })
 
-test('Srnka, zajíc, veverka a pták překonají volný průsek, při focení zůstanou v klidu a nepřijímají zásahy',()=>{
+test('Srnka, zajíc a pták překonají volný průsek, při focení zůstanou v klidu a nepřijímají zásahy',()=>{
   const scene=new Scene(),w=generate(490123,9),p=player(),fauna=wildlife(scene,w,{})
-  for(const kind of ['deer','bird','hare','squirrel']){
+  for(const kind of ['deer','bird','hare']){
     let time=0
     const duration=fauna.preview(kind,p,time)
     assert.ok(duration>1&&duration<5)
     const animal=scene.children[0].children.find(node=>node.visible)
     if(kind!=='bird')assert.equal(animal.name,kind)
     const start=animal.position.clone()
-    if(kind==='squirrel')checkSquirrelRange(p,start)
     const frame=duration/121
     for(let i=1;i<=120;i++){
       fauna.move(p,time+=frame)
       animal.updateMatrixWorld(true)
       const {x,z}=animal.position
-      if(kind==='squirrel')checkSquirrelRange(p,animal.position)
       for(const tree of w.trees)assert.ok((tree.x-x)**2+(tree.z-z)**2>tree.r**2)
       if(i===60){
         const position=animal.position.clone()
@@ -58,7 +56,7 @@ test('Srnka, zajíc, veverka a pták překonají volný průsek, při focení z�
         })
       }
     }
-    assert.ok(animal.position.distanceTo(start)>(kind==='squirrel'?5.9:kind==='hare'?8.8:11))
+    assert.ok(animal.position.distanceTo(start)>(kind==='hare'?8.8:11))
     const visibility=animal.getObjectByProperty('isMesh',true).material.uniforms.visibility
     assert.equal(visibility.value,1)
     const end=animal.position.clone()
@@ -86,7 +84,7 @@ test('Srnka, zajíc, veverka a pták překonají volný průsek, při focení z�
   assert.equal(scene.children.length,0)
 })
 
-test('Při chůzi vpřed je veverka uprostřed přeběhu dobře vidět',()=>{
+test('Při chůzi vpřed je veverka během seběhu dobře vidět',()=>{
   const scene=new Scene(),p=player(),fauna=wildlife(scene,generate(5563,9),{})
   const dt=fauna.preview('squirrel',p,0)/60
   assert.ok(dt>0)
@@ -103,98 +101,89 @@ test('Při chůzi vpřed je veverka uprostřed přeběhu dobře vidět',()=>{
   fauna.dispose()
 })
 
-test('Veverka vyšplhá na kmen, otočí se, sleze hlavou dolů a pokračuje za hranici lesa',()=>{
+test('Veverka střídá seběh a výběh na jediný strom bez otočky ve výšce 4–5 m',()=>{
   const scene=new Scene(),p=player(),world=generate(5563,9),fauna=wildlife(scene,world,{})
-  const duration=fauna.preview('squirrel',p,0,true)
-  const animal=scene.getObjectByName('squirrel')
-  let time=0,up=false,down=false,top=0,host
-  for(let i=1;i<=480;i++){
-    const before=animal.position.clone()
-    fauna.move(p,time+=duration/480)
-    checkSquirrelRange(p,animal.position)
-    const {x,y,z}=animal.position
-    const h=y-elevation(x,z)
-    assert.ok(animal.position.distanceTo(before)<.12)
-    if(h<1)continue
-    const facing=new Vector3(1,0,0).applyQuaternion(animal.quaternion)
-    if(!host)host=world.trees.find(t=>Math.hypot(x-t.x,z-t.z)<t.r+.26)
-    assert.ok(host&&Math.hypot(x-host.x,z-host.z)<host.r+.45)
-    if(h<1.9&&y>before.y&&facing.y>.9)up=true
-    if(h<1.9&&y<before.y&&facing.y<-.9)down=true
-    if(!top){
-      const position=animal.position.clone(),orientation=animal.quaternion.clone()
-      for(let j=0;j<20;j++)fauna.move({...p,photo:true},time+=.1)
-      assert.deepEqual(animal.position,position)
-      assert.ok(animal.quaternion.equals(orientation))
-    }
-    top=Math.max(top,h)
-  }
-  assert.ok(up&&down&&top>2)
-  checkSquirrelRange(p,host)
-  assert.equal(animal.position.y,elevation(animal.position.x,animal.position.z))
-  for(let i=0;i<600&&animal.visible;i++)fauna.move(p,time+=.1)
-  assert.equal(animal.visible,false)
-  assert.ok(Math.hypot(animal.position.x,animal.position.z)>radius)
-  fauna.dispose()
-})
-
-test('Veverka sleze z prvního stromu, přeběhne k druhému a vyšplhá na něj',()=>{
-  const scene=new Scene(),p=player({x:1.9,z:26.15}),world=generate(5563,9),fauna=wildlife(scene,world,{})
-  const duration=fauna.preview('squirrel',p,0,'pair')
-  const animal=scene.getObjectByName('squirrel')
-  const height=()=>animal.position.y-elevation(animal.position.x,animal.position.z)
-  const host=()=>world.trees.find(t=>Math.hypot(t.x-animal.position.x,t.z-animal.position.z)<t.r+.35)
-  const first=host()
-  assert.ok(first&&height()>2)
-  checkSquirrelRange(p,first)
-  checkSquirrelRange(p,animal.position)
-  let time=0,landed=false,second,ran=0
-  for(let i=1;i<=600;i++){
-    const before=animal.position.clone(),dt=duration/600
-    fauna.move(p,time+=dt)
-    checkSquirrelRange(p,animal.position)
-    const {x,y,z}=animal.position
-    assert.ok(animal.position.distanceTo(before)<.12)
-    if(height()===0&&!second){
-      if(landed){
+  for(const down of [true,false]){
+    const duration=fauna.preview('squirrel',p,0)
+    assert.ok(duration>2&&duration<5)
+    const animal=scene.getObjectByName('squirrel')
+    const visibility=animal.getObjectByProperty('isMesh',true).material.uniforms.visibility
+    let time=0,host,top=0,ran=0,paused=false
+    const dt=duration/480
+    for(let i=0;i<480;i++){
+      const before=animal.position.clone()
+      if(i)fauna.move(p,time+=dt)
+      const {x,y,z}=animal.position
+      assert.ok(animal.visible&&animal.position.distanceTo(before)<.06)
+      checkSquirrelRange(p,animal.position)
+      const h=y-elevation(x,z)
+      if(!i)assert.equal(h>4,down)
+      if(h===0&&i&&before.y===elevation(before.x,before.z)){
         const speed=Math.hypot(x-before.x,z-before.z)/dt
         assert.ok(speed>=3.2*1.15&&speed<=4.2*1.15)
         ran+=speed*dt
       }
-      landed=true
-    }
-    if(height()>1.1&&!second){
+      if(h<1)continue
+      if(!host)host=world.trees.find(t=>Math.hypot(x-t.x,z-t.z)<t.r+.45)
+      assert.ok(host&&Math.hypot(x-host.x,z-host.z)<host.r+.45)
       const facing=new Vector3(1,0,0).applyQuaternion(animal.quaternion)
-      if(!landed&&y<before.y)assert.ok(facing.y<-.9)
-      if(landed&&height()>2&&y>before.y){
-        second=host()
-        assert.ok(second&&second!==first&&facing.y>.9)
+      assert.ok((down?-1:1)*facing.y>.7)
+      if(i)assert.ok(down?y<=before.y:y>=before.y)
+      top=Math.max(top,y-host.y)
+      if(!paused&&h>2&&h<3){
+        const position=animal.position.clone(),orientation=animal.quaternion.clone()
+        fauna.move({...p,photo:true},time+=.1)
+        fauna.move(p,time+=.1,true)
+        assert.deepEqual(animal.position,position)
+        assert.ok(animal.quaternion.equals(orientation))
+        animal.updateMatrixWorld(true)
+        const ray=new Raycaster(new Vector3(x,y+2,z),new Vector3(0,-1,0))
+        assert.deepEqual(ray.intersectObject(animal,true),[])
+        animal.traverse(m=>{
+          assert.ok(m.matrixWorld.elements.every(Number.isFinite))
+          if(m.geometry)for(const a of Object.values(m.geometry.attributes))assert.ok(a.array.every(Number.isFinite))
+        })
+        paused=true
       }
     }
+    assert.ok(paused&&ran>4&&top>=4&&top<=5)
+    checkSquirrelRange(p,host)
+    if(down){
+      assert.equal(visibility.value,1)
+      for(let i=0;i<600&&animal.visible;i++){
+        fauna.move(p,time+=.1)
+        const {x,y,z}=animal.position
+        assert.equal(y,elevation(x,z))
+        for(const t of world.trees)assert.ok(Math.hypot(t.x-x,t.z-z)>t.r)
+      }
+      assert.ok(Math.hypot(animal.position.x,animal.position.z)>radius+8)
+    }else{
+      const {x,y,z}=animal.position
+      assert.ok(y-host.y>4&&(x-host.x)*(p.x-host.x)+(z-host.z)*(p.z-host.z)<0)
+      assert.ok(visibility.value<.05)
+      fauna.move(p,time+=.1)
+    }
+    assert.equal(animal.visible,false)
   }
-  assert.ok(ran>1.5&&second)
-  checkSquirrelRange(p,second)
-  assert.equal(height(),0)
-  for(let i=0;i<600&&animal.visible;i++)fauna.move(p,time+=.1)
-  assert.equal(animal.visible,false)
-  assert.ok(Math.hypot(animal.position.x,animal.position.z)>radius)
   fauna.dispose()
 })
 
-test('Na volném prostranství bez stromů veverka přeběhne po zemi',()=>{
-  const scene=new Scene(),p=player(),fauna=wildlife(scene,{seed:12,month:9,trees:[],rocks:[]},{})
-  const duration=fauna.preview('squirrel',p,0,'pair')
-  assert.ok(duration>1&&duration<4)
-  for(let i=1;i<90;i++){
-    fauna.move(p,duration*i/90)
+test('Bez vhodného kmene se setkání odloží a pořadí směrů zůstane zachované',()=>{
+  const scene=new Scene(),p=player(),world=generate(5563,9),fauna=wildlife(scene,world,{})
+  const trees=world.trees
+  for(const down of [true,false]){
+    world.trees=[]
+    assert.equal(fauna.preview('squirrel',p,0),0)
+    world.trees=trees
+    assert.ok(fauna.preview('squirrel',p,0)>0)
     const {x,y,z}=scene.getObjectByName('squirrel').position
-    assert.equal(y,elevation(x,z))
+    assert.equal(y-elevation(x,z)>4,down)
   }
   fauna.dispose()
 })
 
 test('První setkání přijdou brzy, další mají delší rozestupy měřené chůzí',()=>{
-  const scene=new Scene(),p=player(),w=generate(490123,9)
+  const scene=new Scene(),p=player(),w=generate(5563,9)
   const fauna=wildlife(scene,w,{},[],random(55))
   const sightings={bird:[],squirrel:[],hare:[],deer:[]}
   let prev=new Set()
@@ -204,7 +193,11 @@ test('První setkání přijdou brzy, další mají delší rozestupy měřené 
     const active=new Set(scene.children[0].children.filter(m=>m.visible))
     const arrivals=[...active].filter(m=>!prev.has(m))
     assert.ok(arrivals.length<=1)
-    for(const {name} of arrivals){
+    for(const {name,position} of arrivals){
+      if(name==='squirrel'){
+        const {x,y,z}=position
+        assert.equal(y-elevation(x,z)>4,sightings.squirrel.length%2===0)
+      }
       sightings[name==='jay'||name==='blackbird'?'bird':name].push(i*.125)
     }
     prev=active
