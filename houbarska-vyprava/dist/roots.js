@@ -23,8 +23,9 @@ export function rhizosphere(world,moss){
   for(const t of world.trees)obstacle(t,t.r*1.16+.048)
   return {
     add:(p,n,r,c)=>moss.add(p,n,r,c),
-    cover(t,x,z,w){
-      let share=smooth((pathDist(x,z)-.23)/.67)
+    cover(t,x,z,w,exposed=false){
+      const d=pathDist(x,z)
+      let share=exposed?smooth((d-.18-.62*w)/.21):smooth((d-.23)/.67)
       const list=grid.get(cell(x,z))
       if(list)for(const {p,r} of list){
         if(p===t)continue
@@ -95,7 +96,7 @@ function dampness(p,n,wet){
   return clamp(.194+.61*wet+.126*n.y-.16*n.z+.127*sin(p.x*3.1-p.z*2.7)+.073*cos(p.x*7.7+p.z*6.5))
 }
 
-function pushRib(wood,rows,normals,tex,bark,shade,site,rnd,wet,branch){
+function pushRib(wood,rows,normals,tex,bark,shade,site,rnd,wet,branch,exposed){
   const m=rows.length-1,parts=rows[0].length-1
   const start=wood.pos.length/3,across=vec(),along=vec(),n=vec(),avg=tex[parts/2]
   let length=0
@@ -127,7 +128,7 @@ function pushRib(wood,rows,normals,tex,bark,shade,site,rnd,wet,branch){
       const U=lerp(tex[j][0],avg[0]+.91*dx,turn)
       const V=lerp(tex[j][1],avg[1],turn)-.64*length
       const occlusion=.98-(joined?.11:.29)*s**2-.15*u**3
-      const damp=dampness(p,n,wet)
+      const damp=dampness(p,n,wet)*(exposed?.34+.66*smooth((pathDist(p.x,p.z)-.4)/.48):1)
       const info=!i?tex[j][2]:[occlusion,damp,0,turn]
       if(joined)branch.seam.push({index:wood.pos.length/3,u:U,v:V})
       wood.point(p.x,p.y,p.z,n.x,n.y,n.z,3+U,V,bark,info)
@@ -280,13 +281,20 @@ function underside(wood,rows,start,bark){
 
 export function growRoots(t,wood,flutes,rings,uv,shade,bark,site){
   const row=rings[0],parts=flutes[0].parts,habit=habits[t.type]
+  const verge=pathDist(t.x,t.z)
   for(let i=0;i<flutes.length;i++){
     const f=flutes[i],rng=random(f.seed),k=i*(parts+1)
     const socket=row.slice(k,k+parts+1),top=socket[parts/2],tex=uv.slice(k,k+parts+1)
-    const {angle,reach,wet}=f,phase=rng()*tau
+    const {angle,wet}=f,phase=rng()*tau
+    // Continue an existing buttress into the eroded bank. It keeps its
+    // socket, bark and forks, and still sinks below nearby finds and rocks.
+    const exposed=t.h>10&&t.r>.2&&verge<2.12&&f.vigour>.42&&
+      pathDist(t.x+cos(angle),t.z+sin(angle))<verge-.48
+    const reach=exposed?max(f.reach,verge*1.18):f.reach
     const width=socket[0].distanceTo(socket[parts])*.5
     const high=top.y-elevation(top.x,top.z)
-    const steps=f.arch?23:reach>1.2?17:reach>.66?12:7,rows=[socket],az=[angle]
+    const steps=exposed?26:f.arch?23:reach>1.2?17:reach>.66?12:7,rows=[socket],az=[angle]
+    const turn=exposed?Math.sign(pathDist(t.x-sin(angle)*.1,t.z+cos(angle)*.1)-verge):0
     const bend=(rng()-.5)*1.34,wiggle=.17+.27*rng(),shift=(rng()-.5)*.81
     const lobe=.18+.39*rng(),crook=(rng()-.5)*1.42
     const sink=(lerp(.064,.008,f.eroded)+habit.loam)*(.62+.67*rng())
@@ -305,13 +313,16 @@ export function growRoots(t,wood,flutes,rings,uv,shade,bark,site){
       // A sharp bend beside a broad collar folds back on its inside edge.
       // Limit curvature by the local radius, then let the thinner end turn.
       const limit=min(.31,d*.58/max(.035,width*(1-.76*u)))
-      const dir=az[j-1]+max(-limit,min(limit,a+kink-az[j-1]))
+      const bankTurn=exposed?smooth((.92-pathDist(x,z))/.56):0
+      const heading=exposed?angle+.52*(a+kink-angle)+turn*.72*bankTurn:a+kink
+      const dir=az[j-1]+max(-limit,min(limit,heading-az[j-1]))
       x+=cos(dir)*d;z+=sin(dir)*d;az.push(dir)
       const knuckle=Math.exp(-((u-lobe)**2)/.009)
       const spread=1+(habit.spread-1)*sin(PI*smooth(u*1.52))
-      const w=width*spread*(1-.88*u**.84)*(.99+.093*cos(11*u+phase)+.047*sin(18*u-phase)+knob*knuckle)+.003
+      let w=width*spread*(1-.88*u**.84)*(.99+.093*cos(11*u+phase)+.047*sin(18*u-phase)+knob*knuckle)+.003
+      if(exposed)w=lerp(w,min(w,.035+.059*(1-bankTurn)),smooth(u*4.2))
       const bury=partial?(.025+.17*min(high,.31))*Math.exp(-((u-partial)**2)/.0067):0
-      clear=min(clear,site?.cover(t,x,z,w*1.18)??1)
+      clear=min(clear,site?.cover(t,x,z,w*1.18,exposed)??1)
       const rise=high*(.59*Math.exp(-u*(4.83+shoulder))+.41*(1-u)**1.38)
       const crown=rise*(.96+.11*sin(12*u+phase)+knob*knuckle+.052*sin(23*u-phase))-.047*u**4-bury-sink*smooth((u-.05)*2.59)
       // In an eroded bank, the top of the rib descends in a broad elbow,
@@ -341,6 +352,14 @@ export function growRoots(t,wood,flutes,rings,uv,shade,bark,site){
           const patch=(u-glimpse+.042*s)/.105
           ridge=max(ridge,lip*(1.17-.93*patch*patch)-.044*(s-lean)**2)
         }
+        if(exposed){
+          const d=pathDist(X,Z)
+          const knoll=min(.062,w*.76)*(.85+.23*sin(15*u+phase)+.16*sin(32*u+bank))
+          const worn=knoll*max(0,1-crest*crest)**.84
+          const show=smooth((1.08-d)/.45)*smooth(u*5)
+          ridge=lerp(ridge,worn,show)
+          ridge=min(ridge,lerp(-.036,.48,smooth((d-.21)/.39)))
+        }
         const lift=ridge*clear-lerp(.049,.022,smooth(u*4))*(abs(s)**4)-.044*u**6-.073*(1-clear)
         const loft=open?elbow+cos(PI*s*.5)*w*(.77+.13*sin(14*u+1.6*s)+.17*knuckle)*(1+skew*s):0
         strip.push(vec(X,elevation(X,Z)+lerp(lift,loft,open),Z))
@@ -348,7 +367,7 @@ export function growRoots(t,wood,flutes,rings,uv,shade,bark,site){
       rows.push(strip)
     }
     const first=wood.pos.length/3,branch=shoulderPatch(t,rows,az,f,site,habit)
-    pushRib(wood,rows,f.normals,tex,bark,shade,site,rng,wet,branch)
+    pushRib(wood,rows,f.normals,tex,bark,shade,site,rng,wet,branch,exposed)
     if(arch)underside(wood,rows,first,bark)
     if(branch)pushShoulder(wood,branch,bark,shade,wet)
   }

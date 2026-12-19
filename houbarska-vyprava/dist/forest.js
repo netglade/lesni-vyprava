@@ -29,7 +29,7 @@ import {macroLens} from './lens.js'
 import {litter,sticks} from './features.js'
 import * as T from './vendor/three.module.min.js'
 import {orchard} from './fruit.js'
-import {random, distance,sign,start, elevation as height,pathDist,clearing,moisture,area,nursery} from './ecology.js'
+import {random, distance,sign,start, elevation as height,pathDist,treadAt,terrainSurface,clearing,moisture,area,nursery} from './ecology.js'
 import {makeShade,grain,shader,sky} from './light.js'
 
 const {sin,cos,hypot,PI}=Math, TAU=2*PI
@@ -103,29 +103,48 @@ export class Batch {
   }
 }
 // Fragments of gravel and chips of stone pressed into the worn tread.
-export function gravel(scene,uniforms,world,patch){
-  const rand=random(world.seed^0x9ba3),meshes=new Map()
+export function gravel(scene,uniforms,world,patch,shade){
+  const rand=random(world.seed^0x9ba3),meshes=new Map(),ground=terrainSurface()
   for(let i=0;i<(patch?16:14300);i++){
     const z=patch?patch.z+rand()-.5:rand()*116-58,x=patch?patch.x+rand()-.5:rand()*116-58,margin=pathDist(x,z)
-    if(margin>.74||hypot(x,z)>58)continue
-    for(let n=0,count=4+rand()*12;n<count;n++){
-      const X=x+(rand()-.5)*.51,Z=z+(rand()-.5)*.48,k=floorTile(X,Z)
+    if(margin>.82||hypot(x,z)>58)continue
+    const {edge,fade}=treadAt(x,z,margin)
+    if(!patch&&(edge>1.3||rand()<.36*fade))continue
+    const warm=rand(),wet=T.MathUtils.smoothstep(moisture(x,z),.41,.84)
+    const size=.021+.032*rand()**2+.018*Math.min(1,edge)
+    for(let n=0,count=3+rand()*10;n<count;n++){
+      const a=rand()*TAU,d=.34*rand()**1.5
+      const X=x+d*cos(a),Z=z+d*sin(a),k=floorTile(X,Z)
+      const margin=pathDist(X,Z)
+      if(margin>.83)continue
       if(!meshes.has(k))meshes.set(k,new Batch())
-      const b=meshes.get(k),base=b.pos.length/3,sz=.004+.026*rand()**2
-      const angle=rand()*TAU,wide=sz*(.42+.54*rand()),Y=height(X,Z)-.003,chip=.22+.33*rand()
-      const c=[chip*(1+rand()*.21),chip,chip*(.74+.28*rand())]
-      b.point(X,Y+sz*(.25+.49*rand()),Z,0,1,0,0,0,c)
+      const b=meshes.get(k),base=b.pos.length/3,sz=.006+size*rand()**2.7
+      const angle=rand()*TAU,wide=sz*(.4+.54*rand()),chip=(.36+.26*rand())*(1-.23*wet)
+      const c=[chip*(1.06+.21*warm),chip,chip*(.98-.26*warm)]
+      const h=sz*(.31+.25*rand())*(.47+.53*T.MathUtils.smoothstep(margin,.11,.4))
+      if(sz>.023)shade?.shadow(X,Z,sz*1.63,.35)
+      // A chipped upper facet and a buried skirt sit on the actual triangles.
+      // The more exposed stones have a distinct shoulder even at eye level.
+      b.point(X,ground(X,Z)+h,Z,0,sz,0,0,0,c)
       for(let j=0;j<6;j++){
-        const a=j*TAU/6,l=cos(a)*sz*(.76+rand()*.38),w=sin(a)*wide
+        const a=(j+.26*rand())*TAU/6,l=cos(a)*sz*(.78+rand()*.37),w=sin(a)*wide
         const u=l*cos(angle)-w*sin(angle),v=l*sin(angle)+w*cos(angle)
-        b.point(X+u,Y-.002,Z+v,u,sz*.59,v,0,0,c.map(ch=>ch*.53))
-        b.faces.push(base,base+1+j,base+1+(j+1)%6)
+        const s=.45+.32*rand(),U=X+s*u,V=Z+s*v
+        b.point(U,ground(U,V)+h*(.57+.32*rand()),V,u,sz*1.23,v,0,0,c)
+        b.point(X+u,ground(X+u,Z+v)-.003,Z+v,u,sz*.37,v,0,0,c.map(ch=>ch*.73))
+        const p=base+1+2*j,q=base+1+2*((j+1)%6)
+        b.faces.push(base,q,p)
+        b.quad(p,q,q+1,p+1)
       }
     }
   }
   const mat=shader('GRAVEL',uniforms)
   function floorTile(x,z){return Math.floor(x/16)+':'+Math.floor(z/16)}
-  for(const b of meshes.values())b.mesh(mat,scene)
+  for(const b of meshes.values()){
+    const mesh=b.mesh(mat,scene)
+    mesh.geometry.computeBoundingBox()
+    mesh.userData.drawDistance=18
+  }
 }
 function terrain(scene,mat,trees){
   // Sample the heightfield once per grid point, with a one-point border for
@@ -135,7 +154,7 @@ function terrain(scene,mat,trees){
     if(hypot(X+10,Z+10)>138)continue
     const fine=Math.max(Math.abs(X+10),Math.abs(Z+10))<60
     const b=new Batch(),n=fine?120:24,step=20/n,stride=n+3,H=new Float32Array(stride*stride)
-    const bedding=forestFloor(trees,X,Z,n)
+    const bedding=forestFloor(trees,X,Z,n),wear=new Uint8Array(2*(n+1)*(n+1))
     for(let j=-1;j<=n+1;j++)for(let i=-1;i<=n+1;i++){
       H[(j+1)*stride+i+1]=height(X+i*step,Z+j*step)
     }
@@ -144,12 +163,22 @@ function terrain(scene,mat,trees){
       let y=H[k]
       if(fine&&Math.abs(x)===60&&j%5)y=T.MathUtils.lerp(H[k-j%5*stride],H[k+(5-j%5)*stride],(j%5)/5)
       if(fine&&Math.abs(z)===60&&i%5)y=T.MathUtils.lerp(H[k-i%5],H[k+5-i%5],(i%5)/5)
+      const index=j*(n+1)+i,d=pathDist(x,z),wet=moisture(x,z)
+      let margin=d
+      if(d<1.38){
+        const {edge,fade,hollow}=treadAt(x,z,d)
+        margin=edge*.5
+        wear[index*2]=Math.round(255*fade)
+        // Keep the extra green on the clearing independent of trail mud.
+        wear[index*2+1]=Math.round(255*(.26+.74*hollow)*T.MathUtils.smoothstep(wet,.49,.79))
+      }
       b.point(x,y,z,H[k-1]-H[k+1],2*step,H[k-stride]-H[k+stride],
-        pathDist(x,z),moisture(x,z)+(clearing(x,z)<8?.36:0),bedding(j*(n+1)+i))
+        margin,wet+(clearing(x,z)<8?.36:0),bedding(index))
       if(i&&j){const q=j*(n+1)+i;b.quad(q,q-1,q-n-2,q-n-1)}
     }
     const mesh=b.mesh(mat,scene)
     mesh.geometry.setAttribute('stand',new T.BufferAttribute(bedding.stand,1,true))
+    mesh.geometry.setAttribute('wear',new T.BufferAttribute(wear,2,true))
     meshes.push(mesh)
   }
   return meshes
@@ -366,7 +395,7 @@ export async function makeForest(canvas,world){
   }
   const animals=wildlife(scene,world,uniforms,objects.obstacles)
   const bugs=insects(scene,world,uniforms,maps,sites)
-  gravel(scene,uniforms,world)
+  gravel(scene,uniforms,world,null,shade)
   scene.fog=new T.FogExp2(0x9ba39e,.022)
   scene.add(new T.HemisphereLight(0xf3f7ff,0x857754,.95))
   const sun=new T.DirectionalLight(0xffe5bf,1.81);sun.position.copy(direction);scene.add(sun)

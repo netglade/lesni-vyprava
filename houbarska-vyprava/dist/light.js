@@ -181,6 +181,8 @@ uniform float time;
 attribute vec3 tone;
 #ifdef GROUND
   attribute float stand;
+  attribute vec2 wear;
+  varying vec2 tread;
   varying float standDensity;
 #endif
 #ifdef TIPS
@@ -197,6 +199,7 @@ void main(){
   wp=position;N=normal;tint=tone;tex=uv;
   #ifdef GROUND
     standDensity=stand;
+    tread=wear;
   #endif
   #ifdef WOOD
     foot=barkInfo;
@@ -260,6 +263,7 @@ uniform sampler2D fibreMap;
   uniform int rootCount;
 #endif
 varying float standDensity;
+varying vec2 tread;
 
 // Two rotated copies of the needle scan. The alpha channel represents
 // loose needles above the compacted layers and determines their overlap.
@@ -326,8 +330,12 @@ void main(){
     float tufts=noise2(q*.76)*.52+tex.y*.43+noise2(q*3.8)*.16+green.g*.18;
     float mossFactor=smoothstep(.43,.75,tufts);
     float n=noise2(q*.53)*.56+noise2(q*1.45)*.26+noise2(q*4.)*.12+rich.g*.18;
-    float edge=tex.x+n*.54-.27+.146*(noise2(q*8.)-.5)+.095*(fresh.r-.5);
-    float path=1.-smoothstep(.296,.694,edge);
+    // Break the verge into tongues of humus. Even the faintest stretches
+    // retain a narrow, legible core where feet keep the litter moving.
+    float edge=tex.x+.34*(n-.52)+.18*(grain-.5)+.132*(fleck-.5)+.16*(fresh.r-.4);
+    float shoulder=smoothstep(.13,.56,edge);
+    float fade=tread.x*smoothstep(.17,.72,.52*trough+.31*grain+.17*fleck);
+    float path=(1.-smoothstep(.29,.69,edge))*(1.-fade*(.35+.46*shoulder));
     float dry=1.-smoothstep(.27,.633,n+tex.y*.4-.15-autumn*.09);
     float autumnLeaves=clamp(.05+.85*autumn*autumn+smoothstep(.48,.82,noise2(q*.256))*.51,0.,.9);
     vec3 mulch=mix(rich*vec3(.97,.96,.83),fall*.94,autumnLeaves);
@@ -448,17 +456,27 @@ void main(){
     c=mix(c,duff,bed);
     vec2 road=soil*.585+vec2(.009,-.017)*noise2(q*1.48);
     vec3 dirt=texture2D(trail,road).rgb;
-    float worn=1.-smoothstep(.025,.16,abs(edge-.275+sin(q.y*3.)*.03));
-    dirt=mix(dirt*1.69,fresh*vec3(.87,.86,.81),.14+n*.31);
-    dirt=mix(dirt,rich,.26*smoothstep(.18,.75,edge));
+    float scuff=smoothstep(.29,.7,.49*trough+.31*grain+.2*clods);
+    dirt=mix(dirt*vec3(1.71,1.56,1.39),rich*vec3(1.06,.96,.85),.16+.31*shoulder);
     vec3 gravel=textureGrad(surface,fract(soil*.62)*.484+vec2(.508,.008),dFdx(soil)*.30008,dFdy(soil)*.30008).rgb;
-    float stones=.52+.16*worn+.24*noise2(soil*1.6);
-    dirt=mix(dirt,gravel*vec3(1.,1.005,1.06),stones);
-    dirt*=.8+worn*.2+.22*grain;
-    dirt=mix(dirt,duff,.35*bed*smoothstep(.19,.58,edge));
+    float stones=(.14+.52*scuff+.12*grain)*(1.-.59*shoulder);
+    dirt=mix(dirt,gravel*vec3(1.05,1.,.96),stones);
+    dirt*=.93+.18*grain-.15*shoulder;
+    // Fine silt gathers in the same hollows that lower the mesh. The
+    // grains at their ragged rims stay rough even on saturated ground.
+    float silt=tread.y+.23*(grain-.5)+.19*(clods-.5)+.17*(fleck-.5);
+    float mud=path*smoothstep(.26,.76,silt);
+    vec3 loam=mix(dirt*vec3(.71,.63,.54),rich*vec3(.91,.78,.69),.42);
+    loam*=.82+.24*fleck+.13*grain;
+    dirt=mix(dirt,loam,mud);
+    float swept=smoothstep(.26,.64,.48*clods+.32*gust+.2*fleck);
+    vec3 scraps=mix(fall*vec3(1.08,.94,.79),duff,bed*.85);
+    dirt=mix(dirt,scraps,shoulder*(.22+.6*swept));
+    c=mix(c,scraps,shoulder*(1.-smoothstep(.52,.86,edge))*swept*(.42+.26*autumn));
     c=mix(c,dirt,path);
     vec2 bump=mix(baseN,duffN,.1+.11*dry+.79*bed);
     bump=mix(bump,texture2D(trailN,road).xy*2.-1.,path*.89);
+    bump*=1.-mud*(.48+.38*smoothstep(.58,.93,silt));
     norm=normalize(norm+vec3(bump.x,0.,-bump.y)*1.31);
     float sun=sunAt(wp,normalize(N));
     ${groundRain}
@@ -479,7 +497,13 @@ void main(){
     #endif
   #endif
   #ifdef GRAVEL
-    c=lambert(tint,norm,sunAt(wp,norm),ao,.05);
+    vec2 stone=vec2(q.x,-q.y)*4.3;
+    vec2 grit=texture2D(groundN,stone).xy*2.-1.;
+    vec3 vein=texture2D(ground,stone).rgb;
+    float grain=noise2(q*173.);
+    norm=normalize(norm+vec3(grit.x,0.,-grit.y)*.87);
+    vec3 chip=tint*(.61+.28*grain+vein*.71);
+    c=lambert(chip,norm,sunAt(wp,norm),sqrt(shadePair.g),.08);
   #endif
   #ifdef WOOD
     c=treeColour(norm,ao);
@@ -494,6 +518,7 @@ void main(){
 export function shader(label,uniforms,leaves,mask){
   const flags={[label]:1}
   const mat=new T.ShaderMaterial({defines:flags,uniforms:{...uniforms,leaves:{value:leaves},opacityMap:{value:mask}},side:T.DoubleSide,vertexShader:vert,fragmentShader:frag})
+  if(label==='GROUND')mat.defaultAttributeValues.wear=[0,0] // Flat material samples in the model atlas
   if(label!=='GROUND'){
     mat.userData.sunCaster=label==='LEAF'?'CROWN':label==='TIPS'?'SPRIG':'SOLID'
     mat.userData.shadowMask=mask||leaves

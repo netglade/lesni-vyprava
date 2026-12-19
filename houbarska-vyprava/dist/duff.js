@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js'
-import {random,terrainSurface,moisture,pathDist} from './ecology.js'
+import {random,terrainSurface,moisture,pathDist,treadAt} from './ecology.js'
 import {footRadius} from './mushrooms.js'
 import {footprints} from './groundcover.js'
 import {cellSize as span,litterCells,litterAtPoint} from './litter-field.js'
@@ -40,12 +40,12 @@ function build(pockets,avoid,month,buffers){
 
   // Two cupped sides of one leaf meet along its bent midrib. Curl the
   // margins independently and leave the petiole just above the humus.
-  function leaf(x,z,a,l,rnd,loose=false,age=0){
+  function leaf(x,z,a,l,rnd,loose=false,age=0,layer=0){
     if(!loose&&!free(x,z,l*.79))return
     const X=cos(a),Z=sin(a),w=l*(.237+.111*rnd()),bend=(rnd()-.5)*.24
     const hue=(age>.56?humus:fallen)[floor(rnd()*(4+3*autumn))],light=.87+.31*rnd()
     const roll=rnd()-.5,curl=(.064+(loose?.53:.32)*rnd()**2)*(1-.83*age)
-    const lift=.00086+(.00044+.004*rnd()**2)*(1-.81*age)
+    const lift=.00086+(.00044+.004*rnd()**2)*(1-.81*age)+layer
     const start=verts
     let prev
     for(let i=0;i<8;i++){
@@ -229,6 +229,28 @@ function build(pockets,avoid,month,buffers){
       }else if(rnd()<density*conifer*.86){
         needles(x,z,angle,rnd,rnd()*(fir+pine)<pine,drift)
         if(flakes()<.028)fragment(x,z,angle+.66*flakes(),flakes)
+      }
+    }
+    // Independent deposits collect on alternating banks. Keep the original
+    // canopy scatter stable when a drift crosses a streaming cell boundary.
+    if(pathDist(x0+span/2,z0+span/2)>1.1+span)return
+    const bank=random(seed^0x936a72)
+    for(let i=0;i<span*span*34;i++){
+      const x=x0+span*bank(),z=z0+span*bank(),d=pathDist(x,z)
+      if(d<.24||d>1)continue
+      const {edge,fade}=treadAt(x,z,d)
+      if(Math.abs(edge-1.05)>.19+.19*bank()+fade*.14)continue
+      const pocket=noise(.94*x+.26*z,1.36*z-.56*x)
+      const [broad]=litterAtPoint(trees,x,z,load)
+      if(bank()>(.45+.53*broad+.23*fade)*(.61+.87*autumn)*T.MathUtils.smoothstep(pocket,.15,.69))continue
+      const wet=moisture(x,z),wind=3*noise(x*.81,z*.81),count=3+floor(bank()*9)
+      for(let j=0;j<count;j++){
+        const a=tau*bank(),r=.18*Math.sqrt(bank()),X=x+r*cos(a),Z=z+r*sin(a)
+        const l=.061+.079*bank()
+        if(pathDist(X,Z)<.19||avoid.near(X,Z,.77*l))continue
+        const age=T.MathUtils.clamp(.47*wet+.51*bank()-.31*autumn,0,.94)
+        const layer=.013*(1-r/.18)*(j/count)
+        leaf(X,Z,wind+(bank()-.5)*5.1,l,bank,true,age,layer)
       }
     }
   }

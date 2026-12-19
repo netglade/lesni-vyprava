@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.57
+
+- Pěšiny se místy zužují a ztrácejí pod listím. Na okrajích vystupují kořeny a drobné kamínky.
+- Ve vlhkých úsecích se v mělkých vyšlapaných prohlubních leskne bláto.
+
 ## v1.0.56
 
 - Na mladých i vzrostlých bucích se vějíře listů překrývají a vyplňují mezery mezi větvemi.

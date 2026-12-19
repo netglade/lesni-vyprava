@@ -63,17 +63,35 @@ function topography(x,z) {
   return Math.sin(x*.126+z*.067)*.82 + .63*Math.cos(z*.18+x*.023) + .21*Math.sin(x*.45-z*.34) +
          .14*Math.cos(.53*z+.39*x) + .027*Math.sin(1.7*x+1.6*z) + .04*Math.sin(1.5*x-z*.85)
 }
-// Small banks and shallow ruts follow the footpath. The forest's hydrology
-// uses the broader terrain to preserve generated expeditions across upgrades.
+// The route and all placement / clearance tests still use pathDist in metres.
+// Only the surface, stone chips and drifting leaves follow the worn margins.
+export function treadAt(x,z,d=pathDist(x,z)){
+  const {sin,cos}=Math
+  const fade=blend(.54,1.31,sin(.47*x-.58*z)+.61*cos(.82*x+.35*z))
+  const width=.53+.098*sin(.91*x+.68*z)+.084*cos(1.47*z-.73*x)+
+    .047*sin(3.21*x+2.36*z)-.083*fade
+  const edge=d/Math.max(.32,width)
+  // Successive steps overlap in patches, never in two parallel wheel ruts.
+  const press=.54*sin(3.71*x-4.17*z)+.34*cos(6.31*x+2.65*z)+.25*sin(2.84*x+7.61*z)
+  const hollow=blend(-.28,.8,press)*(1-blend(.19,.91,edge))*(1-.57*fade)
+  return {edge,fade,hollow}
+}
+
+// Hydrology depends on the broader terrain, not the shallow depressions.
 export function elevation(x,z){
   const d=pathDist(x,z),base=topography(x,z)
-  const u=Math.min(1,d*1.32),m=u*u*(3-2*u)
+  let m=1,depth=0
+  if(d<.96){
+    const {edge,fade,hollow}=treadAt(x,z,d)
+    m=blend(0,1,.48*edge+.54*d)
+    depth=(.059-.019*fade)*(1-m)+.032*hollow
+  }
   const hummock=Math.sin(x*3.2+Math.cos(z*2.7))*.033+Math.cos(z*4.18-x*.85)*.021+
       .012*Math.sin(6.7*x+1.35*z)*Math.cos(5.3*z)+.045*Math.sin(x*1.53-z*1.61)
   const outer=blend(32*32,55*55,x*x+z*z)
   const relief=outer===0?0:outer*(1.39*Math.sin(.165*x-.09*z)+.92*Math.cos(.18*z+.064*x)+
       1.67*Math.exp(-(((x-40)/9)**2+((z-10)/15)**2))-1.8*glen(x,z))
-  return base+(.1+.9*m)*hummock-.063*(1-m)+relief
+  return base+(.1+.9*m)*hummock-depth+relief
 }
 // Match the actual triangles in forest. At leaf scale even the difference
 // between the continuous heightfield and its sampled mesh is conspicuous.
