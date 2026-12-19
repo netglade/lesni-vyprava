@@ -69,7 +69,9 @@ Spusť `npm test` pro kontrolu reprodukovatelnosti, sezónnosti, vhodných stano
 
 ## Herní statistiky v PostHogu EU
 
-Na doméně `lesni-vyprava.netglade.dev` hra zkontroluje povolené údaje a každou akci ihned odešle z prohlížeče přes [Capture API](https://posthog.com/docs/api/capture) do PostHogu EU. V [Analytics → Events](https://eu.posthog.com/project/408423/activity/events) hledej například `game_opened`. Hra neodesílá `$pageview`. Při výpadku sítě nebo blokování analytiky se přenos neopakuje. Chybu lze najít v konzoli prohlížeče. Místní i přenosná verze fungují bez odesílání.
+Hra posílá jednotlivé akce na `/events` na doméně `lesni-vyprava.netglade.dev`. Cloudflare Worker ověří původ, typ akce i povolené údaje a hned je předá přes [Capture API](https://posthog.com/docs/api/capture) do PostHogu EU. Po úspěšné odpovědi API vrátí `204`. Při chybě přenosu vrátí `502` a chybu zapíše do Workers Logs. Hra pokračuje i při výpadku. Události se neukládají do fronty ani se přenos neopakuje.
+
+V [Analytics → Events](https://eu.posthog.com/project/408423/activity/events) hledej například `game_opened`. Hra neodesílá `$pageview`. Událost `diagnostic_capture_test` s vlastností `transport = worker` slouží pouze k ručnímu ověření přenosu. Běžné hraní ji nevyvolá. Místní i přenosná verze fungují bez odesílání.
 
 | Událost | Význam a vlastnosti |
 | --- | --- |
@@ -94,7 +96,7 @@ Délku hraní obsahují pouze události `mushroom_picked` a `expedition_complete
 
 Čas běží v lese, při určování a během animace sběru. Vynechává načítání, nabídky, skrytou kartu a nečinnost přesahující minutu. Uložená výprava si pamatuje, zda došlo k prvnímu nálezu, a sekundu posledního sběru.
 
-Hra nemá dialog se souhlasem. Nepoužívá analytické cookies, rozpoznávání zařízení, přehrávání relací ani identifikátory hráče či výpravy. Všechny akce mají společný zdroj a časovou značku zaokrouhlenou na minutu. Při přímém spojení vidí PostHog IP adresu a běžné hlavičky prohlížeče včetně původu požadavku. Hra vypíná geolokaci podle IP a zpracování osobních profilů. Neposílá odkazující URL, souřadnice ani uloženou hru. Počet unikátních hráčů, individuální cesty a návratnost nelze z těchto dat spolehlivě zjistit.
+Hra nemá dialog se souhlasem. Nepoužívá analytické cookies, rozpoznávání zařízení, přehrávání relací ani identifikátory hráče či výpravy. Všechny akce mají společný zdroj a časovou značku zaokrouhlenou na minutu. Worker sestavuje nový požadavek bez kopírování hlaviček prohlížeče, odkazující URL, souřadnic či uložené hry. Vypíná geolokaci podle IP a zpracování osobních profilů. Počet unikátních hráčů, individuální cesty a návratnost nelze z těchto dat spolehlivě zjistit.
 
 ## Grafika a zvuk
 
