@@ -1,3 +1,4 @@
+import {soilSampling} from './soil-sampling.js'
 import {distribute} from './regrowth.js'
 import {footRadius} from './mushrooms.js'
 import {partGrass,footprints,coverCells} from './groundcover.js'
@@ -94,13 +95,15 @@ export function material(key,uniforms,maps,localWetness=false){
       uniform vec2 limits;
       flat varying vec2 fadeLOD;
     #endif
+    ${uniforms.soilMap?soilSampling:''}
     ${partGrass}
     void main(){
       tex=uv; N=normalize(mat3(instanceMatrix)*normal);
       wp=(instanceMatrix*vec4(position,1.)).xyz;
+      ${uniforms.soilMap&&(plant||key==='twig')?'wp.y+=soilLift(instanceMatrix[3].xz);':''}
       h=position.y;
       #ifdef FLOOR_CONTACT
-        clearance=wp.y-floorHeight(wp.xz);
+        clearance=wp.y-floorHeight(wp.xz)${uniforms.soilMap?'-soilLift(wp.xz)':''};
       #endif
       variation=instanceColor;
       #ifdef DETAIL_LOD

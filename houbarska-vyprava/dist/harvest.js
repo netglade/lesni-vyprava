@@ -1,7 +1,8 @@
 import {readHands,hide} from './glove.js'
 import * as T from './vendor/three.module.min.js'
 import {sever} from './mushrooms.js'
-import {random,elevation} from './ecology.js'
+import {resolution} from './soil-sampling.js'
+import {random,elevation,terrainSurface} from './ecology.js'
 import {direction} from './sunlight.js'
 import {forestLight} from './light.js'
 const V=(x,y,z)=>new T.Vector3(x,y,z),{PI,sin,cos}=Math
@@ -334,10 +335,10 @@ export function picking(rig,item,find,player){
 
 // A small, terrain-conforming receiver underneath the hands keeps fine contact
 // shadows independent of the broad, static canopy shadows.
-export function closeShadows(scene,sun,renderer){
+export function closeShadows(scene,sun,renderer,height=terrainSurface()){
   // Use the terrain's own vertices and diagonal. An independently sampled
   // receiver can cut through the stem even with a small height offset.
-  const cells=12,grid=new T.PlaneGeometry(2,2,cells,cells)
+  const cells=2*resolution,grid=new T.PlaneGeometry(2,2,cells,cells)
   const receiver=make(scene,grid,new T.ShadowMaterial({opacity:.55,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}))
   receiver.visible=false;receiver.castShadow=false;receiver.renderOrder=1
   Object.assign(sun.shadow.camera,{left:-.57,right:.57,top:.57,bottom:-.57,near:.08,far:4.5})
@@ -350,14 +351,14 @@ export function closeShadows(scene,sun,renderer){
     on(f){
       sun.shadow.intensity=0;receiver.material.opacity=0
       sun.castShadow=true
-      sun.target.position.set(f.x,elevation(f.x,f.z),f.z)
+      sun.target.position.set(f.x,height(f.x,f.z),f.z)
       sun.position.copy(sun.target.position).addScaledVector(direction,2.5)
       receiver.visible=true
       const p=grid.attributes.position
-      const x0=Math.round(f.x*6)-cells/2,z0=Math.round(f.z*6)-cells/2
+      const x0=Math.round(f.x*resolution)-cells/2,z0=Math.round(f.z*resolution)-cells/2
       for(let j=0;j<=cells;j++)for(let i=0;i<=cells;i++){
-        const x=(x0+i)/6,z=(z0+j)/6
-        p.setXYZ(j*(cells+1)+i,x,elevation(x,z),z)
+        const x=(x0+i)/resolution,z=(z0+j)/resolution
+        p.setXYZ(j*(cells+1)+i,x,height(x,z),z)
       }
       grid.computeVertexNormals()
       p.needsUpdate=true

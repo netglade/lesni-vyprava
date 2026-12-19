@@ -1,3 +1,4 @@
+import {soilSites,nearSoil} from './soil.js'
 import {textures} from './forest-assets.js'
 export {textures}
 import {windAt} from './wind.js'
@@ -150,40 +151,45 @@ export function gravel(scene,uniforms,world,patch,shade){
     mesh.userData.drawDistance=18
   }
 }
-function terrain(scene,mat,trees,heights){
+export function terrainTile(scene,mat,trees,X,Z,fine=true,heights){
+  const b=new Batch(),n=fine?120:24,step=20/n,stride=n+3,H=new Float32Array(stride*stride)
+  const bedding=forestFloor(trees,X,Z,n),wear=new Uint8Array(2*(n+1)*(n+1))
+  for(let j=-1;j<=n+1;j++)for(let i=-1;i<=n+1;i++){
+    H[(j+1)*stride+i+1]=height(X+i*step,Z+j*step)
+  }
+  for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+    const x=X+i*step,z=Z+j*step,k=(j+1)*stride+i+1
+    let y=H[k]
+    if(fine&&Math.abs(x)===60&&j%5)y=T.MathUtils.lerp(H[k-j%5*stride],H[k+(5-j%5)*stride],(j%5)/5)
+    if(fine&&Math.abs(z)===60&&i%5)y=T.MathUtils.lerp(H[k-i%5],H[k+5-i%5],(i%5)/5)
+    const index=j*(n+1)+i,d=pathDist(x,z),wet=moisture(x,z)
+    let margin=d
+    if(d<1.38){
+      const {edge,fade,hollow}=treadAt(x,z,d)
+      margin=edge*.5
+      wear[index*2]=Math.round(255*fade)
+      wear[index*2+1]=Math.round(255*(.26+.74*hollow)*T.MathUtils.smoothstep(wet,.49,.79))
+    }
+    if(fine&&heights)heights[(6*Z+j+360)*721+6*X+i+360]=y
+    b.point(x,y,z,H[k-1]-H[k+1],2*step,H[k-stride]-H[k+stride],
+      margin,wet,bedding(index))
+    if(i&&j){const q=j*(n+1)+i;b.quad(q,q-1,q-n-2,q-n-1)}
+  }
+  const mesh=b.mesh(mat,scene)
+  mesh.geometry.setAttribute('stand',new T.BufferAttribute(bedding.stand,1,true))
+  mesh.geometry.setAttribute('grove',new T.BufferAttribute(bedding.grove,4,true))
+  mesh.geometry.setAttribute('wear',new T.BufferAttribute(wear,2,true))
+  return mesh
+}
+function terrain(scene,mat,trees,heights,soil){
   // Sample the heightfield once per grid point, with a one-point border for
   // normals. On the shared rim snap the fine edge to the outer mesh's chords.
   const meshes=[]
   for(let X=-120;X<120;X+=20)for(let Z=-120;Z<120;Z+=20){
     if(hypot(X+10,Z+10)>138)continue
     const fine=Math.max(Math.abs(X+10),Math.abs(Z+10))<60
-    const b=new Batch(),n=fine?120:24,step=20/n,stride=n+3,H=new Float32Array(stride*stride)
-    const bedding=forestFloor(trees,X,Z,n),wear=new Uint8Array(2*(n+1)*(n+1))
-    for(let j=-1;j<=n+1;j++)for(let i=-1;i<=n+1;i++){
-      H[(j+1)*stride+i+1]=height(X+i*step,Z+j*step)
-    }
-    for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
-      const x=X+i*step,z=Z+j*step,k=(j+1)*stride+i+1
-      let y=H[k]
-      if(fine&&Math.abs(x)===60&&j%5)y=T.MathUtils.lerp(H[k-j%5*stride],H[k+(5-j%5)*stride],(j%5)/5)
-      if(fine&&Math.abs(z)===60&&i%5)y=T.MathUtils.lerp(H[k-i%5],H[k+5-i%5],(i%5)/5)
-      const index=j*(n+1)+i,d=pathDist(x,z),wet=moisture(x,z)
-      let margin=d
-      if(d<1.38){
-        const {edge,fade,hollow}=treadAt(x,z,d)
-        margin=edge*.5
-        wear[index*2]=Math.round(255*fade)
-        wear[index*2+1]=Math.round(255*(.26+.74*hollow)*T.MathUtils.smoothstep(wet,.49,.79))
-      }
-      if(fine)heights[(6*Z+j+360)*721+6*X+i+360]=y
-      b.point(x,y,z,H[k-1]-H[k+1],2*step,H[k-stride]-H[k+stride],
-        margin,wet,bedding(index))
-      if(i&&j){const q=j*(n+1)+i;b.quad(q,q-1,q-n-2,q-n-1)}
-    }
-    const mesh=b.mesh(mat,scene)
-    mesh.geometry.setAttribute('stand',new T.BufferAttribute(bedding.stand,1,true))
-    mesh.geometry.setAttribute('grove',new T.BufferAttribute(bedding.grove,4,true))
-    mesh.geometry.setAttribute('wear',new T.BufferAttribute(wear,2,true))
+    const mesh=terrainTile(scene,mat,trees,X,Z,fine,heights)
+    if(fine)soil.register(X,Z,mesh)
     meshes.push(mesh)
   }
   return meshes
@@ -322,11 +328,12 @@ export async function makeForest(canvas,world){
   uniforms.reach={value:new T.Vector4(0,0,0,0)}
   uniforms.pressLeft={value:new T.Vector3(0,-100,0)}
   uniforms.pressRight={value:new T.Vector3(0,-100,0)}
+  const beds=soilSites(world),soil=nearSoil(scene,world,beds,uniforms)
   const mats={wood:shader('WOOD',uniforms),fir:shader('TIPS',uniforms,shoots),pine:shader('TIPS',uniforms,shoots),crown:shader('LEAF',uniforms,leaves),ground:shader('GROUND',uniforms)}
   sky(scene,uniforms)
   // Reuse the fine grid, including its diagonal, at the feet of scans.
   const heights=new Float32Array(721*721)
-  const groves=terrain(scene,mats.ground,world.trees,heights)
+  const groves=terrain(scene,mats.ground,world.trees,heights,soil)
   const soilGrid=new T.DataTexture(heights,721,721,T.RedFormat,T.FloatType)
   soilGrid.needsUpdate=true
   const chunks={}
@@ -355,7 +362,7 @@ export async function makeForest(canvas,world){
     }
   }
   const matsMoss=mossBeds(scene,uniforms,library,world.seed),site=rhizosphere(world,matsMoss)
-  const duff=forestDuff(scene,world,uniforms)
+  const duff=forestDuff(scene,world,uniforms,beds)
   Object.assign(mats.ground.uniforms,duff.contact)
   mats.ground.defines.FLOOR_CONTACT=1
   const cones=debris(scene,world,uniforms)
@@ -388,6 +395,7 @@ export async function makeForest(canvas,world){
   flush()
   const seeds=thicketSeeds(world,growth)
   const {sites}=insectHabitats(world,objects.occupied,growth,objects.hosts)
+  beds.shelter(sites)
   for(const s of sites)if(s.kind==='nest')shade.shadow(s.x,s.z,.63,.64)
   const plan=regrowth(world,objects.hosts,sites)
   deadwood(scene,world,objects,matsMoss,shade,uniforms,maps,plan,sites)
@@ -410,6 +418,7 @@ export async function makeForest(canvas,world){
   const frustum=new T.Frustum(),viewProjection=new T.Matrix4(),plantSelection=plantView()
   function cull(visible=null){
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    soil.cull(frustum)
     for(const m of groves){
       const box=m.geometry.boundingBox
       m.visible=frustum.intersectsBox(box)&&box.distanceToPoint(camera.position)<80
@@ -432,13 +441,14 @@ export async function makeForest(canvas,world){
   const cover=localCover(scene,world,uniforms,true)
   grass(scene,world,uniforms)
   const groundChunks=scene.children.filter(m=>m.userData.drawDistance)
-  const gear=equipment(scene,gloves,glovesN,hands,uniforms),lens=macroLens(renderer,uniforms,world.trees),shadows=closeShadows(scene,sun,renderer)
+  const gear=equipment(scene,gloves,glovesN,hands,uniforms),lens=macroLens(renderer,uniforms,world.trees),shadows=closeShadows(scene,sun,renderer,soil.height)
   // Pay the cost of the shadow/deformation programs while the loading
   // screen is up. The first reach must not pause to compile a glove shader.
   const warmup=new T.WebGLRenderTarget(48,32)
   gear.root.visible=true;gear.root.position.set(start.x,2,start.z-.48)
   gear.left.position.set(-.06,.02,.02);gear.right.position.set(.03,0,0)
   camera.position.set(start.x,2,start.z);camera.updateMatrixWorld()
+  soil.move(start)
   shadows.on(start)
   const hidden=[]
   for(const node of scene.children)if(node!==gear.root&&!node.isLight&&node.visible){
@@ -460,6 +470,7 @@ export async function makeForest(canvas,world){
   const selector=sight(fruit.items,camera,lens.unobscured)
   return {
     obstacles:objects.obstacles,
+    ground(x,z){soil.move({x,z});return soil.height(x,z)},
     beginPick(f,player){objects.closeTo(player,f);shadows.on(f);harvest=picking(gear,fruit.items[f.index],f,player)},
     endPick(){if(harvest){objects.closeTo(camera.position);harvest.end();
       thumbPad.set(0,-100,0);thumbJoint.copy(thumbPad)
@@ -468,6 +479,7 @@ export async function makeForest(canvas,world){
       resize(player.photo?Math.max(1,quality):quality)
       uniforms.steady.value=!player.photo&&!harvest
       const {x,y,z,yaw,pitch}=player
+      soil.move(player)
       camera.position.set(x,y,z)
       camera.rotation.set(pitch,-yaw,0,'YXZ')
       if(!harvest){
@@ -526,7 +538,7 @@ export async function makeForest(canvas,world){
     target:selector.at,
     aimAt:selector.aimAt,
     dispose(){
-      marker.dispose();duff.dispose();soilGrid.dispose();cones.dispose();matsMoss.dispose();animals.dispose();bugs.dispose();fruit.dispose()
+      soil.dispose();marker.dispose();duff.dispose();soilGrid.dispose();cones.dispose();matsMoss.dispose();animals.dispose();bugs.dispose();fruit.dispose()
       const mats=new Set()
       scene.traverse(m=>{if(!m.userData.shared)m.geometry?.dispose();if(m.material)for(const mat of [m.material].flat())mats.add(mat)})
       mats.forEach(m=>{if(m.map!==gloves)m.map?.dispose();m.dispose()})

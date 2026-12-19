@@ -1,3 +1,4 @@
+import {soilSampling} from './soil-sampling.js'
 import * as T from './vendor/three.module.min.js'
 import {random,terrainSurface,pathDist,moisture} from './ecology.js'
 import {footRadius} from './mushrooms.js'
@@ -285,12 +286,14 @@ function build(items,body,shadow){
 function material(uniforms,shadow){
   const mat=new T.ShaderMaterial({uniforms,side:T.DoubleSide,transparent:shadow,depthWrite:!shadow,
     vertexShader:`
+      ${uniforms.soilMap?soilSampling:''}
       attribute ${shadow?'float':'vec4'} tint;
       uniform vec2 debrisEye;
       varying vec3 wp,col;
       void main(){
         float fade=smoothstep(3.35,4.95,distance(position.xz,debrisEye));
         wp=position;
+        ${uniforms.soilMap?'wp.y+=soilLift(wp.xz);':''}
         ${shadow?'col=vec3(tint*(1.-fade));':'col=tint.rgb;wp.y-=fade*(.008+.255*tint.a);'}
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,

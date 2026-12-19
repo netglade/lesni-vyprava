@@ -1,3 +1,4 @@
+import {soilSampling} from './soil-sampling.js'
 import * as T from './vendor/three.module.min.js'
 import {random,terrainSurface,moisture,pathDist,treadAt} from './ecology.js'
 import {footRadius} from './mushrooms.js'
@@ -42,10 +43,10 @@ function build(pockets,avoid,month,buffers,trees,feet){
 
   // Two cupped sides of one leaf meet along its bent midrib. Curl the
   // margins independently and leave the petiole just above the humus.
-  function leaf(x,z,a,l,rnd,loose=false,age=0,layer=0,birch=false){
+  function leaf(x,z,a,l,rnd,loose=false,age=0,layer=0,birch=false,archLift=0){
     if(!loose&&!free(x,z,l*.79))return
     const X=cos(a),Z=sin(a),w=l*(.237+.111*rnd()),bend=(rnd()-.5)*.24
-    const hue=(age>.56?humus:birch?honey:fallen)[floor(rnd()*(4+3*autumn))],light=.87+.31*rnd()
+    const hue=(age>.56?humus:birch?honey:fallen)[floor(rnd()*(4+3*autumn))],light=(.87+.31*rnd())*(archLift?.9+archLift*.072:1)
     const roll=rnd()-.5,curl=(.064+(loose?.53:.32)*rnd()**2)*(1-.83*age)
     const lift=.00086+(.00044+.004*rnd()**2)*(1-.81*age)+layer
     const start=verts
@@ -53,7 +54,7 @@ function build(pockets,avoid,month,buffers,trees,feet){
     for(let i=0;i<8;i++){
       const v=i/7,arch=sin(PI*v),width=w*arch**.71*(birch?1.54-v:1.17-.43*v)*(1-.19*age)
       const along=l*(v-.47),mid=l*arch*bend
-      const h=lift+l*(.026*arch+curl*.69*v**4+.051*(1-v)**4)
+      const h=lift+l*(.026*arch+curl*.69*v**4+.051*(1-v)**4)+archLift*.0053*arch
       const k=verts
       if(i===0||i===7){
         vertex(x+X*along,z+Z*along,h,hue,light,0,v)
@@ -82,6 +83,19 @@ function build(pockets,avoid,month,buffers,trees,feet){
       vertex(x+d*X-w*Z,z+d*Z+w*X,lift+.051*l*(1-t),hue,.69)
     }
     strip(s,s+1,s+3,s+2)
+  }
+
+  // The heel touches the soil. Each successively drier blade rides on
+  // the previous midrib, then falls back to the ground at its far end.
+  function pile(x,z,a,rnd){
+    const l=.076+.049*rnd(),count=3+floor(3*rnd()),side=rnd()<.5?1:-1
+    if(!free(x,z,1.35*l))return
+    const base=a+tau*rnd()
+    for(let i=0;i<count;i++){
+      const d=(i-count*.5)*l*.153,w=(rnd()-.5)*l*.38
+      leaf(x+d*cos(a)-w*sin(a),z+d*sin(a)+w*cos(a),base+i*side*.56+rnd()*.81,
+        l*(.76+.38*rnd()),rnd,true,max(.03,.94-.88*i/(count-1)-.13*rnd()),0,false,i)
+    }
   }
 
   // A small angular break and an occasional short fork on a snapped spray.
@@ -131,9 +145,9 @@ function build(pockets,avoid,month,buffers,trees,feet){
   // Short, stiff spruce needles often land crosswise. Pine fascicles bow
   // apart but remain joined at the torn sheath. Distinct heights and rolls
   // make the top layer catch low raking light as the player kneels down.
-  function needle(x,z,a,l,rnd,paired,lift){
+  function needle(x,z,a,l,rnd,paired,lift,arch=0){
     const dx=cos(a),dz=sin(a),w=(paired?.00046:.00053)+.00031*rnd()
-    const n=paired||rnd()<.29?2:1,curve=(rnd()-.5)*l*(paired?.19:.076)
+    const n=paired||arch||rnd()<.29?2:1,curve=(rnd()-.5)*l*(paired?.19:.076)
     const palette=paired?pineNeedles:spruceNeedles
     const hue=palette[floor(palette.length*rnd())],tip=.00025+rnd()**2*.00261
     const roll=.65*(rnd()-.5)
@@ -141,7 +155,7 @@ function build(pockets,avoid,month,buffers,trees,feet){
       const t=i/n,k=verts,bend=t*(1-t)*4
       for(let sign=-1;sign<=1;sign+=2){
         const d=curve*bend+sign*w*(1-.62*t**3)
-        const h=lift+tip*t+(.00057+.029*l)*bend+sign*w*roll
+        const h=lift+tip*t+(.00057+.029*l+arch)*bend+sign*w*roll
         vertex(x+dx*l*t-dz*d,z+dz*l*t+dx*d,h,hue,.85+.22*t+sign*(.09+roll*.17),sign,-2-t)
       }
       if(i)strip(k-2,k-1,k+1,k)
@@ -156,6 +170,31 @@ function build(pockets,avoid,month,buffers,trees,feet){
       const lift=.00062+.0029*rnd()**1.74
       needle(u,v,angle,l,rnd,pine,lift)
       if(pine&&rnd()<.66)needle(u,v,angle+.073+.328*rnd(),l*(.82+.24*rnd()),rnd,true,lift)
+    }
+  }
+
+  // A low fan builds up where a stone or a root stops the drifting
+  // needles. The longest pairs bend over the shorter, tangled layer.
+  function driftPile({bank,broad,fir,pine}){
+    const {x,z,dx,dz,length,breadth,a,seed}=bank,rnd=random(seed^0x7725ce)
+    const deposit=fir+pine-fir*pine
+    const leaves=(.38+autumn)*broad*(2.5+3*rnd())
+    for(let i=0;i<leaves;i++){
+      const u=(rnd()-.5)*length*1.35,v=(rnd()-.5)*breadth
+      pile(x+u*dx-v*dz,z+u*dz+v*dx,a,rnd)
+    }
+    const count=floor(deposit*length*(bank.depth>0?810+405*rnd():342+219*rnd()))
+    for(let i=0;i<count;i++){
+      const u=(rnd()+rnd()-1),v=(rnd()+rnd()-1)
+      const side=v*breadth+(bank.depth>0?.4*length*u*u:0)
+      const X=x+dx*u*length-dz*side,Z=z+dz*u*length+dx*side
+      const pair=rnd()*(fir+pine)<pine,l=pair?.041+.033*rnd():.013+.015*rnd()
+      if(!free(X,Z,.61*l))continue
+      const t=a+Math.PI*floor(2*rnd())+.72*u+(rnd()-.5)*(rnd()<.72?1.54:tau)
+      const arch=(1-u*u)*(1-v*v)*rnd()**1.5*.014
+      const foot=.0008+.0025*rnd()
+      needle(X,Z,t,l,rnd,pair,foot,arch)
+      if(pair&&rnd()<.73)needle(X,Z,t+.084+.31*rnd(),l*.87,rnd,true,foot,arch*.78)
     }
   }
 
@@ -207,7 +246,7 @@ function build(pockets,avoid,month,buffers,trees,feet){
         }
       }
     }
-    const rnd=random(seed),flakes=random(seed^0x79b56),load=[0,0,0]
+    const rnd=random(seed),flakes=random(seed^0x79b56),drifts=random(seed^0x96471),load=[0,0,0]
     for(let i=0;trees.length&&i<span*span*232;i++){
       const x=x0+span*rnd(),z=z0+span*rnd()
       const trail=pathDist(x,z)
@@ -221,6 +260,8 @@ function build(pockets,avoid,month,buffers,trees,feet){
       const drift=T.MathUtils.smoothstep(.35*wind+.65*folds+6*hollow,.27,.87)
       const density=(.23+1.17*drift)*T.MathUtils.smoothstep(trail,.28,.84)
       const angle=wind*3+(rnd()-.5)*(rnd()<.6?2.16:tau)
+      if(broad>.12&&drift>.67&&hollow>.001&&drifts()<.141*broad*(.4+autumn))
+        pile(x,z,angle,drifts)
       if(trail>.49&&rnd()<density*(.018*canopy+.47*broad)*(.46+.83*autumn)){
         const first=verts,l=.05+.08*rnd()
         // Dark, ragged leaves settle into moist hollows while young
@@ -329,6 +370,7 @@ function build(pockets,avoid,month,buffers,trees,feet){
   for(const pocket of pockets){
     if(pocket.geometry||pocket.chain){caught(pocket);continue}
     if(pocket.trees){scatter(pocket);continue}
+    if(pocket.bank){driftPile(pocket);continue}
     if(pocket.sample){
       const {sample,seed,pine}=pocket,rnd=random(seed)
       if(sample==='leaf')leaf(0,0,1.1,.10,rnd,true)
@@ -381,6 +423,7 @@ const split=5,limit=11
 function material(uniforms,low=0){
   return new T.ShaderMaterial({side:T.DoubleSide,uniforms,defines:{LOW_DETAIL:low},
     vertexShader:`
+      ${!low&&uniforms.soilMap?soilSampling:''}
       uniform vec4 reach;
       attribute float soil;
       attribute vec3 tone;
@@ -390,6 +433,7 @@ function material(uniforms,low=0){
         st=uv;col=tone;wp=position;
         float press=reach.w*(1.-smoothstep(.055,.175,distance(wp.xz,reach.xz)));
         wp.y=mix(wp.y,soil+.13*(wp.y-soil),press);
+        ${!low&&uniforms.soilMap?'wp.y+=soilLift(wp.xz);':''}
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
     fragmentShader:lighting+leafMask+`
@@ -435,7 +479,7 @@ export function duffStudy(sample,seed,pine,uniforms){
   geo.setDrawRange(0,geo.groups[0].count)
   return new T.Mesh(geo,material(uniforms))
 }
-export function forestDuff(scene,world,uniforms){
+export function forestDuff(scene,world,uniforms,soil){
   const buffers=staging()
   const contact=contactMap(),feet=footprints()
   for(const f of world.finds)feet.add(f.x,f.z,f.id?footRadius(f):.029)
@@ -463,6 +507,12 @@ export function forestDuff(scene,world,uniforms){
       }
     }
   }
+  function trap(bank){
+    const {x,z}=bank
+    const [broad,fir,pine]=floorSample(world.trees,x,z)
+    if(max(broad,fir,pine)>.09)addPocket(x,z,{bank,broad,fir,pine})
+  }
+  if(soil)for(const bank of soil.banks)trap(bank)
   let prev=null
   function remove(k,m){
     if(m){scene.remove(m);m.geometry.dispose()}
@@ -486,6 +536,7 @@ export function forestDuff(scene,world,uniforms){
         const midX=(p.x+q.x)*.5,midZ=(p.z+q.z)*.5
         const a=Math.atan2(midZ-t.z,midX-t.x)+.21*(rnd()-.5)
         const d=.114+.3*rnd(),x=midX+d*cos(a),z=midZ+d*sin(a)
+        if(soil&&pathDist(x,z)>.68)trap(soil.roots(x,z,a,world.seed^Math.imul(t.index+1,0x92d6b7)^j))
         if(rnd()>(conifer?.72:.94)+.08*wet||pathDist(x,z)<.52)continue
         addPocket(x,z,{x,z,a,wet,conifer,pine:t.type==='borovice',birch:t.type==='briza',seed:floor(rnd()*4294967296)})
       }

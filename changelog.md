@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.68
+
+- V podřepu lépe uvidíš vystouplé polštáře mechu a mělké prohlubně mezi kořeny.
+- V dolících se překrývají vrstvy listí a u kamenů a kořenů se hromadí jehličí.
+
 ## v1.0.67
 
 - Při chůzi se tráva, jehličí a listí proti obloze méně třpytí. Drobné houby zůstávají ostré.

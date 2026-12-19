@@ -1,3 +1,4 @@
+import {soilSampling} from './soil-sampling.js'
 import {floorSample} from './litter-field.js'
 import {sprigVertex} from './conifers.js'
 import {leafLight} from './leaf-light.js'
@@ -186,6 +187,8 @@ varying vec2 tex;
 uniform float time;
 attribute vec3 tone;
 #ifdef GROUND
+  ${soilSampling}
+  varying vec4 reliefBed;
   attribute float stand;
   attribute vec2 wear;
   attribute vec4 grove;
@@ -213,6 +216,24 @@ void main(){
     #else
       habitat=grove;
     #endif
+    reliefBed=vec4(0.);
+  #endif
+  // The model atlas has no moving patch or soil map.
+  #if defined(GROUND) && !defined(MODEL_STUDIO)
+    float blend=soilFade(wp.xz);
+    if(blend>0.){
+      vec2 i=floor(wp.xz*cellsPerMetre+.5);
+      vec4 bed=soilVertex(i);
+      vec2 dx=vec2(1.,0.),dz=dx.yx;
+      vec2 rise=vec2(soilVertex(i+dx).r-soilVertex(i-dx).r,soilVertex(i+dz).r-soilVertex(i-dz).r);
+      wp.y+=blend*bed.r;
+      N.xz-=rise*(.5*cellsPerMetre*blend*N.y);
+      // A concave crease loses diffuse skylight. Use a longer baseline
+      // than the normal, so a gently rounded top stays softly lit.
+      float rim=soilVertex(i+3.*dx).r+soilVertex(i-3.*dx).r+soilVertex(i+3.*dz).r+soilVertex(i-3.*dz).r;
+      float shade=smoothstep(.002,.026,.25*rim-bed.r);
+      reliefBed=vec4(bed.gba,shade)*blend;
+    }
   #endif
   #ifdef WOOD
     foot=barkInfo;
@@ -281,6 +302,7 @@ uniform sampler2D fibreMap;
   ${projectedFruit}
 #endif
 varying float standDensity;
+varying vec4 reliefBed;
 varying vec2 tread;
 varying vec4 habitat;
 
@@ -511,6 +533,15 @@ void main(){
     dirt=mix(dirt,scraps,shoulder*(.22+.6*swept));
     c=mix(c,scraps,shoulder*(1.-smoothstep(.52,.86,edge))*swept*(.42+.26*autumn));
     c=mix(c,dirt,path);
+    float cushion=reliefBed.x;
+    float scoured=reliefBed.y;
+    float caught=reliefBed.z;
+    vec3 velvetTop=green*vec3(.85,1.005,.84)*(.87+.16*grain+.15*fleck);
+    c=mix(c,velvetTop,cushion*(.69+.19*fleck));
+    c=mix(c,fall*vec3(.81,.71,.65),scoured*(.39+.31*tint.r));
+    c=mix(c,fresh*vec3(.81,.69,.56),caught*.69);
+    c*=1.+.092*cushion-.22*scoured-.31*reliefBed.w;
+    ao*=1.-.33*reliefBed.w-.21*scoured;
     #ifdef FLOOR_CONTACT
       vec2 local=q-seamCentre;
       float contact=texture2D(seams,local/8.+.5).r*(1.-smoothstep(2.2,3.1,distance(q,cameraPosition.xz)));

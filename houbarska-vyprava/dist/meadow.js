@@ -1,3 +1,4 @@
+import {soilSampling} from './soil-sampling.js'
 import * as T from './vendor/three.module.min.js'
 import {random,pathDist,terrainSurface,glen,opening,moisture} from './ecology.js'
 import {footprints,partGrass} from './groundcover.js'
@@ -176,6 +177,7 @@ export function meadowPlants(world,occupied,plant){
 export function meadow(scene,world,light,occupied,shade){
   const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:light,
     vertexShader:lighting+partGrass+`
+      ${light.soilMap?soilSampling:''}
       attribute vec4 root,habit;
       attribute vec3 tone;
       varying vec3 wp,col;
@@ -185,6 +187,7 @@ export function meadow(scene,world,light,occupied,shade){
         vec2 spread=spin*position.xz*habit.z;
         float h=position.y*root.w;
         wp=root.xyz+vec3(spread.x,h,spread.y);
+        ${light.soilMap?'wp.y+=soilLift(root.xz);':''}
         float wave=sin(time*1.72+root.z*1.31+root.x);
         wp.xz+=vec2(1.,.43)*h*h*(.035*wave+.39*bendWind(root.xyz,time));
         partGrass(wp,root.xyz);

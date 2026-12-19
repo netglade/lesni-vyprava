@@ -1,3 +1,4 @@
+import {soilSampling} from './soil-sampling.js'
 import {lighting} from './light.js'
 import * as T from './vendor/three.module.min.js'
 import {random,area,terrainSurface,pathDist,clearing,radius} from './ecology.js'
@@ -11,10 +12,12 @@ export function litter(scene,world,uniforms,single=false){
   const mats=(single?[0]:[0,1]).map(low=>new T.ShaderMaterial({
     side:T.DoubleSide,uniforms,defines:{LOW_DETAIL:low},
     vertexShader:`
+      ${!low&&uniforms.soilMap?soilSampling:''}
       attribute vec3 tone;
       varying vec3 col,wp; varying vec2 st;
       void main(){
         st=uv;col=tone;wp=position;
+        ${!low&&uniforms.soilMap?'wp.y+=soilLift(wp.xz);':''}
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
     fragmentShader:lighting+leafMask+`

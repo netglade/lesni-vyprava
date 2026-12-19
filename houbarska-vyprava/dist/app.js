@@ -114,7 +114,7 @@ async function begin(resume,month=9){
     view=await makeForest(canvas,world)
     barriers.push(...view.obstacles)
     player={...start,yaw:-.065,pitch:-.274,...trip.player}
-    player.y=elevation(player.x,player.z)+1.32
+    player.y=view.ground(player.x,player.z)+1.32
     forest.classList.remove('photo')
     duck=false;$('#duck').classList.remove('active')
     guide=null;focus=null;resetInputs();clock=0;frames=0;frameTime=0;quality=1
@@ -229,7 +229,7 @@ function render(dt){
     stepDistance+=Math.hypot(x-player.x,z-player.z)
     if(stepDistance>=.94){step();stepDistance=0}
   }
-  player.y+=(elevation(player.x,player.z)+(duck?.55:1.32)-player.y)*Math.min(1,dt*12)
+  player.y+=(view.ground(player.x,player.z)+(duck?.55:1.32)-player.y)*Math.min(1,dt*12)
   clock+=dt
   drawForest(clock,quality)
   projectAction();updateNav()

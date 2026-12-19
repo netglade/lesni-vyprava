@@ -1,3 +1,4 @@
+import {soilSampling} from './soil-sampling.js'
 import {needleCover} from './litter-field.js'
 import {mossCover,forestLight,lighting} from './light.js'
 import * as T from './vendor/three.module.min.js'
@@ -144,13 +145,19 @@ export function localCover(scene,world,light,inForest=false){
   const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   // Finely branching veins on the curved, heart-shaped wood sorrel leaflets.
   mat.onBeforeCompile=shader=>{
+    if(light.soilMap){
+      shader.uniforms.soilMap=light.soilMap;shader.uniforms.soilEye=light.soilEye
+      shader.vertexShader=soilSampling+shader.vertexShader
+    }
     shader.uniforms.pressLeft=light.pressLeft;shader.uniforms.pressRight=light.pressRight
     const varying='varying vec3 patchPoint; varying vec2 veinUV;\n'
     shader.vertexShader=varying+'attribute float sod; attribute vec2 sorrel; uniform vec3 pressLeft,pressRight;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       veinUV=sorrel;
       patchPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+      ${light.soilMap?'float lift=soilLift(patchPoint.xz);patchPoint.y+=lift;':''}
       float pressure=1.-smoothstep(.056,.116,min(distance(patchPoint,pressLeft),distance(patchPoint,pressRight)));
       transformed.y=mix(transformed.y-pressure*.041,sod,smoothstep(1.28,2.52,distance(cameraPosition.xz,patchPoint.xz)));
+      ${light.soilMap?'transformed.y+=lift;':''}
     `)
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       if(veinUV.x>.5){
@@ -200,6 +207,7 @@ export function grass(scene,world,light,sample=false){
   const rand=random(world.seed+1326),chunks=new Map(),edge=radius+8
   const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:sample?{shade:{value:light.map}}:light,
     vertexShader:`
+      ${light.soilMap?soilSampling:''}
       attribute vec4 root,slope;
       attribute vec3 tone;
       varying vec3 col; varying float coverage;
@@ -214,6 +222,7 @@ export function grass(scene,world,light,sample=false){
         vec3 p=root.xyz;
         p.xz+=foot+vec2(-axis.y,axis.x)*uv.x*(1.+.32*fine)+axis*uv.y*root.w;
         p.y+=dot(foot,slope.xy)+position.y*root.w;
+        ${light.soilMap?'p.y+=soilLift(root.xz+foot);':''}
         ${sample?'':`float sway=sin(1.72*time+root.z*1.31+root.x);
         p.xz+=vec2(.17,.07)*windStrength*(1.3+.82*sway)*position.y*position.y*root.w;`}
         p.y-=smoothstep(8.,16.,d)*.2;
