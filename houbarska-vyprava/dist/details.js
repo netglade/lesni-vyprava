@@ -8,7 +8,7 @@ const {cos,sin,floor,max}=Math
 const TAU=Math.PI*2
 const living=['fern','sprigs','grass','sorrel']
 export const barkScans=['finebark','ridged','flakes','firskin']
-const names=['tramy','block','oldoak','stump','fallen','timber','twig',...living,'needles','trail','litter','oak',...barkScans]
+const names=['tramy','block','oldoak','stump','fallen','timber','twig',...living,'needles','trail','litter','oak','babocka',...barkScans]
 const cutouts=living
 const normalMaps=['tramy','fern','block','oldoak','stump','fallen','timber','needles','trail',...barkScans]
 let assets
@@ -252,7 +252,7 @@ const up=new T.Vector3(0,1,0),V=(x,y,z)=>new T.Vector3(x,y,z)
 function tilt(x,z,span){
   return V(elevation(x-span,z)-elevation(x+span,z),2*span,elevation(x,z-span)-elevation(x,z+span)).normalize()
 }
-export function landscape(scene,world,shade,uniforms,{models,maps}){
+export function landscape(scene,world,shade,uniforms,{models,maps},cover){
   const rnd=random(world.seed^982198),groups=new Map(),meshes=[],mats={}
   const placed=footprints(),fruit=footprints()
   for(const t of world.trees)placed.add(t.x,t.z,t.r*.91)
@@ -263,6 +263,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps}){
   const obstacles=[],hosts=[]
   const cycle=(key)=>floor(rnd()*models[key].length)
   function put(key,x,z,s,az=rnd()*TAU,dy=0,index=cycle(key),tone=1,gain=1){
+    if(key==='fern'||key==='grass')cover?.plant(x,z,s*(key==='fern'?.33:.079))
     const q=new T.Quaternion().setFromUnitVectors(up,tilt(x,z,key==='timber'||key==='fallen'?1.04:.14))
     q.multiply(new T.Quaternion().setFromAxisAngle(up,az))
     const y=elevation(x,z)+dy
@@ -482,7 +483,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps}){
   }
   let last=null
   return {
-    obstacles,hosts,closeTo,
+    obstacles,hosts,closeTo,occupied:placed,
     move(p,all=false){
       lodEye.value.set(p.x,p.z,p.photo?1:0)
       const yaw=p.yaw??0,dx=sin(yaw),dz=-cos(yaw)

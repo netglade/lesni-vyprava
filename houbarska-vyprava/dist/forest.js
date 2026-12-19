@@ -12,6 +12,8 @@ import {brackets} from './brackets.js'
 import {signpost,waymarks,markCentre} from './waymarks.js'
 import {addTree} from './trees.js'
 import {wildlife} from './wildlife.js'
+import {insects} from './insects.js'
+import {insectCover,insectHabitats} from './insect-habitats.js'
 import {horizon} from './horizon.js'
 import {sight} from './aim.js'
 import {thumbPad,thumbJoint} from './mushrooms.js'
@@ -200,7 +202,7 @@ export function sapling(chunk,x,z,h,bearing,rnd,shade){
       leader*1.14,.28*leader,0,.1,[1.15,1.28,1.03])
   }
 }
-function understory(world,group,shade,rnd){
+function understory(world,group,shade,rnd,cover){
   const obstacles=[...world.trees,...world.rocks,...world.finds.map(f=>({...f,r:f.scale*.24+.14})),{...start,r:2.9},{...sign,r:1.1}]
   // Natural regeneration in small groups rather than single evenly spaced firs.
   for(let i=0;i<1180;i++){
@@ -214,6 +216,7 @@ function understory(world,group,shade,rnd){
       const x=X+cos(a)*d,z=Z+sin(a)*d,h=age*(j?.19+.75*rnd():1)
       if(pathDist(x,z)<.71+.28*h||obstacles.some(p=>(x-p.x)**2+(z-p.z)**2<(p.r+.30*h)**2))continue
       sapling(group(x,z),x,z,h,rnd()*TAU,rnd,shade)
+      cover.plant(x,z,h*.23)
       obstacles.push({x,z,r:h*.20})
     }
   }
@@ -297,13 +300,16 @@ export async function makeForest(canvas,world){
     }
     flush()
   }
-  const objects=landscape(scene,world,shade,uniforms,library)
+  const growth=insectCover()
+  const objects=landscape(scene,world,shade,uniforms,library,growth)
   fungi.onWood(objects.hosts)
   const shelves=fungi.mesh(scene,uniforms)
-  understory(world,group,shade,rnd)
+  understory(world,group,shade,rnd,growth)
   sticks(world,group,shade);litter(scene,world,uniforms)
   flush()
-  const scrub=thicket(scene,world,shade,uniforms)
+  const scrub=thicket(scene,world,shade,uniforms,growth)
+  const {sites}=insectHabitats(world,objects.occupied,growth)
+  for(const s of sites)if(s.kind==='nest')shade.shadow(s.x,s.z,.63,.64)
   objects.move(start,true);cones.move(start)
   const canopyTarget=sunlight(renderer,scene,uniforms)
   horizon(group,world,random(world.seed^3789))
@@ -323,6 +329,7 @@ export async function makeForest(canvas,world){
     }
   }
   const animals=wildlife(scene,world,uniforms,objects.obstacles)
+  const bugs=insects(scene,world,uniforms,maps,sites)
   gravel(scene,uniforms,world)
   scene.fog=new T.FogExp2(0x9ba39e,.022)
   scene.add(new T.HemisphereLight(0xf3f7ff,0x857754,.95))
@@ -383,6 +390,7 @@ export async function makeForest(canvas,world){
       uniforms.windStrength.value=player.photo?windAt(time):wind
       spores.position.set(.66*sin(time*.27),.42*sin(time*.53),.36*cos(time*.46))
       animals.move(player,time,!!harvest)
+      bugs.move(player,time,!!harvest)
       fruit.move(player)
       if(harvest){
         const optics=harvest.update(progress,camera,time)
@@ -418,7 +426,7 @@ export async function makeForest(canvas,world){
     target:selector.at,
     aimAt:selector.aimAt,
     dispose(){
-      marker.dispose();duff.dispose();cones.dispose();matsMoss.dispose();animals.dispose();fruit.dispose()
+      marker.dispose();duff.dispose();cones.dispose();matsMoss.dispose();animals.dispose();bugs.dispose();fruit.dispose()
       const mats=new Set()
       scene.traverse(m=>{if(!m.userData.shared)m.geometry?.dispose();if(m.material)for(const mat of [m.material].flat())mats.add(mat)})
       mats.forEach(m=>{if(m.map!==gloves)m.map?.dispose();m.dispose()})

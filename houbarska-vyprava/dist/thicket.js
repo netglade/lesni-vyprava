@@ -198,7 +198,7 @@ export function material(uniforms,near,far,kind,low=false){
     }`})
 }
 
-export function thicket(scene,world,shade,uniforms){
+export function thicket(scene,world,shade,uniforms,cover){
   const rnd=random(world.seed^0x37a881),bands=[]
   const autumn=Math.max(0,(world.month-8)/3)
   const {add,near}=footprints()
@@ -209,6 +209,7 @@ export function thicket(scene,world,shade,uniforms){
     const mats=[false,true].map(far=>material(uniforms,low,high,kind,far))
     const entries=Array.from({length:3},()=>[])
     function add(x,z,size,warm){
+      cover?.plant(x,z,size*(kind==='grass'?.067:.19))
       const base=new T.Matrix4().makeRotationY(rnd()*TAU)
       base.scale(new T.Vector3(size,size*(.85+.29*rnd()),size))
       base.setPosition(x,elevation(x,z)-.009,z)

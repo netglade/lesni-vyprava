@@ -74,3 +74,7 @@ Březové výhony kreslí [`scripts/foliage.mjs`](scripts/foliage.mjs). Z listů
 Vstupní PNG a dvojice map `Color.jpg` a `Opacity.jpg` ze sad 2K JPG jsou přiložené ve složce [`scripts/foliage/`](scripts/foliage/). Skript dále čte `dist/art/vetve.webp`. Z kořene projektu spusť `node scripts/foliage.mjs` s nástroji `ffmpeg` a `cwebp` dostupnými v `PATH`.
 
 Skript otočí snímky jehličnanů o 90° po směru hodinových ručiček, aby se výhony napojovaly zleva. Větve při změně velikosti převzorkuje filtrem Lanczos a kolem výřezů ponechá deset pixelů průhledného okraje. U sad 016 a 024 uloží mapu krytí do alfa kanálu barevné textury. Hotový atlas zapíše do `dist/art/listovi.webp` s kvalitou 91 pro barvu i průhlednost.
+
+## Křídla babočky pavího oka
+
+Kresbu křídel vytvořil pro hru ImageGen. Z průhledného PNG o rozměrech 1536 × 1024 vznikla textura [babocka.webp](dist/art/babocka.webp) o rozměrech 768 × 512. Hra ji nanáší na čtyři pohyblivé plochy křídel. Tělo motýla, ostatní hmyz a mraveniště vznikají přímo ve hře z 3D geometrie. Mraveniště využívá také stávající texturu jehličí.
