@@ -202,8 +202,7 @@ function roe(parent,mat,autumn){
   const legs=[-1,1].flatMap(side=>[true,false].map(front=>({front,pose:leg(root,mat,front,side,coat)})))
   const shadow=groundShadow(root,mat,1.48,.67)
   return {root,pose(path,t,elapsed){
-    const {x,z,dx,dz,length}=path
-    const px=x+dx*length*t,pz=z+dz*length*t,py=elevation(px,pz)
+    const {x:px,z:pz,dx,dz,length}=path,py=elevation(px,pz)
     root.position.set(px,py,pz);root.rotation.y=-Math.atan2(dz,dx)
     const terrain=(u,v)=>elevation(px+dx*u-dz*v,pz+dz*u+dx*v)-py
     const stride=length/Math.round(length/strides.deer),phase=t*length/stride%1
@@ -343,7 +342,7 @@ function boundingAnimal(root,mat,body,coat,kind,pose){
   const legs=[-1,1].flatMap(s=>[false,true].map(front=>({front,move:boundingLeg(root,mat,front,s,coat,isSquirrel)})))
   const shadow=groundShadow(root,mat,.81,.35)
   return {root,pose(path,t,elapsed){
-    const {x,z,dx,dz,length}=path,px=x+dx*length*t,pz=z+dz*length*t,py=elevation(px,pz)
+    const {x:px,z:pz,dx,dz,length}=path,py=elevation(px,pz)
     root.position.set(px,py,pz);root.rotation.y=-Math.atan2(dz,dx)
     const terrain=(u,v)=>(elevation(px+size*(dx*u-dz*v),pz+size*(dz*u+dx*v))-py)/size
     const jumps=Math.round(length/stride),phase=t*jumps%1
@@ -433,13 +432,13 @@ function bird(parent,mat,jay){
   const size=jay?1:.817
   body.scale.setScalar(size)
   return {root,pose(path,t,elapsed){
-    const {x,z,dx,dz,length,high,arch}=path
-    const px=x+dx*length*t,pz=z+dz*length*t
+    const {x:px,z:pz,dx,dz,length,high,arch}=path
     const cycle=elapsed*TAU*(jay?5.3:7.7)
     const glide=smooth(.3,.48,t)*(1-smooth(.53,.69,t))
     const stroke=mix(.96*sin(cycle)+.097,.16,glide)
     const climb=arch*PI*cos(t*PI)+.66*cos(t*TAU-.4)
-    root.position.set(px,high+arch*sin(PI*t)+.112*sin(t*TAU-.4)-.024*stroke,pz)
+    const base=mix(high,elevation(px,pz)+3.6,smooth(.7,1.5,t))
+    root.position.set(px,base+arch*sin(PI*t)+.112*sin(t*TAU-.4)-.024*stroke,pz)
     root.rotation.y=-Math.atan2(dz,dx)
     body.rotation.z=Math.atan(climb/length)-.049+.051*cos(cycle)*(1-glide)
     body.rotation.x=.24*sin(t*TAU+.8)
@@ -457,17 +456,61 @@ function lineClear(x,z,dx,dz,length,obstacles,margin){
   })
 }
 
-// Resolve a real, unobstructed crossing. Prefer an opening between two
-// foreground trees and a concealed start/end. The camera never tracks it.
+// The first straight run is only the encounter. Steer through gaps all the
+// way to the outer belt of trees, looking ahead before committing each step.
+function escapeRoute(path,hard,clearance){
+  const step=1.5,heading=Math.atan2(path.dz,path.dx)
+  let x=path.x+path.dx*path.length,z=path.z+path.dz*path.length
+  let angle=heading
+  const points=[{x,z,angle}]
+  while(hypot(x,z)<radius+9.5){
+    if(points.length>110)return null
+    const nearby=hard.filter(p=>(p.x-x)**2+(p.z-z)**2<(p.r+clearance+step*2)**2)
+    let next=null
+    // Prefer a small change of course over a tight turn at the next trunk.
+    for(const look of [step*2,step]){
+      for(let i=0;i<=16;i++){
+        const turn=Math.ceil(i/2)*.18*(i%2?-1:1)
+        const a=angle+max(-.18,min(.18,heading-angle))+turn
+        if(abs(a-heading)>1.45||abs(a-angle)>1.45)continue
+        const dx=cos(a),dz=sin(a)
+        if(!lineClear(x,z,dx,dz,look,nearby,clearance))continue
+        next={x:x+step*dx,z:z+step*dz,angle:a}
+        break
+      }
+      if(next)break
+    }
+    if(!next)return null
+    points.push(next)
+    x=next.x;z=next.z;angle=next.angle
+  }
+  const total=path.length+(points.length-1)*step
+  // Keep distance and stride phase continuous. Turn the body gradually on
+  // either side of a bend while keeping its centre on the checked segments.
+  return {total,at(distance){
+    const s=(distance-path.length)/step
+    let px=path.x+path.dx*distance,pz=path.z+path.dz*distance
+    if(s>=0){
+      const i=min(floor(s),points.length-2),a=points[i],b=points[i+1]
+      px=mix(a.x,b.x,s-i);pz=mix(a.z,b.z,s-i)
+    }
+    const i=max(0,floor(s+.5)),a=points[i],b=points[i+1]||a
+    const yaw=mix(a.angle,b.angle,smooth(i-.5,i+.5,s))
+    return {...path,x:px,z:pz,dx:cos(yaw),dz:sin(yaw)}
+  }}
+}
+
+// Prefer an opening between two foreground trees and a concealed start.
 function crossing(world,obstacles,player,kind,rnd){
   const {x,z,yaw}=player,fX=sin(yaw),fZ=-cos(yaw)
   const roaming=kind!=='bird',small=kind==='squirrel'||kind==='hare'
   const {clearance,height,distance:range,length:span}=crossings[kind]
   const candidates=p=>(x-p.x)**2+(z-p.z)**2<45*45
   const trunks=world.trees.filter(candidates)
-  const hard=roaming?[...trunks,...world.rocks.filter(r=>r.r>(small?.1:.22)&&candidates(r)),...obstacles.filter(candidates),{...sign,r:.49}]:trunks
+  const all=roaming?[...world.trees,...world.rocks.filter(r=>r.r>(small?.1:.22)),...obstacles,{...sign,r:.49}]:world.trees
+  const hard=roaming?all.filter(candidates):trunks
   const face=rnd()<.5?-1:1
-  let best=null,highScore=-Infinity
+  const paths=[]
   for(let i=0;i<96;i++){
     const distance=mix(...range,rnd()),length=mix(...span,rnd())
     const side=(rnd()-.5)*5.8,heading=yaw+(rnd()-.5)*.8
@@ -475,16 +518,16 @@ function crossing(world,obstacles,player,kind,rnd){
     const X=x+distance*fX-side*fZ-dx*length*.5,Z=z+distance*fZ+side*fX-dz*length*.5
     // The highest-detail stand continues beyond the walking boundary. Do
     // not route an animal across unmodelled ground on the far horizon.
-    if(max(hypot(X,Z),hypot(X+dx*length,Z+dz*length))>radius+10)continue
+    if(hypot(X,Z)>radius+10||hypot(X+dx*length,Z+dz*length)>radius+3)continue
     if(!lineClear(X,Z,dx,dz,length,hard,clearance))continue
     let visible=0,hidden=0,ceiling=-Infinity
     for(let j=0;j<=10;j++){
       const u=length*j*.1,px=X+dx*u,pz=Z+dz*u,d=hypot(px-x,pz-z)
       const floor=elevation(px,pz)
       ceiling=max(ceiling,floor)
-      if(j===0||j===10||j>=3&&j<=7){
+      if(j===0||j>=3&&j<=7){
         const open=lineClear(x,z,(px-x)/d,(pz-z)/d,d,small?hard:trunks,.025)
-        if(j===0||j===10){if(!open)hidden++;continue}
+        if(j===0){if(!open)hidden++;continue}
         if(!open||abs(Math.atan2(floor+height-player.y,d)-(player.pitch??0))>.50)continue
         let above=true
         for(let q=.17;q<=.87;q+=.18){
@@ -494,12 +537,14 @@ function crossing(world,obstacles,player,kind,rnd){
       }
     }
     const score=visible+hidden*1.17+length*.101-distance*.16
-    if(score>highScore&&visible>=2){
-      highScore=score
-      best={x:X,z:Z,dx,dz,length,high:ceiling+1.83+rnd()*.83,arch:.33+rnd()*.72}
-    }
+    if(visible>=2)paths.push({x:X,z:Z,dx,dz,length,score,high:ceiling+1.83+rnd()*.83,arch:.33+rnd()*.72})
   }
-  return best
+  paths.sort((a,b)=>b.score-a.score)
+  for(const path of paths.slice(0,6)){
+    const route=escapeRoute(path,all,clearance)
+    if(route)return {path,route}
+  }
+  return null
 }
 
 function animalModel(parent,coat,name,autumn){
@@ -517,7 +562,7 @@ export function animalStudy(scene,uniforms,name,phase,autumn,variation=0){
   const stride=strides[name]
   const length=stride||18
   const t=stride?(phase+1)%1:phase===0?.5+variation:.2
-  model.pose({x:-length*t,z:0,dx:1,dz:0,length,high:0,arch:.65},t,phase/(name==='jay'?5.3:7.7))
+  model.pose({x:0,z:0,dx:1,dz:0,length,high:0,arch:.65},t,phase/(name==='jay'?5.3:7.7))
   model.root.position.set(0,0,0)
   for(const part of model.root.children)if(part.material?.uniforms?.strength)part.visible=false
 }
@@ -533,23 +578,24 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
     {kind:'bird',left:mix(15,30,rand()),min:45,max:90},
     {kind:'squirrel',left:mix(35,50,rand()),min:105,max:150}
   ]
-  let last=null,active=null
-  const root=group(scene),coat=surface(uniforms),models=new Map()
+  let last=null
+  const root=group(scene),models=new Map(),moving=new Map()
   root.name='Lesní zvěř'
   function show(kind,p,time,rnd){
-    const path=crossing(world,obstacles,p,kind,rnd)
-    if(!path)return 0
+    const crossingPath=crossing(world,obstacles,p,kind,rnd)
+    if(!crossingPath)return 0
+    const {path,route}=crossingPath
     const name=kind==='bird'?(rnd()<.58?'jay':'blackbird'):kind
     if(!models.has(name)){
+      const coat=surface(uniforms)
       const model=animalModel(root,coat,name,clip((world.month-8)/3))
-      model.root.name=name;models.set(name,model)
+      model.root.name=name;models.set(name,{model,coat})
     }
-    const model=models.get(name)
-    if(active)active.model.root.visible=false
+    const {model,coat}=models.get(name)
     model.root.visible=true;coat.uniforms.visibility.value=0
     const speed=mix(...crossings[kind].speed,rnd())
     const duration=path.length/speed
-    active={kind,model,path,elapsed:0,duration}
+    moving.set(kind,{model,coat,path,route,speed,elapsed:0})
     model.pose(path,0,0)
     last={x:p.x,z:p.z,time}
     return duration
@@ -561,19 +607,20 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
       last={x:player.x,z:player.z,time}
       if(player.photo||paused||dt<=0||dt>.35)return
       if(walking)for(const clock of clocks)clock.left-=dt
-      if(active){
+      let crossingNow=false
+      for(const [kind,active] of moving){
         active.elapsed+=dt
-        const {kind,model,path,elapsed,duration}=active
-        const u=clip(elapsed/duration)
-        if(u>=1){model.root.visible=false;active=null;return}
-        model.pose(path,u,elapsed)
-        const d=hypot(player.x-model.root.position.x,player.z-model.root.position.z)
-        // A walker can cover three metres before a squirrel reaches mid-path.
-        const proximity=kind==='squirrel'?smooth(1.4,3,d):smooth(3.2,6.1,d)
-        coat.uniforms.visibility.value=smooth(0,.141,u)*(1-smooth(.828,1,u))*proximity
-      }else if(walking){
+        const {model,coat,path,route,elapsed,speed}=active
+        const distance=elapsed*speed,u=distance/path.length
+        if(distance>=route.total){model.root.visible=false;moving.delete(kind);continue}
+        if(u<1)crossingNow=true
+        model.pose(route.at(distance),u,elapsed)
+        // The last six metres lie entirely outside the walkable map.
+        coat.uniforms.visibility.value=smooth(0,.141,u)*smooth(0,6,route.total-distance)
+      }
+      if(walking&&!crossingNow){
         for(const clock of clocks){
-          if(clock.left>0)continue
+          if(clock.left>0||moving.has(clock.kind))continue
           // A blocked crossing gets a short retry instead of losing the
           // encounter for a full interval. Only one animal crosses at once.
           if(show(clock.kind,player,time,rand)){
@@ -586,12 +633,16 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
     },
     preview(kind,player,time){
       if(!clocks.some(clock=>clock.kind===kind))return 0
+      for(const {model} of moving.values())model.root.visible=false
+      moving.clear()
       return show(kind,player,time,random(world.seed^crossings[kind].salt))
     },
     dispose(){
       scene.remove(root)
-      root.traverse(m=>{m.geometry?.dispose();if(m.material&&m.material!==coat)m.material.dispose()})
-      coat.dispose();models.clear();active=null
+      const materials=new Set()
+      root.traverse(m=>{m.geometry?.dispose();if(m.material)materials.add(m.material)})
+      for(const m of materials)m.dispose()
+      models.clear();moving.clear()
     }
   }
 }

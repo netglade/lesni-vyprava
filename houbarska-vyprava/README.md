@@ -31,7 +31,9 @@ Pod jehličnany se mezi krátkými smrkovými a dlouhými borovými jehlicemi ku
 
 Kořenové náběhy jsou součástí kmene. Síla, směr a délka větvících se kořenů se mění podle stromu a svahu. V blízkosti hub a na cestě se noří pod zem. U některých vzrostlých buků a smrků zůstávají pod kořeny malé dutiny. Mech na kůře reaguje na vlhkost a orientaci povrchu. Mezi kořeny se drží opad, drobné větvičky a trsy ostřice. Podklady pro tyto tvary jsou v [přehledu fotografií](FOTOGRAFIE.md).
 
-Při chůzi můžeš po 15–30 sekundách zahlédnout kosa nebo sojku, po 35–50 sekundách veverku, po 60–90 sekundách zajíce a zhruba po dvou minutách srnku. Další ptáci přelétají po 45–90 sekundách, veverky přebíhají po 105–150 sekundách, zajíci po 3–6 minutách a srnky po 5–10 minutách chůze. Když se díváš přímo do země nebo mezi stromy není volná trasa, setkání se může opozdit. Zvířata nemají značky, nedají se lovit a nevstupují do plnění úkolu.
+Při chůzi můžeš po 15–30 sekundách zahlédnout kosa nebo sojku, po 35–50 sekundách veverku, po 60–90 sekundách zajíce a zhruba po dvou minutách srnku. Další ptáci přelétají po 45–90 sekundách, veverky přebíhají po 105–150 sekundách, zajíci po 3–6 minutách a srnky po 5–10 minutách chůze. Když se díváš přímo do země nebo mezi stromy není volná trasa, setkání se může opozdit.
+
+Když se za zvířetem otočíš, můžeš ho mezi stromy sledovat, dokud nedoběhne nebo nedoletí za hranici mapy. Zvířata nemají značky, nedají se lovit a nevstupují do plnění úkolu.
 
 Na kůře a odumřelém dřevě můžeš pozorovat i choroše. Tvar a stanoviště vycházejí z popisů České mykologické společnosti. Na břízách najdeš světlý [březovník obecný](https://www.myko.cz/myko-atlas/Piptoporus-betulinus/), hlavně na bucích a břízách šedý [troudnatec kopytovitý](https://www.myko.cz/myko-atlas/Fomes-fomentarius/). Na jehličnanech hledej [troudnatec pásovaný](https://www.myko.cz/myko-atlas/Fomitopsis-pinicola/) s rezavým pásem u okraje. Na starých pařezech a padlém listnatém dřevě rostou tenké vějíře [outkovky pestré](https://www.myko.cz/myko-atlas/Trametes-versicolor/). Tyto čtyři druhy si můžeš vyfotit, do košíku ani určovacího kvízu se nepočítají.
 

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Scene,Raycaster,Vector3} from '../dist/vendor/three.module.min.js'
-import {generate,elevation,start,random} from '../dist/ecology.js'
+import {generate,elevation,start,random,radius} from '../dist/ecology.js'
 import {wildlife} from '../dist/wildlife.js'
 
 const player=()=>({...start,yaw:-.065,y:elevation(start.x,start.z)+1.32})
@@ -53,8 +53,28 @@ test('Srnka, zajíc, veverka a pták překonají volný průsek, při focení z�
       }
     }
     assert.ok(animal.position.distanceTo(start)>(kind==='squirrel'?5.9:kind==='hare'?8.8:11))
-    fauna.move(p,time+frame*2)
+    const visibility=animal.getObjectByProperty('isMesh',true).material.uniforms.visibility
+    assert.equal(visibility.value,1)
+    const end=animal.position.clone()
+    // Keep watching after the initial crossing, even when a trunk intervenes.
+    for(let i=0;i<1200&&animal.visible;i++){
+      const before=animal.position.clone()
+      p.yaw=Math.atan2(before.x-p.x,p.z-before.z)
+      fauna.move(p,time+=.05)
+      const {x,z,y}=animal.position
+      assert.ok(Math.hypot(x-before.x,z-before.z)<.52)
+      if(Math.hypot(x,z)<=radius){
+        assert.ok(animal.visible)
+        assert.equal(visibility.value,1)
+      }
+      if(kind==='bird')assert.ok(y>elevation(x,z)+1)
+      else assert.equal(y,elevation(x,z))
+      for(const tree of w.trees)assert.ok((tree.x-x)**2+(tree.z-z)**2>tree.r**2)
+    }
     assert.equal(animal.visible,false)
+    assert.ok(Math.hypot(animal.position.x,animal.position.z)>radius+8)
+    assert.ok(animal.position.distanceTo(end)>10)
+    p.yaw=-.065
   }
   fauna.dispose()
   assert.equal(scene.children.length,0)
@@ -81,17 +101,17 @@ test('První setkání přijdou brzy, další mají delší rozestupy měřené 
   const scene=new Scene(),p=player(),w=generate(490123,9)
   const fauna=wildlife(scene,w,{},[],random(55))
   const sightings={bird:[],squirrel:[],hare:[],deer:[]}
-  let prev=null
+  let prev=new Set()
   for(let i=0;i<=7200;i++){
     p.x=start.x+.02*(i%2)
     fauna.move(p,i*.125)
-    const active=scene.children[0].children.filter(m=>m.visible)
-    assert.ok(active.length<=1)
-    const name=active[0]?.name
-    if(name&&name!==prev){
+    const active=new Set(scene.children[0].children.filter(m=>m.visible))
+    const arrivals=[...active].filter(m=>!prev.has(m))
+    assert.ok(arrivals.length<=1)
+    for(const {name} of arrivals){
       sightings[name==='jay'||name==='blackbird'?'bird':name].push(i*.125)
     }
-    prev=name
+    prev=active
   }
   for(const [kind,firstMin,firstMax,min,max] of [
     ['bird',15,30,45,90],['squirrel',35,50,105,150],['hare',60,90,180,360],['deer',110,130,300,600]
