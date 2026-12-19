@@ -90,20 +90,21 @@ function floorBelow(p,a,len,margin){
 // slope with their own small deviations and a shallower bend.
 function spruce(s){
   const {t:{h,r},at,low,phase,rnd,crown,fir,young,light,wind,leaf}=s
-  const spread=min(3.92,.49+.234*h)*(.72+.38*rnd())
+  const spread=min(3.92,.49+.234*h)*(.72+.38*rnd())*s.width
+  const broken=s.t.growth?.broken
   const levels=young?5+floor(3*rnd()):min(11,7+floor(h*.18+1.39*rnd()))
   const weight=.043+.124*rnd(),sweep=.065+.183*rnd(),taper=.55+.47*rnd()
   const gap=rnd()*turn,scar=rnd()<.48?.46+.56*rnd():0
   let az=phase
   for(let i=0;i<levels;i++){
-    const u=i/levels,v=mix(low,1,u)
+    const u=i/levels,v=mix(low,broken?.91:1,u)
     const n=3+floor(3.15*rnd())
-    const tier=spread*(1-u)**taper*(.89+.24*rnd())
+    const tier=spread*(1-u*(broken?.67:1))**taper*(.89+.24*rnd())
     az+=.51+2.6*rnd()
     for(let j=0;j<n;j++){
       const a=az+turn*(j+rnd()*.67)/n
       if(u<.61&&cos(a-gap)>1-.32*scar&&rnd()<.74)continue
-      let ray=tier*(.79+.41*rnd())*(1+.18*cos(a-wind))
+      let ray=tier*(.79+.41*rnd())*(1+(.18+s.bias)*cos(a-wind))
       const weightHere=min(1,(v*h-.62)/max(ray,1))
       const sag=weightHere*weight*(1-u)**1.68*(young?.43:1)
       const curve=(rnd()-.5)*.64,raise=.011+u*.285+.062*rnd()
@@ -168,6 +169,7 @@ function spruce(s){
       crown.spray(0,e,a+curve,len,len*(.088+.27*u),len*.51,.023*len,rnd()-.5,c,curve)
     }
   }
+  if(broken)return
   for(let i=0;i<8;i++){
     const a=az+i*2.39
     fir.add('tip',at(.95+i*.006),a,.29-.031*i,h*(.057-.005*i),.138-.012*i,0,.5*sin(a),[.84,1.04,.89])
@@ -204,9 +206,9 @@ function pinePad(s,axis,from,to,a,size,c,sparse){
 
 function scotsPine(s){
   const {t:{h,r},at,low,phase,rnd,young,light,wind}=s
-  const spread=min(4.29,h*.31)*(.69+.39*rnd())
+  const spread=min(4.29,h*.31)*(.69+.39*rnd())*s.width
   const n=young?5:7+floor(1.99*rnd())
-  const flat=.4+.53*rnd(),tilt=.154+.19*rnd()
+  const flat=.4+.53*rnd(),tilt=.154+.19*rnd()+s.bias
   let a=phase
   for(let i=0;i<n;i++){
     const u=(i+rnd()*.46)/n,v=low+u*(.88-low)
@@ -279,12 +281,32 @@ function leaves(s,axis,from,to,a,size,c,n){
   }
 }
 
+// A second stem shares the root collar. Sweep it from inside the trunk
+// and sample that same curved wood for the smaller of the two crowns.
+function twin(s){
+  const {t,at,phase}=s
+  // Keep the second leader beside a leaning first stem rather than
+  // running it back through the same crown.
+  const a=t.growth.angle+(t.growth.lean?1.68:.91*sin(phase))
+  const p=at((2.48+.45*cos(phase))/t.h)
+  const h=(t.y+t.h-p.y)*(.85+.09*sin(phase*3)),r=t.r*.59
+  const reach=1.74+.11*h
+  const q=tip(p,a,.33*reach,.2*h)
+  const b=tip(q,a+.29,.27*reach,.2*h)
+  const m=tip(b,a-.31,.21*reach,.2*h)
+  const e=tip(m,a+.16,.15*reach,.2*h)
+  const end=tip(e,a,.04*reach,.2*h)
+  const axis=bough(s,[p,q,b,m,e,end],[r,.89*r,.72*r,.50*r,.27*r,.005],10)
+  const stem={x:p.x,y:p.y,z:p.z,type:t.type,h,r}
+  hardwood({...s,t:stem,at:u=>station(axis,u*5),low:.31,young:true,phase:a,wind:a,width:.77,bias:.12})
+}
+
 function hardwood(s){
   const {t:{type,h,r},at,low,phase,rnd,young,wind}=s
   const oak=type==='dub',dominant=floor(rnd()*(oak?3:2))
-  const n=young?5:7+floor(2.28*rnd())
-  const spread=min(oak?4.47:4.08,.42+.294*h)*(.77+.35*rnd())
-  const bias=.11+.23*rnd()
+  const n=young?5:(s.t.growth?.fork?5:7)+floor(2.28*rnd())
+  const spread=min(oak?4.47:4.08,.42+.294*h)*(.77+.35*rnd())*s.width
+  const bias=.11+.23*rnd()+s.bias
   let a=phase
   for(let i=0;i<n;i++){
     // A tall side stem competes for the light. The next scaffold can start
@@ -393,9 +415,9 @@ function birchRib(s,start,elbow,m,tail,w){
 // bow of wood supports each little curtain, interspersed with shorter leaves.
 function birch(s){
   const {t:{h,r},at,low,phase,rnd,young,wind,leaf}=s
-  const spread=min(3.43,h*.249)*(.68+.39*rnd())
+  const spread=min(3.43,h*.249)*(.68+.39*rnd())*s.width
   const n=young?7:9+floor(4.31*rnd())
-  const weep=.51+.64*rnd(),bias=.17+.19*rnd()
+  const weep=.51+.64*rnd(),bias=.17+.19*rnd()+s.bias
   let a=phase
   for(let i=0;i<n;i++){
     const u=(i+rnd()*.44)/n,v=low+u*(.925-low)
@@ -461,17 +483,21 @@ function birch(s){
 export function canopy(t,wood,crown,fir,pine,at,bottom,phase,rng,bark,season){
   const young=t.h<9.5,road=pathDist(t.x,t.z)
   const spruceTree=t.type==='smrk',conifer=spruceTree||t.type==='borovice'
-  const wind=turn*rng(),light=.87+.21*rng()
+  const g=t.growth,az=turn*rng(),light=.87+.21*rng()
+  const wind=g&&g.edge>.21?g.angle+.42*cos(az):az
+  const bias=g?.edge>.21 ? .21*g.edge : 0
+  const width=g?(young?.84:t.type==='dub'?1.1:1)-g.dense*(young?.17:.25):1
   const clear=road<min(4.4,.51*t.h)
   const limit=clear?(spruceTree?young?2.54:3.47:2.39):young?1.07:1.75
   const low=max(bottom,min(.61,limit/t.h))
   const leaf=random(Math.round(11983*t.x+317827*t.z+18713*phase))
   const density=.69+.19*leaf()
-  const s={t,wood,crown,fir,pine,at,low,phase,rnd:rng,bark,young,light,wind,leaf,density,
+  const s={t,wood,crown,fir,pine,at,low,phase,rnd:rng,bark,young,light,wind,leaf,density,width,bias,
     season:season*(conifer?0:.32+.86*rng())}
   deadwood(s)
   if(spruceTree)spruce(s)
   else if(conifer)scotsPine(s)
   else if(t.type==='briza')birch(s)
   else hardwood(s)
+  if(g?.fork)twin(s)
 }
