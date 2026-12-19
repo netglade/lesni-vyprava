@@ -43,6 +43,7 @@ for(const [id,name,latin,where,bark] of [
 for(const [id,name,latin,first,next,where] of [
   ['deer','Srnka','Capreolus capreolus','110–130 s','5–10 min','Kříží volný prostor mezi stromy přibližně 12–21 m před hráčem.'],
   ['hare','Zajíc','Lepus europaeus','60–90 s','3–6 min','Přebíhá mezi kmeny zhruba 9–14 m před hráčem. Vyhýbá se i menším kamenům.'],
+  ['squirrel','Veverka obecná','Sciurus vulgaris','35–50 s','105–150 s','Krátkými skoky přebíhá mezi stromy zhruba 6–9 m před hráčem.'],
   ['jay','Sojka','Garrulus glandarius','15–30 s','45–90 s','Přelétá mezi kmeny před hráčem. Při setkání s ptákem připadá na sojku 58 % voleb.'],
   ['blackbird','Kos','Turdus merula','15–30 s','45–90 s','Přelétá mezi kmeny před hráčem. Při setkání s ptákem připadá na kosa 42 % voleb.']
 ]){

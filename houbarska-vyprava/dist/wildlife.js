@@ -3,6 +3,14 @@ import {elevation,random,sign,radius} from './ecology.js'
 import {lighting} from './light.js'
 
 const {PI,sin,cos,min,max,sqrt,abs,hypot,floor}=Math,TAU=2*PI
+const strides={deer:3.14,hare:1.76,squirrel:.84}
+// Distances in metres, speed in metres per second.
+const crossings={
+  deer:{distance:[12.4,21.4],length:[12,20],speed:[5.65,6.75],clearance:.31,height:.66,salt:0x74fd},
+  hare:{distance:[8.6,13.6],length:[9,14],speed:[4.3,5.6],clearance:.18,height:.28,salt:0x8c36},
+  squirrel:{distance:[6.2,9.2],length:[6,10],speed:[3.2,4.2],clearance:.12,height:.15,salt:0x473b},
+  bird:{distance:[7.2,15.3],length:[16,27],speed:[8.2,10.1],clearance:.15,height:2.4,salt:0x15fe}
+}
 const clip=x=>max(0,min(1,x))
 const smooth=(a,b,x)=>{const u=clip((x-a)/(b-a));return u*u*(3-2*u)}
 const mix=(a,b,t)=>a+(b-a)*t
@@ -198,7 +206,7 @@ function roe(parent,mat,autumn){
     const px=x+dx*length*t,pz=z+dz*length*t,py=elevation(px,pz)
     root.position.set(px,py,pz);root.rotation.y=-Math.atan2(dz,dx)
     const terrain=(u,v)=>elevation(px+dx*u-dz*v,pz+dz*u+dx*v)-py
-    const stride=length/Math.round(length/3.14),phase=t*length/stride%1
+    const stride=length/Math.round(length/strides.deer),phase=t*length/stride%1
     const air=sin(PI*clip((phase-.104)/.607))**2
     const slope=terrain(.5,0)-terrain(-.5,0)
     const angle=.126*sin(TAU*(phase+.064))+Math.atan(slope)*.74
@@ -219,10 +227,10 @@ function roe(parent,mat,autumn){
   }}
 }
 
-// The hare lands on its forefeet, swings the long rear feet forward on
-// either side, then pushes off with both hind legs almost together.
-function hareLeg(root,mat,front,side,coat){
-  const z=side*(front?.036:.062)
+// Bounding mammals land on their forefeet, swing the rear feet forward on
+// either side, then push off with both hind legs almost together.
+function boundingLeg(root,mat,front,side,coat,isSquirrel){
+  const z=side*(front?(isSquirrel?.05:.036):.062)
   function segment(radius,colour){
     const m=oval(root,mat,0,0,z,.5,radius,radius*.79,colour)
     return (a,b)=>{
@@ -234,21 +242,22 @@ function hareLeg(root,mat,front,side,coat){
   }
   const upper=segment(front?.028:.059,shade(coat,.88))
   const calf=segment(front?.016:.024,shade(coat,.82))
-  const paw=segment(front?.012:.015,swatch(0xb49571))
+  const paw=segment(front?.012:.015,isSquirrel?shade(coat,.63):swatch(0xb49571))
   const contact=(front?.86:.09)+side*(front?.028:.012)
   return (phase,stride,hip,terrain)=>{
     const t=(phase-contact+1.5)%1-.5,stand=front?.053:.063
     const u=clip(((t< -stand?t+1:t)-stand)/(1-2*stand))
-    const swing=sin(PI*u),reach=front?.098:.163
+    const swing=sin(PI*u),reach=front?(isSquirrel?.056:.098):.163
     const dx=abs(t)<=stand?-stride*t:
       stride*mix(-stand,stand,smooth(.14,.86,u))-reach*sin(TAU*u)
     const x=(front?.194:-.021)+dx
     const floor=terrain(x,z)+.01
     // At landing the spine drops faster than the feet unfold. Reserve
     // space for the hock below the hip, including on an uphill stride.
-    const toe=[x,floor+min(swing*swing*(front?.19:.136),max(0,hip[1]-floor-(front?.096:.141)))]
-    const angle=(front?.19:.25)+swing*(front?1.31:.87)+.33*sin(TAU*u)
-    const len=front?.06:.119
+    const lift=front?(isSquirrel?.128:.19):.136
+    const toe=[x,floor+min(swing*swing*lift,max(0,hip[1]-floor-(front?.096:.141)))]
+    const angle=(front?.19:.25)+swing*(front?1.31:.87)+.33*sin(TAU*u)-(isSquirrel?.46*swing:0)
+    const len=front?.06:isSquirrel?.087:.119
     const ankle=[x-len*cos(angle),toe[1]+len*sin(angle)]
     const vx=ankle[0]-hip[0],vy=ankle[1]-hip[1],d=max(.001,hypot(vx,vy))
     const bend=(front?-1:1)*sqrt(max(.00009,(front?.117:.158)**2-.25*d*d))
@@ -281,26 +290,71 @@ function hare(parent,mat){
       (i,u)=>tone(tone(coat,cream,smooth(-.1,-.82,u)*.86),dark,smooth(2.94,3.8,i)))
     ears.push(ear)
   }
-  const legs=[-1,1].flatMap(s=>[false,true].map(front=>({front,pose:hareLeg(root,mat,front,s,coat)})))
-  const shadow=groundShadow(root,mat,.81,.35)
-  return {root,pose(path,t,elapsed){
-    const {x,z,dx,dz,length}=path,px=x+dx*length*t,pz=z+dz*length*t,py=elevation(px,pz)
-    root.position.set(px,py,pz);root.rotation.y=-Math.atan2(dz,dx)
-    const terrain=(u,v)=>elevation(px+dx*u-dz*v,pz+dz*u+dx*v)-py
-    const jumps=Math.round(length/1.76),phase=t*jumps%1
-    const air=sin(PI*clip((phase-.14)/.68))**2
-    const angle=.218*sin(TAU*phase)+Math.atan2(terrain(.27,0)-terrain(-.27,0),.54)*.82
-    body.rotation.z=angle
-    body.position.y=.194+air*(.158+.029*cos(elapsed*6))-.017*cos(TAU*phase)
+  return boundingAnimal(root,mat,body,coat,'hare',(phase,air,angle,elapsed)=>{
     head.rotation.z=-.51*angle-.096
     tail.rotation.z=.11-.34*air
     for(let i=0;i<ears.length;i++){
       ears[i].rotation.z=.49+.24*i+.56*air+.082*sin(7*elapsed+i)
       ears[i].rotation.x=(i*2-1)*(.18+.075*sin(TAU*phase+i))
     }
-    for(const {front,pose} of legs){
+  })
+}
+
+function squirrel(parent,mat){
+  const root=group(parent),body=group(root),head=group(body,.181,.076)
+  const coat=swatch(0xc15b27),cream=swatch(0xf1dfbd),dark=swatch(0x291913)
+  const fur=(i,u,v)=>tone(shade(coat,1-.21*max(0,u)**3+.06*sin(i*7+v*15)),cream,smooth(-.4,-.83,u))
+  loft(body,mat,[[-.227,.01,0,0],[-.209,.022,.063,.055],[-.157,.034,.098,.079],
+    [-.084,.034,.101,.084],[.012,.018,.081,.068],[.106,.013,.077,.061],
+    [.164,.049,.069,.056],[.201,.082,.038,.036]],fur,20)
+  loft(head,mat,[[-.052,.014,0,0],[-.035,.019,.056,.046],[.007,.023,.071,.061],
+    [.052,.017,.063,.054],[.086,.002,.041,.039],[.115,-.002,.021,.022],[.126,0,0,0]],fur,20)
+  oval(head,mat,.119,.006,0,.01,.009,.014,dark)
+  for(const s of [-1,1]){
+    oval(head,mat,.052,.035,s*.051,.022,.019,.007,cream)
+    oval(head,mat,.054,.037,s*.056,.016,.016,.009,dark)
+    oval(head,mat,.059,.043,s*.064,.003,.003,.0015,cream)
+    const ear=group(head,-.008,.069,s*.031)
+    ear.rotation.x=s*.29
+    loft(ear,mat,[[0,0,.017,.014],[-.006,.026,.015,.022],[-.014,.051,.011,.016],
+      [-.021,.067,.007,.008],[-.037,.101,0,0]],(i,u)=>tone(
+      tone(coat,cream,.66*smooth(-.15,-.88,u)),dark,smooth(1.9,3.8,i)*.87))
+  }
+  const tail=group(body,-.185,.047)
+  loft(tail,mat,[[.016,0,0,0],[-.04,.008,.032,.029],[-.111,.028,.054,.045],
+    [-.179,.071,.078,.062],[-.218,.142,.103,.08],[-.229,.223,.119,.091],
+    [-.21,.303,.121,.092],[-.168,.369,.109,.083],[-.108,.409,.081,.063],
+    [-.047,.424,.052,.042],[.005,.415,.027,.02],[.037,.394,0,0]],(i,u,v)=>{
+    const red=shade(coat,.83+.17*cos(31*v+3*u)+.1*sin(47*v-i*.52))
+    return tone(red,cream,.35*smooth(.42,.98,u)+.2*smooth(7,11,i))
+  },40)
+  return boundingAnimal(root,mat,body,coat,'squirrel',(phase,air,angle,elapsed)=>{
+    head.rotation.z=-.64*angle-.08
+    tail.rotation.z=.16+.72*air-.58*angle+.1*sin(TAU*phase-.7)
+    tail.rotation.y=.14*sin(9*elapsed)
+  })
+}
+
+// Keep limb motion in the same local proportions for both sizes. Convert
+// foot samples to world metres and back so planted paws follow the slope.
+function boundingAnimal(root,mat,body,coat,kind,pose){
+  const isSquirrel=kind==='squirrel',size=isSquirrel?.5:1,stride=strides[kind]
+  root.scale.setScalar(size)
+  const legs=[-1,1].flatMap(s=>[false,true].map(front=>({front,move:boundingLeg(root,mat,front,s,coat,isSquirrel)})))
+  const shadow=groundShadow(root,mat,.81,.35)
+  return {root,pose(path,t,elapsed){
+    const {x,z,dx,dz,length}=path,px=x+dx*length*t,pz=z+dz*length*t,py=elevation(px,pz)
+    root.position.set(px,py,pz);root.rotation.y=-Math.atan2(dz,dx)
+    const terrain=(u,v)=>(elevation(px+size*(dx*u-dz*v),pz+size*(dz*u+dx*v))-py)/size
+    const jumps=Math.round(length/stride),phase=t*jumps%1
+    const air=sin(PI*clip((phase-.14)/.68))**2
+    const angle=.218*sin(TAU*phase)+Math.atan2(terrain(.27,0)-terrain(-.27,0),.54)*.82
+    body.rotation.z=angle
+    body.position.y=.194+air*(.158+.029*cos(elapsed*6))-.017*cos(TAU*phase)
+    pose(phase,air,angle,elapsed)
+    for(const {front,move} of legs){
       const x=front?.133:-.144
-      pose(phase,length/jumps,[x*cos(angle),body.position.y+x*sin(angle)+(front?-.019:.018)],terrain)
+      move(phase,length/jumps/size,[x*cos(angle),body.position.y+x*sin(angle)+(front?-.019:.018)],terrain)
     }
     shadow(terrain,air)
   }}
@@ -407,17 +461,15 @@ function lineClear(x,z,dx,dz,length,obstacles,margin){
 // foreground trees and a concealed start/end. The camera never tracks it.
 function crossing(world,obstacles,player,kind,rnd){
   const {x,z,yaw}=player,fX=sin(yaw),fZ=-cos(yaw)
-  const roaming=kind!=='bird',small=kind==='hare'
-  const clearance=small?.18:roaming?.31:.15
-  const height=small?.28:roaming?.66:2.4
+  const roaming=kind!=='bird',small=kind==='squirrel'||kind==='hare'
+  const {clearance,height,distance:range,length:span}=crossings[kind]
   const candidates=p=>(x-p.x)**2+(z-p.z)**2<45*45
   const trunks=world.trees.filter(candidates)
   const hard=roaming?[...trunks,...world.rocks.filter(r=>r.r>(small?.1:.22)&&candidates(r)),...obstacles.filter(candidates),{...sign,r:.49}]:trunks
   const face=rnd()<.5?-1:1
   let best=null,highScore=-Infinity
   for(let i=0;i<96;i++){
-    const distance=small?8.6+rnd()*5:roaming?12.4+rnd()*9:7.2+rnd()*8.1
-    const length=small?9+rnd()*5:roaming?12+rnd()*8:16+rnd()*11
+    const distance=mix(...range,rnd()),length=mix(...span,rnd())
     const side=(rnd()-.5)*5.8,heading=yaw+(rnd()-.5)*.8
     const dx=face*cos(heading),dz=face*sin(heading)
     const X=x+distance*fX-side*fZ-dx*length*.5,Z=z+distance*fZ+side*fX-dz*length*.5
@@ -450,46 +502,54 @@ function crossing(world,obstacles,player,kind,rnd){
   return best
 }
 
-// Arrival clocks count only time spent moving through the woods. The current
-// crossing, once begun, continues if the player stops to watch. No player
-// collision, picking target, sound cue, marker or reward is registered.
+function animalModel(parent,coat,name,autumn){
+  if(name==='deer')return roe(parent,coat,autumn)
+  if(name==='hare')return hare(parent,coat)
+  if(name==='squirrel')return squirrel(parent,coat)
+  return bird(parent,coat,name==='jay')
+}
+
 // Pose an isolated animal at a particular phase of its normal stride or flight.
 export function animalStudy(scene,uniforms,name,phase,autumn,variation=0){
   const coat=surface(uniforms)
   coat.uniforms.visibility.value=1
-  const model=name==='deer'?roe(scene,coat,autumn):name==='hare'?hare(scene,coat):bird(scene,coat,name==='jay')
-  const ground=name==='deer'||name==='hare'
-  const length=ground?(name==='deer'?3.14:1.76):18
-  const t=ground?(phase+1)%1:phase===0?.5+variation:.2
+  const model=animalModel(scene,coat,name,autumn)
+  const stride=strides[name]
+  const length=stride||18
+  const t=stride?(phase+1)%1:phase===0?.5+variation:.2
   model.pose({x:-length*t,z:0,dx:1,dz:0,length,high:0,arch:.65},t,phase/(name==='jay'?5.3:7.7))
   model.root.position.set(0,0,0)
   for(const part of model.root.children)if(part.material?.uniforms?.strength)part.visible=false
 }
 
+// Arrival clocks count only time spent moving through the woods. The current
+// crossing, once begun, continues if the player stops to watch. No player
+// collision, picking target, sound cue, marker or reward is registered.
 export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.seed^0x73c512ad)^floor(Math.random()*0x7fffffff))){
   // Seconds of walking. Give the first outing its own, shorter lead-in.
   const clocks=[
     {kind:'deer',left:mix(110,130,rand()),min:300,max:600},
     {kind:'hare',left:mix(60,90,rand()),min:180,max:360},
-    {kind:'bird',left:mix(15,30,rand()),min:45,max:90}
+    {kind:'bird',left:mix(15,30,rand()),min:45,max:90},
+    {kind:'squirrel',left:mix(35,50,rand()),min:105,max:150}
   ]
   let last=null,active=null
   const root=group(scene),coat=surface(uniforms),models=new Map()
   root.name='Lesní zvěř'
   function show(kind,p,time,rnd){
-    const deer=kind==='deer'
     const path=crossing(world,obstacles,p,kind,rnd)
     if(!path)return 0
     const name=kind==='bird'?(rnd()<.58?'jay':'blackbird'):kind
     if(!models.has(name)){
-      const model=deer?roe(root,coat,clip((world.month-8)/3)):name==='hare'?hare(root,coat):bird(root,coat,name==='jay')
+      const model=animalModel(root,coat,name,clip((world.month-8)/3))
       model.root.name=name;models.set(name,model)
     }
     const model=models.get(name)
     if(active)active.model.root.visible=false
     model.root.visible=true;coat.uniforms.visibility.value=0
-    const duration=path.length/(deer?5.65+1.1*rnd():kind==='hare'?4.3+1.3*rnd():8.2+rnd()*1.9)
-    active={model,path,elapsed:0,duration}
+    const speed=mix(...crossings[kind].speed,rnd())
+    const duration=path.length/speed
+    active={kind,model,path,elapsed:0,duration}
     model.pose(path,0,0)
     last={x:p.x,z:p.z,time}
     return duration
@@ -503,12 +563,14 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
       if(walking)for(const clock of clocks)clock.left-=dt
       if(active){
         active.elapsed+=dt
-        const {model,path,elapsed,duration}=active
+        const {kind,model,path,elapsed,duration}=active
         const u=clip(elapsed/duration)
         if(u>=1){model.root.visible=false;active=null;return}
         model.pose(path,u,elapsed)
         const d=hypot(player.x-model.root.position.x,player.z-model.root.position.z)
-        coat.uniforms.visibility.value=smooth(0,.141,u)*(1-smooth(.828,1,u))*smooth(3.2,6.1,d)
+        // A walker can cover three metres before a squirrel reaches mid-path.
+        const proximity=kind==='squirrel'?smooth(1.4,3,d):smooth(3.2,6.1,d)
+        coat.uniforms.visibility.value=smooth(0,.141,u)*(1-smooth(.828,1,u))*proximity
       }else if(walking){
         for(const clock of clocks){
           if(clock.left>0)continue
@@ -524,7 +586,7 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
     },
     preview(kind,player,time){
       if(!clocks.some(clock=>clock.kind===kind))return 0
-      return show(kind,player,time,random(world.seed^(kind==='deer'?0x74fd:kind==='hare'?0x8c36:0x15fe)))
+      return show(kind,player,time,random(world.seed^crossings[kind].salt))
     },
     dispose(){
       scene.remove(root)

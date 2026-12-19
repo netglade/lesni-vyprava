@@ -94,7 +94,7 @@ export function modelOrigin(e,v=0){
   }
   if(group==='animals'){
     const pose=e.bird?(v?'Posune se fáze mávnutí křídel. Mění se i sklon těla, hlavy a ocasu.':'Klíč vybere jiný okamžik plachtění. Mění se sklon těla a hlavy, poloha křídel i ocasu.'):
-      'Posune se okamžik ve skoku. Mění se poloha nohou, trupu, hlavy, '+(id==='hare'?'uší a ocasu.':'krku a uší.')
+      'Posune se okamžik ve skoku. Mění se poloha nohou, trupu, hlavy, '+(id==='deer'?'krku a uší.':'uší a ocasu.')
     return own('Tělo je sestavené podle pevné předlohy druhu v kódu hry.',pose+' Proporce a '+(v===3?'zimní srst':'zbarvení')+' zůstávají stejné.')
   }
   if(group==='brackets')return own('Vlastní profil plodnice a barevných pásů pro tento druh.',

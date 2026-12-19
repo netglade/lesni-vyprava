@@ -20,14 +20,14 @@ test('Zvěř vzniká až při průchodu, klid, focení a sběr nespouštějí no
   assert.equal(scene.children.length,0)
 })
 
-test('Srnka, zajíc a pták překonají volný průsek, při focení zůstanou v klidu a nepřijímají zásahy',()=>{
+test('Srnka, zajíc, veverka a pták překonají volný průsek, při focení zůstanou v klidu a nepřijímají zásahy',()=>{
   const scene=new Scene(),w=generate(490123,9),p=player(),fauna=wildlife(scene,w,{})
-  for(const kind of ['deer','bird','hare']){
+  for(const kind of ['deer','bird','hare','squirrel']){
     let time=0
     const duration=fauna.preview(kind,p,time)
     assert.ok(duration>1&&duration<5)
     const animal=scene.children[0].children.find(node=>node.visible)
-    if(kind==='hare')assert.equal(animal.name,'hare')
+    if(kind!=='bird')assert.equal(animal.name,kind)
     const start=animal.position.clone()
     const frame=duration/121
     for(let i=1;i<=120;i++){
@@ -52,7 +52,7 @@ test('Srnka, zajíc a pták překonají volný průsek, při focení zůstanou v
         })
       }
     }
-    assert.ok(animal.position.distanceTo(start)>(kind==='hare'?8.8:11))
+    assert.ok(animal.position.distanceTo(start)>(kind==='squirrel'?5.9:kind==='hare'?8.8:11))
     fauna.move(p,time+frame*2)
     assert.equal(animal.visible,false)
   }
@@ -60,10 +60,27 @@ test('Srnka, zajíc a pták překonají volný průsek, při focení zůstanou v
   assert.equal(scene.children.length,0)
 })
 
+test('Při chůzi vpřed je veverka uprostřed přeběhu dobře vidět',()=>{
+  const scene=new Scene(),p=player(),fauna=wildlife(scene,generate(5563,9),{})
+  const dt=fauna.preview('squirrel',p,0)/60
+  assert.ok(dt>0)
+  for(let i=1;i<=30;i++){
+    p.x+=Math.sin(p.yaw)*2.56*dt
+    p.z-=Math.cos(p.yaw)*2.56*dt
+    fauna.move(p,i*dt)
+  }
+  const animal=scene.getObjectByName('squirrel')
+  assert.ok(animal.visible)
+  animal.traverse(m=>{
+    if(m.material)assert.ok(m.material.uniforms.visibility.value>.95)
+  })
+  fauna.dispose()
+})
+
 test('První setkání přijdou brzy, další mají delší rozestupy měřené chůzí',()=>{
   const scene=new Scene(),p=player(),w=generate(490123,9)
   const fauna=wildlife(scene,w,{},[],random(55))
-  const sightings={bird:[],hare:[],deer:[]}
+  const sightings={bird:[],squirrel:[],hare:[],deer:[]}
   let prev=null
   for(let i=0;i<=7200;i++){
     p.x=start.x+.02*(i%2)
@@ -77,7 +94,7 @@ test('První setkání přijdou brzy, další mají delší rozestupy měřené 
     prev=name
   }
   for(const [kind,firstMin,firstMax,min,max] of [
-    ['bird',15,30,45,90],['hare',60,90,180,360],['deer',110,130,300,600]
+    ['bird',15,30,45,90],['squirrel',35,50,105,150],['hare',60,90,180,360],['deer',110,130,300,600]
   ]){
     const times=sightings[kind]
     assert.ok(times.length>=2,kind)
