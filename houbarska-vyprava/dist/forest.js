@@ -1,3 +1,5 @@
+import {textures} from './forest-assets.js'
+export {textures}
 import {windAt} from './wind.js'
 import {Sprigs} from './conifers.js'
 import {forestFloor} from './litter-field.js'
@@ -30,22 +32,7 @@ import {makeShade,grain,shader,sky} from './light.js'
 
 const {sin,cos,hypot,PI}=Math, TAU=2*PI
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
-let assets, renderer
-export function textures(){
-  if(!assets){
-    const loader=new T.TextureLoader()
-    assets=Promise.all(['listovi','mech','povrchy','bark','bark-n','ground','ground-n','gloves','gloves-n','letorosty','vrstva'].map(async name=>{
-      const tex=await loader.loadAsync('./art/'+name+(['listovi','mech','povrchy','letorosty','vrstva'].includes(name)?'.webp':'.jpg'))
-      if(name==='listovi'||name==='letorosty')tex.premultiplyAlpha=true
-      if(name==='gloves')tex.colorSpace=T.SRGBColorSpace
-      if(!['listovi','povrchy','letorosty'].includes(name))tex.wrapS=tex.wrapT=T.RepeatWrapping
-      tex.anisotropy=name==='vrstva'?6:4
-      return tex
-    })).catch(e=>{assets=null;throw e})
-  }
-  return assets
-}
-export function preload(){handData().catch(()=>{});textures().catch(()=>{});scans().catch(()=>{});environment()}
+let renderer
 
 // Combine each grove into a small number of indexed buffers, including all
 // trunks, tapered roots and branches. Separate chunks let WebGL cull distant groves.

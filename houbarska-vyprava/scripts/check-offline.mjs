@@ -18,7 +18,11 @@ for(const [name,source] of sources){
   })
   modules.set(name,new vm.SourceTextModule(linked,{identifier:name}))
 }
-await modules.get('app.js').link(key=>modules.get(key))
+// VM linking follows static imports only. Also check every lazy entry point.
+assert(modules.has('app.js'))
+for(const mod of modules.values()){
+  if(mod.status==='unlinked')await mod.link(key=>modules.get(key))
+}
 for (const mod of modules.values())assert.equal(mod.status,'linked')
 for (const name of readdirSync('dist/art')){
   const file=readFileSync('dist/art/'+name)

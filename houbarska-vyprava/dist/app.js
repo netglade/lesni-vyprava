@@ -1,6 +1,5 @@
 import {livingTitle} from './title.js'
 import {reach} from './aim.js'
-import {mountBasket} from './basket.js'
 import {walkPath,obstacles,relativeBearing} from './walk.js'
 import {icon,setupIcons} from './icons.js'
 import {windAt} from './wind.js'
@@ -9,7 +8,7 @@ const $=q=>document.querySelector(q)
 setupIcons()
 import {conditions,collectible,byId,generate,start,sign,distance,elevation,GOAL,radius,district,months,under} from './ecology.js'
 import {species} from './atlas.js'
-import {makeForest,preload} from './forest.js'
+import {preload} from './forest-assets.js'
 const home=$('#home'),forest=$('#forest'),canvas=$('#world'),loading=$('#loading'),modal=$('#dialog'),sheet=$('#sheet')
 let world,view,player,running=false,muted=false,trip,history,guide=null,focus=null,chosen=null
 let releaseBasket=null
@@ -92,6 +91,7 @@ async function begin(resume,month=9){
   $('#notice').hidden=true
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   try{
+    const {makeForest}=await import('./forest.js')
     trip=resume||{seed:Math.floor(Math.random()*2147483647),month,basket:[],answers:{},elapsed:0,stands:2}
     // Keep the original obstacles around a returning player's saved position.
     world=generate(trip.seed,trip.month,trip.stands??1)
@@ -396,8 +396,6 @@ document.addEventListener('click',e=>{
   if(b)dispatch(b.dataset.do,b.dataset.value)
 })
 preload()
-import {attachViewer} from './specimen.js'
-import {drawMap} from './map.js'
 const safety='Pro skutečný sběr se podle hry neřiď. Neznámé houby neochutnávej a určení ověř s mykologem.'
 const warn=()=>`<p class="safety">${icon('info')}<span>${safety}</span></p>`
 const button=(key,label,style='',value='')=>`<button class="${style}" data-do="${key}" data-value="${value}">${label}</button>`
@@ -488,9 +486,22 @@ function viewer(forms=''){
   <div class="zoom"><button data-minus aria-label="Oddálit">−</button><button data-plus aria-label="Přiblížit">+</button></div>
   <button class="flip" data-flip>${icon('rotate')}<span>Pod kloboukem</span></button>${forms}</div>`
 }
+// A player can close the dialog or turn the page while the module loads.
+async function mountPanel(box,module,draw){
+  try{
+    const tools=await module
+    if(box.isConnected)draw(tools)
+  }catch(e){
+    console.error(e)
+    if(box.isConnected)tell('Zobrazení se nepodařilo načíst. Zkus to znovu.')
+  }
+}
 function mountModel(id,v=0,condition="normal",picked=false){
-  try{updateViewer=attachViewer($('.model'),id,v,condition,picked,page==='inspect'?findPose:undefined)}
-  catch(e){console.error(e);$('.model').innerHTML='<p>K zobrazení modelu je potřeba WebGL 2.</p>'}
+  const box=$('.model')
+  mountPanel(box,import('./specimen.js'),({attachViewer})=>{
+    try{updateViewer=attachViewer(box,id,v,condition,picked,page==='inspect'?findPose:undefined)}
+    catch(e){console.error(e);box.innerHTML='<p>K zobrazení modelu je potřeba WebGL 2.</p>'}
+  })
 }
 function atlas(){
   origin=page
@@ -659,7 +670,8 @@ function basket(){
     <canvas id="wicker" aria-label="Košík s úlovky. Táhni pro otočení, dvojklikem obnov pohled."></canvas>
     ${n>12?'<small>V košíku vidíš posledních 12 nálezů.</small>':''}
   </div>`,'paired')
-  releaseBasket=mountBasket($('#wicker'),picked)
+  const canvas=$('#wicker')
+  mountPanel(canvas,import('./basket.js'),({mountBasket})=>{releaseBasket=mountBasket(canvas,picked)})
 }
 function map(){
   origin=page
@@ -675,7 +687,8 @@ function map(){
       ${button('return',icon('compass')+'Zpět k rozcestníku','textBtn')}
     </div>
   </section>`)
-  drawMap($('#chart'),world,player,guide)
+  const chart=$('#chart')
+  mountPanel(chart,import('./map.js'),({drawMap})=>drawMap(chart,world,player,guide))
 }
 function chooseMonth(){
   origin=page

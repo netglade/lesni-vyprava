@@ -15,10 +15,10 @@ const images=Object.fromEntries(files.map(f=>['./art/'+f,[mime[extname(f)],read(
 const modules=new Map()
 function collect(key){
   if(modules.has(key))return
-  const txt=read(key).replace(/\bfrom\s*["'](\.\.?\/[^"']+\.js)["']/g,(_,name)=>{
+  const txt=read(key).replace(/\b(from\s*|import\(\s*)["'](\.\.?\/[^"']+\.js)["']/g,(_,prefix,name)=>{
     const dep=join(dirname(key),name)
     collect(dep)
-    return 'from "local:'+dep+'"'
+    return prefix+'"local:'+dep+'"'
   }).replaceAll('./emblem.svg',emblem)
   modules.set(key,txt)
 }

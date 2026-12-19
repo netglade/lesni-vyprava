@@ -65,6 +65,24 @@ Složka `dist` obsahuje úplnou statickou hru včetně knihoven, písem a textur
 
 Spusť `npm test` pro kontrolu reprodukovatelnosti, sezónnosti, vhodných stanovišť, průchodnosti lesa, omezení sběru a geometrie. Testy kontrolují pravidla programu. Správnost určení skutečné houby musí posoudit odborník.
 
+## Souhrnné statistiky hostingu
+
+Při nasazení přes `wrangler.jsonc` počítá Cloudflare Worker běžné požadavky GET s odpovědí 200 nebo 304. Všechny návštěvy sdílejí jedno počítadlo. Za každou uzavřenou hodinu s provozem odešle Worker do PostHogu EU událost `game_hourly_totals`. Uvede začátek hodiny v UTC a pět počtů. Identifikátor zdroje je pro celý web stejný. Kód počítadla neukládá IP adresy, URL ani hlavičky návštěvníků. Provozní logy hostingu mají vlastní nastavení.
+
+V PostHogu v přehledu **Trends** vyber událost `game_hourly_totals` a pro každou řadu nastav součet hodnoty vlastnosti (Sum). Počet událostí udává počet vykázaných hodin.
+
+| Vlastnost | Který soubor si prohlížeč vyžádal |
+| --- | --- |
+| `home` | Úvodní stránka hry |
+| `forest` | Modul pro sestavení lesa |
+| `specimen` | Prohlížeč houby v atlasu nebo při určování |
+| `map` | Vykreslení mapy |
+| `basket` | 3D model košíku |
+
+Moduly se stahují při prvním použití. Výsledky ovlivňuje mezipaměť, automatizované návštěvy a případné přímé otevření souborů či atlasu modelů. Nelze z nich určit počet lidí, čas hraní, počet sběrů ani dokončených výprav. Čas a postup výpravy zůstávají u hráče.
+
+Ve hře neběží analytický skript. Při samotném statickém hostování složky `dist`, při místním spuštění a v přenosné verzi se statistiky neodesílají. Měření na Workeru vypneš vyprázdněním veřejného projektového tokenu `POSTHOG_PROJECT_TOKEN` v konfiguraci.
+
 ## Grafika a zvuk
 
 Při spuštění hry a návratu z výpravy se v hlavní nabídce objeví nový pohled do lesa. Pěšina, březový háj, hřib v mechu a paseka se střídají v náhodném pořadí. Po 12 sekundách se začne další záběr plynule prolínat s předchozím. Prolnutí trvá 3 sekundy a obě scény se během něj dál hýbou. Hra si v místním úložišti pamatuje, které záběry ještě zbývají. Po všech čtyřech začne nová série jiným záběrem, než kterým skončila předchozí. V atlasu, v nápovědě a na skryté kartě se střídání pozastaví.
