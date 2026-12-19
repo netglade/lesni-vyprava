@@ -9,7 +9,7 @@ const strides={deer:3.14,hare:1.76,squirrel:.84}
 const crossings={
   deer:{distance:[12.4,21.4],length:[12,20],speed:[5.65,6.75],clearance:.31,height:.66,salt:0x74fd},
   hare:{distance:[8.6,13.6],length:[9,14],speed:[4.3,5.6],clearance:.18,height:.28,salt:0x8c36},
-  squirrel:{distance:[6.2,9.2],length:[6,10],speed:[3.2,4.2],clearance:.12,height:.15,salt:0x473b},
+  squirrel:{distance:[7,9],length:[6,10],speed:[3.2,4.2],clearance:.12,height:.15,salt:0x473b},
   bird:{distance:[7.2,15.3],length:[16,27],speed:[8.2,10.1],clearance:.15,height:2.4,salt:0x15fe}
 }
 const clip=x=>max(0,min(1,x))
@@ -585,33 +585,52 @@ function trunkRun(tree,angle,length,hard,betweenTrees=false){
   return {x,z,dx,dz,length}
 }
 
+// Measure from the player at the start of the encounter. Once underway the
+// animal keeps its route even if the player walks towards it.
+function squirrelRunFits(player,{x,z,dx,dz,length}){
+  const [near,far]=crossings.squirrel.distance
+  const a=x-player.x,b=z-player.z
+  const t=max(0,min(length,-a*dx-b*dz))
+  return hypot(a+t*dx,b+t*dz)>=near&&max(hypot(a,b),hypot(a+length*dx,b+length*dz))<=far
+}
+
 function squirrelClimb(world,player,trunks,hard,all,rnd,betweenTrees){
   const {x,z,y,yaw,pitch=0}=player
+  const [near,far]=crossings.squirrel.distance
   const candidates=[]
   for(const tree of trunks){
     const dx=tree.x-x,dz=tree.z-z,d=hypot(dx,dz)
-    if(d<3.5||d>12||tree.r<.18||tree.h<7||tree.growth?.broken)continue
+    if(d<near||d>far||tree.r<.18||tree.h<7||tree.growth?.broken)continue
     const side=dx*cos(yaw)+dz*sin(yaw),front=(dx*sin(yaw)-dz*cos(yaw))/d
-    const central=d>=4&&d<=10&&front>=.81
+    const central=front>=.81
     if(!central&&(!betweenTrees||front<.66))continue
     if(abs(Math.atan2(tree.y+1.25-y,d)-pitch)>.46)continue
     if(!lineClear(x,z,dx/d,dz/d,d-tree.r-.16,hard,.025))continue
-    candidates.push({tree,side,central,score:abs(side)*.35+abs(d-6.5)*.24+rnd()})
+    candidates.push({tree,side,central,score:abs(side)*.35+abs(d-(near+far)/2)*.24+rnd()})
   }
   candidates.sort((a,b)=>a.score-b.score)
   const runLength=5*strides.squirrel
   function trip(tree,start,end,approach,from){
     const path=trunkRun(tree,end,runLength,hard)
-    if(!path)return
-    const route=escapeRoute(path,all,crossings.squirrel.clearance)
-    if(!route)return
+    if(!path||!squirrelRunFits(player,path))return
     const climb=trunkMotion(tree,world.seed,start,end,approach,path,rnd)
     if(from){
       const angle=start+PI
       const landing=approaching(approach,0)
       climb.descent=trunkMotion(from,world.seed,angle,angle,null,landing,rnd)
     }
-    return {path,route,climb:{...climb,approach}}
+    // A leaning trunk can carry the squirrel outside the band even when
+    // its foot is inside it. Check the actual ascent, turn and descent.
+    for(const motion of [climb,climb.descent]){
+      if(!motion)continue
+      for(let i=0;i<=24;i++){
+        const {point}=motion.at(motion.duration*i/24)
+        const d=hypot(point.x-x,point.z-z)
+        if(d<near+.01||d>far-.01)return
+      }
+    }
+    const route=escapeRoute(path,all,crossings.squirrel.clearance)
+    if(route)return {path,route,climb:{...climb,approach}}
   }
   if(betweenTrees){
     // Use the line between the two stems for both jumps and the ground
@@ -623,13 +642,15 @@ function squirrelClimb(world,player,trunks,hard,all,rnd,betweenTrees){
       if(length<2*strides.squirrel||length>7)continue
       const start=Math.atan2(dz,dx)
       const approach=trunkRun(tree,start,length,hard,true)
-      if(!approach)continue
+      if(!approach||!squirrelRunFits(player,approach))continue
       // Keep the squirrel on the visible side of both trunks.
       const along=((x-tree.x)*dx+(z-tree.z)*dz)/d
       if(along<0||along>d)continue
-      const dir=Math.sign(dx*(z-tree.z)-dz*(x-tree.x))||1
-      for(const bend of [.68,.98,.46]){
-        const result=trip(tree,start,start+dir*bend,approach,from)
+      // Depart nearly across the player's view, clear of the first trunk.
+      const cross=dx*(z-tree.z)-dz*(x-tree.x)
+      const dir=Math.sign(cross)||1,toward=Math.atan2(abs(cross),along*d)
+      for(const angle of [1.18,1.31,1.43,1.52]){
+        const result=trip(tree,start,start+dir*(toward-angle),approach,from)
         if(result)return result
       }
     }
@@ -637,12 +658,14 @@ function squirrelClimb(world,player,trunks,hard,all,rnd,betweenTrees){
   for(const {tree,side,central} of candidates){
     if(!central)continue
     const view=Math.atan2(z-tree.z,x-tree.x)
-    for(const dir of side>0?[1,-1]:[-1,1]){
-      const start=view+dir*1.29,end=view+dir*.86
+    for(const dir of side>0?[1,-1]:[-1,1])for(const angle of [1.29,1.41,1.17,1.5]){
+      const start=view+dir*angle
       const approach=trunkRun(tree,start,runLength,hard)
-      if(!approach)continue
-      const result=trip(tree,start,end,approach)
-      if(result)return result
+      if(!approach||!squirrelRunFits(player,approach))continue
+      for(const bend of [-.16,.13,-.07,.06,0]){
+        const result=trip(tree,start,start+dir*bend,approach)
+        if(result)return result
+      }
     }
   }
 }
@@ -650,12 +673,14 @@ function squirrelClimb(world,player,trunks,hard,all,rnd,betweenTrees){
 // Prefer an opening between two foreground trees and a concealed start.
 function crossing(world,obstacles,player,kind,rnd,tryClimb){
   const {x,z,yaw}=player,fX=sin(yaw),fZ=-cos(yaw)
-  const roaming=kind!=='bird',small=kind==='squirrel'||kind==='hare'
+  const roaming=kind!=='bird',squirrel=kind==='squirrel',small=squirrel||kind==='hare'
   const {clearance,height,distance:range,length:span}=crossings[kind]
   const candidates=p=>(x-p.x)**2+(z-p.z)**2<45*45
   const trunks=world.trees.filter(candidates)
   const all=roaming?[...world.trees,...world.rocks.filter(r=>r.r>(small?.1:.22)),...obstacles,{...sign,r:.49}]:world.trees
   const hard=roaming?all.filter(candidates):trunks
+  // Only the escape planner needs this exclusion zone. Keep sight lines clear.
+  if(squirrel)all.push({x,z,r:range[0]-clearance})
   if(tryClimb){
     const trip=squirrelClimb(world,player,trunks,hard,all,rnd,tryClimb==='pair')
     if(trip)return trip
@@ -664,9 +689,12 @@ function crossing(world,obstacles,player,kind,rnd,tryClimb){
   const paths=[]
   for(let i=0;i<96;i++){
     const distance=mix(...range,rnd()),length=mix(...span,rnd())
-    const side=(rnd()-.5)*5.8,heading=yaw+(rnd()-.5)*.8
+    const side=squirrel?0:(rnd()-.5)*5.8,heading=yaw+(rnd()-.5)*.8
     const dx=face*cos(heading),dz=face*sin(heading)
-    const X=x+distance*fX-side*fZ-dx*length*.5,Z=z+distance*fZ+side*fX-dz*length*.5
+    // Centre a squirrel's straight run on the perpendicular from the player.
+    if(squirrel&&hypot(distance,length*.5)>range[1])continue
+    const X=x+distance*(squirrel?sin(heading):fX)-side*fZ-dx*length*.5
+    const Z=z+distance*(squirrel?-cos(heading):fZ)+side*fX-dz*length*.5
     // The highest-detail stand continues beyond the walking boundary. Do
     // not route an animal across unmodelled ground on the far horizon.
     if(hypot(X,Z)>radius+10||hypot(X+dx*length,Z+dz*length)>radius+3)continue

@@ -4,7 +4,11 @@ import {Scene,Raycaster,Vector3} from '../dist/vendor/three.module.min.js'
 import {generate,elevation,start,random,radius} from '../dist/ecology.js'
 import {wildlife} from '../dist/wildlife.js'
 
-const player=()=>({...start,yaw:-.065,y:elevation(start.x,start.z)+1.32})
+const player=({x,z}=start)=>({x,z,yaw:-.065,y:elevation(x,z)+1.32})
+function checkSquirrelRange(p,{x,z}){
+  const d=Math.hypot(x-p.x,z-p.z)
+  assert.ok(d>=7&&d<=9,`Veverka je ${d} m od hráče`)
+}
 test('Zvěř vzniká až při průchodu, klid, focení a sběr nespouštějí nové setkání',()=>{
   const scene=new Scene(),p=player(),fauna=wildlife(scene,generate(5563,9),{})
   const creatures=scene.children[0]
@@ -29,11 +33,13 @@ test('Srnka, zajíc, veverka a pták překonají volný průsek, při focení z�
     const animal=scene.children[0].children.find(node=>node.visible)
     if(kind!=='bird')assert.equal(animal.name,kind)
     const start=animal.position.clone()
+    if(kind==='squirrel')checkSquirrelRange(p,start)
     const frame=duration/121
     for(let i=1;i<=120;i++){
       fauna.move(p,time+=frame)
       animal.updateMatrixWorld(true)
       const {x,z}=animal.position
+      if(kind==='squirrel')checkSquirrelRange(p,animal.position)
       for(const tree of w.trees)assert.ok((tree.x-x)**2+(tree.z-z)**2>tree.r**2)
       if(i===60){
         const position=animal.position.clone()
@@ -98,13 +104,14 @@ test('Při chůzi vpřed je veverka uprostřed přeběhu dobře vidět',()=>{
 })
 
 test('Veverka vyšplhá na kmen, otočí se, sleze hlavou dolů a pokračuje za hranici lesa',()=>{
-  const scene=new Scene(),p=player(),world=generate(490123,9),fauna=wildlife(scene,world,{})
+  const scene=new Scene(),p=player(),world=generate(5563,9),fauna=wildlife(scene,world,{})
   const duration=fauna.preview('squirrel',p,0,true)
   const animal=scene.getObjectByName('squirrel')
   let time=0,up=false,down=false,top=0,host
   for(let i=1;i<=480;i++){
     const before=animal.position.clone()
     fauna.move(p,time+=duration/480)
+    checkSquirrelRange(p,animal.position)
     const {x,y,z}=animal.position
     const h=y-elevation(x,z)
     assert.ok(animal.position.distanceTo(before)<.12)
@@ -123,6 +130,7 @@ test('Veverka vyšplhá na kmen, otočí se, sleze hlavou dolů a pokračuje za 
     top=Math.max(top,h)
   }
   assert.ok(up&&down&&top>2)
+  checkSquirrelRange(p,host)
   assert.equal(animal.position.y,elevation(animal.position.x,animal.position.z))
   for(let i=0;i<600&&animal.visible;i++)fauna.move(p,time+=.1)
   assert.equal(animal.visible,false)
@@ -131,17 +139,20 @@ test('Veverka vyšplhá na kmen, otočí se, sleze hlavou dolů a pokračuje za 
 })
 
 test('Veverka sleze z prvního stromu, přeběhne k druhému a vyšplhá na něj',()=>{
-  const scene=new Scene(),p=player(),world=generate(5563,9),fauna=wildlife(scene,world,{})
+  const scene=new Scene(),p=player({x:1.9,z:26.15}),world=generate(5563,9),fauna=wildlife(scene,world,{})
   const duration=fauna.preview('squirrel',p,0,'pair')
   const animal=scene.getObjectByName('squirrel')
   const height=()=>animal.position.y-elevation(animal.position.x,animal.position.z)
   const host=()=>world.trees.find(t=>Math.hypot(t.x-animal.position.x,t.z-animal.position.z)<t.r+.35)
   const first=host()
   assert.ok(first&&height()>2)
+  checkSquirrelRange(p,first)
+  checkSquirrelRange(p,animal.position)
   let time=0,landed=false,second,ran=0
   for(let i=1;i<=600;i++){
     const before=animal.position.clone(),dt=duration/600
     fauna.move(p,time+=dt)
+    checkSquirrelRange(p,animal.position)
     const {x,y,z}=animal.position
     assert.ok(animal.position.distanceTo(before)<.12)
     if(height()===0&&!second){
@@ -162,6 +173,7 @@ test('Veverka sleze z prvního stromu, přeběhne k druhému a vyšplhá na něj
     }
   }
   assert.ok(ran>1.5&&second)
+  checkSquirrelRange(p,second)
   assert.equal(height(),0)
   for(let i=0;i<600&&animal.visible;i++)fauna.move(p,time+=.1)
   assert.equal(animal.visible,false)
