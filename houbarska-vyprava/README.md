@@ -63,7 +63,9 @@ Je potřeba současný prohlížeč s WebGL 2 a zapnutou hardwarovou akcelerací
 
 Pro spuštění zdrojové verze stačí Node.js 20 nebo novější. V adresáři projektu spusť `npm start` a otevři [místní hru](http://127.0.0.1:3148/). Pro jiný port nastav proměnnou `PORT`. Soubor `dist/index.html` na rozdíl od přenosné verze potřebuje HTTP server. Server využívá pouze vestavěné moduly Node.js.
 
-Složka `dist` obsahuje úplnou statickou hru včetně knihoven, písem a textur. Není potřeba sestavovací krok ani připojení k internetu během místní hry. Síť vyžadují externí odkazy a případné opětovné stažení materiálů. Výkon závisí na grafickém čipu. Rozlišení se při pomalém vykreslování automaticky sníží. Při zapnutém omezení pohybu v systému je animace sběru zkrácená.
+Složka `dist` obsahuje statickou hru včetně knihoven, písem a textur. Výkon závisí na grafickém čipu. Rozlišení se při pomalém vykreslování automaticky sníží. Při zapnutém omezení pohybu v systému je animace sběru zkrácená.
+
+Číslo vlevo dole v hlavní nabídce a v pauze končí počtem commitů hry. Místní server, přenosný export a Wrangler ho doplňují automaticky. Při samostatném hostování složky `dist` před zveřejněním spusť `node scripts/build-version.mjs`. Mělký klon si při prvním výpočtu stáhne historii z `origin`. Ve zdrojovém ZIPu bez Gitu se zobrazí základní verze z `package.json`.
 
 Spusť `npm test` pro kontrolu reprodukovatelnosti, sezónnosti, vhodných stanovišť, průchodnosti lesa, omezení sběru a geometrie. Testy kontrolují pravidla programu. Správnost určení skutečné houby musí posoudit odborník.
 
