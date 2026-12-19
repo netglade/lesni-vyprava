@@ -251,10 +251,58 @@ function pinePad(s,axis,from,to,a,size,c,sparse){
   }
 }
 
+// Young Scots pines have low whorls of crooked branches. Each carries
+// an upright tuft at the end and a smaller group on a lateral fork.
+function youngPine(s){
+  const {t:{h,r},at,low,phase,rnd,light,wind,pine}=s
+  const spread=h*(.216+.057*rnd())*s.width
+  const maturity=min(1,max(0,(h-4.1)/5.45))
+  const levels=5,step=(.94-low)/levels
+  const bias=.125+s.bias
+  let az=phase
+  for(let i=0;i<levels;i++){
+    const u=i/levels
+    const n=3+floor(1.59*rnd())
+    az+=1.46+1.86*rnd()
+    const taper=(1-u)**(.525-.26*maturity)
+    const radius=spread*taper*(i===0?.73:.97+.08*sin(phase+i))
+    for(let j=0;j<n;j++){
+      const a=az+(j+.53*rnd())*turn/n
+      const v=low+step*(i-.21+.52*rnd())
+      const p=at(v)
+      const l=radius*(.785+.36*rnd())*(1+bias*cos(a-wind))
+      const kink=(rnd()-.5)*1.58
+      const rise=l*(-.085+.49*u+.12*u*u+.255*maturity+.418*rnd())+h*.029*sin(a*2.7+phase)
+      const q=tip(p,a,l*.34,rise*.23-l*.03)
+      const elbow=tip(q,a+kink,l*.36,rise*.27-l*.02)
+      const end=tip(elbow,a-.51*kink,l*.29,rise*.5+l*.109)
+      const w=min(.38*r,.006+.018*l)
+      const limb=bough(s,[p,q,elbow,end],[w,w*.74,w*.39,.0037],4,true)
+      const k=light*(.74+.28*u+.17*rnd())
+      const c=[.86*k,.947*k,.924*k]
+      const extent=.142*l+.105*h*(1-.46*u)
+      const d=a+side(rnd)*(.51+.57*rnd())
+      const start=limb(0,.71+.28*rnd())
+      const fork=tip(start,d,l*(.28+.18*rnd()),l*(.09+.18*rnd()+u*.17))
+      const lateral=twigLine(s,start,fork,w*.51)
+      pinePad(s,lateral,.32,2,d,extent*.85,c,true)
+      pinePad(s,limb,1.26,3,a,extent,c,i===0&&j===0)
+    }
+  }
+  // Keep the terminal shoot above a small whorl of ascending buds.
+  for(let i=0;i<4;i++){
+    const d=phase+i*2.39
+    const axis=leaderShoot(s,.88+.028*i,d,spread*(.135-.034*i),h*(.058-.009*i))
+    pinePad(s,axis,.32,2,d,spread*(.2+.102*rnd()),[.82,.94,.88],i<3)
+  }
+  pine.add('tip',at(.971),phase,h*.004,h*.044,.021*h,0,0,[.84,1.04,.89])
+}
+
 function scotsPine(s){
-  const {t:{h,r},at,low,phase,rnd,young,light,wind}=s
+  if(s.young)return youngPine(s)
+  const {t:{h,r},at,low,phase,rnd,light,wind}=s
   const spread=min(4.29,h*.31)*(.69+.39*rnd())*s.width
-  const n=young?5:7+floor(1.99*rnd())
+  const n=7+floor(1.99*rnd())
   const flat=.4+.53*rnd(),tilt=.154+.19*rnd()+s.bias
   let a=phase
   for(let i=0;i<n;i++){
@@ -268,10 +316,10 @@ function scotsPine(s){
     const e=tip(b,a-.34*swerve,l*.26,rise*.22+.11*l)
     const end=tip(e,a+swerve*.83,l*.16,rise*.18+.081*l)
     const w=min(.152,r*(1-v)*(.69+.38*rnd()))
-    const limb=scaffold(s,[p,q,b,e,end],[w,w*.81,w*.57,w*.28,.0045],young?4:6)
+    const limb=scaffold(s,[p,q,b,e,end],[w,w*.81,w*.57,w*.28,.0045],6)
     const lightHere=light*(.74+.28*u+.17*rnd())
     const c=[.86*lightHere,.947*lightHere,.924*lightHere]
-    const branches=young?2:3+floor(1.73*rnd())
+    const branches=3+floor(1.73*rnd())
     for(let j=0;j<branches;j++){
       const d=a+swerve*.38+(j%2?1:-1)*(.59+.93*rnd())
       const start=j===0&&i%2===0?limb(0,.63+.35*rnd()):limb(j<2?1:2,rnd())

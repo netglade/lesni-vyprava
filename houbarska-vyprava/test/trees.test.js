@@ -62,6 +62,21 @@ test('Průřezy, kůra i normály kořenů navazují na patu stromu a větve sah
   }
 })
 
+test('Koruna mladé borovice začíná nízko a s výškou stromu odkrývá kmen',()=>{
+  for(const key of [167,1945,4271,8188]){
+    const base=(h,x=20,z=11)=>{
+      const {shoots}=tree('borovice',h,.017*h,x,z,[],key)
+      const heights=shoots.map(p=>p.y-elevation(x,z))
+      assert.ok(Math.max(...heights)>h)
+      return Math.min(...heights)
+    }
+    const small=base(4.5)/4.5,medium=base(6.1)/6.1,tall=base(8.5)/8.5
+    assert.ok(small<.3&&small<medium&&medium<tall&&tall<base(14)/14)
+    assert.ok(pathDist(-15,38)<2.8)
+    assert.ok(base(4.5,-15,38)>2.1)
+  }
+})
+
 test('Kmen, kořeny a větvení jsou po opětovném vygenerování shodné',()=>{
   const make=()=>tree('smrk',14.28,.328,7.44,12.41)
   assert.deepEqual(make(),make())

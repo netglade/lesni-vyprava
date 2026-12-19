@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.53
+
+- Mladé borovice mají větve blíž k zemi. U vyšších stromů je vidět delší kus kmene a koruna se rozkládá víc do stran.
+- Podél pěšin začínají větve borovic výš, aby ti nepřekážely v průchodu.
+
 ## v1.0.52
 
 - Čmelák se na chvíli zastaví ve vzduchu, v zatáčkách se nakloní a před dosednutím na květ zpomalí.

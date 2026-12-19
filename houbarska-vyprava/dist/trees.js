@@ -208,7 +208,13 @@ export function addTree(t,wood,crown,fir,rnd,season,shade,pineTips=fir,site){
   bark.repeat=max(1,Math.round(turn*t.r/(type==='buk'?1.39:1.04)))
   bark[0]+=.046*sin(x*3.23+z)
   const young=h<9.5,road=pathDist(x,z)
-  let bottom=spruce?(young?.095+.16*rng():.157+.26*rng()):pine?.53+.16*rng():.167+.184*rng()
+  // Young pines lose their lowest living branches as they grow taller,
+  // especially in dense stands. Keep the existing clearance along paths.
+  let bottom
+  if(spruce)bottom=young?.095+.16*rng():.157+.26*rng()
+  else if(pine&&young)bottom=.136+.066*(h-4)+.092*rng()+.077*(growth?.dense??0)
+  else if(pine)bottom=.53+.16*rng()
+  else bottom=.167+.184*rng()
   if(growth&&!young){
     const {dense,edge}=growth
     bottom+=dense*(pine?.09:oak?.12:.21)-edge*(oak?.11:.056)
