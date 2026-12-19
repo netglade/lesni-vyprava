@@ -437,7 +437,7 @@ const dates=s=>{
 }
 const bookLink=s=>`<a href="${s.url}" target="_blank" rel="noopener noreferrer">Česká mykologická společnost</a>`
 const over=(label,symbol)=>`<div class="eyebrow">${symbol?icon(symbol):$('.titleBlock .blaze').outerHTML}${label}</div>`
-const menuItem=(action,label,symbol,key,value)=>button(action,(symbol?icon(symbol):'')+label+'<small>'+key+'</small>','menuItem',value)
+const menuItem=(action,label,symbol,value)=>button(action,(symbol?icon(symbol):'')+label,'menuItem',value)
 const homeButton=()=>button('home',icon('steps')+'Hlavní menu','textBtn')
 let origin=''
 let atlasIndex=0
@@ -475,10 +475,10 @@ function pause(){
   show('pause',`<section class="trailText">
     ${over(place)}${heading('Pauza')}
     <div class="menuList">
-      ${menuItem('basket','Košík','basket','B')}
-      ${menuItem('atlas','Atlas hub','book','H')}
-      ${menuItem('map','Mapa','map','M')}
-      ${menuItem('photo','Fotorežim','camera','P')}
+      ${menuItem('basket','Košík','basket')}
+      ${menuItem('atlas','Atlas hub','book')}
+      ${menuItem('map','Mapa','map')}
+      ${menuItem('photo','Fotorežim','camera')}
     </div>
     <div class="row decisions">${button('resume','Pokračovat '+icon('arrow'),'primary')}</div>
     <div class="row menuLinks">
@@ -626,7 +626,7 @@ function inspect(){
   const s=byId[chosen.id],answer=trip.answers[chosen.index],edible=collectible(chosen)
   let content
   if(!answer){
-    const options=choices(s).map((id,i)=>menuItem('guess',byId[id].name,null,i+1,id))
+    const options=choices(s).map(id=>menuItem('guess',byId[id].name,null,id))
     content=`${over(under[chosen.host])}${heading('Poznáš ji?')}
       <div class="menuList answers">${options.join('')}</div>
       <div class="row menuLinks">
