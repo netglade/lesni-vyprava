@@ -115,8 +115,8 @@ export function shoots(kind,seed){
   return geo
 }
 
-export function material(uniforms,near,far){
-  return new T.ShaderMaterial({side:T.DoubleSide,uniforms:{...uniforms,range:{value:new T.Vector2(near,far)}},
+export function material(uniforms,near,far,kind){
+  return new T.ShaderMaterial({side:T.DoubleSide,defines:kind==='sapling'?{SAPLING:1}:{},uniforms:{...uniforms,range:{value:new T.Vector2(near,far)}},
     vertexShader:`
     uniform vec3 focusEye,pressLeft,pressRight;
     uniform vec2 range;
@@ -129,9 +129,23 @@ export function material(uniforms,near,far){
       vec3 root=instanceMatrix[3].xyz;
       float size=1.-smoothstep(range.x,range.y,distance(root.xz,focusEye.xz));
       vec3 tip=mat3(instanceMatrix)*position;
-      float w=clamp(tip.y,0.,1.4);
-      float gust=sin(time*1.43+root.x*.94+root.z*.49)+.31*cos(3.1*time+tip.y*5.+root.z*2.);
-      tip.xz+=vec2(.036,.015)*w*gust;
+      float phase=time*1.43+root.x*.94+root.z*.49;
+      #ifdef SAPLING
+        // Every attachment on the single-segment stem must undergo the
+        // same shear as its endpoints. Varying the phase or clipping the
+        // amplitude by vertex height would pull branches off the stem.
+        float gust=sin(phase)+.31*cos(3.1*time+root.z*2.);
+        vec2 lean=vec2(.033,.014)*gust;
+        vec2 away=root.xz-focusEye.xz;
+        float d=length(away);
+        float extent=length(instanceMatrix[0].xyz);
+        float contact=1.-smoothstep(.15,.43+.39*extent,d);
+        lean+=away*inversesqrt(dot(away,away)+.008)*(.39*contact);
+        tip.xz+=lean*(tip.y+.022*length(instanceMatrix[1].xyz));
+      #else
+        float gust=sin(phase)+.31*cos(3.1*time+tip.y*5.+root.z*2.);
+        tip.xz+=vec2(.036,.015)*clamp(tip.y,0.,1.4)*gust;
+      #endif
       wp=root+vec3(tip.x*sqrt(size),tip.y*size,tip.z*sqrt(size));
       partGrass(wp,root);
       float distanceToGlove=min(distance(wp,pressLeft),distance(wp,pressRight));
@@ -170,7 +184,7 @@ export function thicket(scene,world,shade,uniforms){
   for(const p of world.rocks)add(p.x,p.z,p.r)
   for(const f of world.finds)add(f.x,f.z,.14+f.scale*.088)
   function band(kind,low,high){
-    const mat=material(uniforms,low,high)
+    const mat=material(uniforms,low,high,kind)
     const entries=Array.from({length:3},()=>[])
     function add(x,z,size,warm){
       const base=new T.Matrix4().makeRotationY(rnd()*TAU)
