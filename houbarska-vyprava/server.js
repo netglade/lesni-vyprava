@@ -2,7 +2,7 @@ import http from 'node:http'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 const root=path.resolve('dist')
-const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.webp':'image/webp','.jpg':'image/jpeg','.hdr':'image/vnd.radiance','.woff2':'font/woff2','.svg':'image/svg+xml','.txt':'text/plain'}
+const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.hdr':'image/vnd.radiance','.woff2':'font/woff2','.svg':'image/svg+xml','.txt':'text/plain'}
 const port=Number(process.env.PORT)||3148
 http.createServer(async(req,res)=>{
   try{
