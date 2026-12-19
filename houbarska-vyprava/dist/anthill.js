@@ -1,38 +1,52 @@
 import * as T from './vendor/three.module.min.js'
 import {antPath} from './insect-habitats.js'
 import {colonyWorkers} from './ant-workers.js'
+import {floorSample} from './litter-field.js'
 
 const {sin,cos,hypot,sqrt,max,PI}=Math,TAU=2*PI
 const V=(...v)=>new T.Vector3(...v),C=c=>new T.Color(c),up=V(0,1,0)
 const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b)
 
 export function anthill(root,base,scale,site,maps,tools){
- const {rand,range,pick,small,cyl,bridge,instance,batch,grid,mesh,mat}=tools
+ const {rand,range,pick,small,cyl,bridge,instance,batch,grid,mesh,mat,trees}=tools
  const stamp=new T.Object3D()
- const dist=(x,z)=>hypot(x+.045*z+14*sin(.02*z),z*1.14-15)
- function height(x,z){
-   const g=max(0,1-(dist(x,z)/346)**1.89)
+ const dist=(x,z)=>hypot(x+.045*z+14*sin(.02*z),z*1.14-15)+9*sin(.044*x+.02*z)*cos(.039*z)
+ function height(x,z,r=dist(x,z)){
+   const g=max(0,1-(r/352)**1.89)
    const ridges=13*sin(.039*x+.021*z)+8*sin(z*.057-.015*x)+3.3*sin(.11*x+.072*z)+2*sin(z*.177)
-   return base(x,z)-14+217*g**1.95+g*ridges+2.43*sin(x*.084+z*.027)*cos(z*.077)+3.6*cos(z*.031+x*.013)
+   const grain=2.43*sin(x*.084+z*.027)*cos(z*.077)+3.6*cos(z*.031+x*.013)
+   return base(x,z)+max(0,203*g**2.21+g*ridges+grain*smooth(0,.4,g))
  }
+ // Match the dominant needle scan on the forest floor. Fade the last
+ // shallow lip into the actual ground, including its moss and sun patches.
+ const [,fir,pine]=floorSample(trees,site.x,site.z)
+ const long=pine-.47*fir>.49
  const needles=maps.needles.clone()
  needles.colorSpace=T.SRGBColorSpace
- const soil=mat(0xb29272,.92,{map:needles,normalMap:maps['needles-n'],side:T.DoubleSide,vertexColors:true})
- const mound=mesh(root,grid(104,104,(u,v)=>{
-   const x=(u-.5)*760,z=(v-.5)*760
-   const c=.76+.21*sin(.053*x+.045*z+cos(.104*z))+.13*sin(x*.081-z*.051)+.1*sin(.241*x+.18*z)
-   return [x,height(x,z),z,x/420+.41,.62-z/420,C(0xffffff).multiplyScalar(c)]
- }),soil)
+ const soil=mat(0xceb08f,.92,{map:needles,normalMap:maps['needles-n'],vertexColors:true,transparent:true,alphaTest:.02})
+ const shades=[]
+ const surface=grid(104,104,(u,v)=>{
+   const x=(u-.5)*800,z=(v-.5)*800,r=dist(x,z)
+   const X=site.x+x*scale,Z=site.z+z*scale
+   const c=.89+.21*sin(.053*x+.045*z+cos(.104*z))+.13*sin(x*.081-z*.051)+.1*sin(.241*x+.18*z)
+   shades.push(c,c,c,1-smooth(213,341,r+10*sin(x*.098-z*.084)))
+   const uv=long?[.484*X+.23,.52-.484*Z]:[.676*(.8*X+.6*Z),.676*(.6*X-.8*Z)]
+   return [x,height(x,z,r)+.38,z,...uv]
+ })
+ surface.setAttribute('color',new T.Float32BufferAttribute(shades,4))
+ const mound=mesh(root,surface,soil)
  mound.name='anthill'
  const twigs=[],chips=[]
  for(let i=0;i<11500;i++){
-   const a=range(0,TAU),r=sqrt(rand())*371,x=r*cos(a),z=r*sin(a)*.94
+   // A few loose pieces extend past the footprint and rest on the terrain.
+   const a=range(0,TAU),u=sqrt(rand()),r=326*u+99*u**8,x=r*cos(a),z=r*sin(a)*.94
    const dir=rand()*TAU,len=range(10,26.8)*(i%20===0?2.36:1),rad=range(.41,.89)*(i%20===0?2.24:1)
    const dx=len*.5*cos(dir),dz=len*.5*sin(dir)
    const off=range(.07,1.56)
    const v1=V(x-dx,height(x-dx,z-dz)+off,z-dz),v2=V(x+dx,height(x+dx,z+dz)+off+range(-.28,1.15),z+dz)
    bridge(stamp,v1,v2,rad);stamp.updateMatrix()
    const c=C(pick([0x473220,0x855338,0x58402c,0x3d2c20,0xa47749,0x77563c,0x77542d,0x67472c,0x493021,0x4e3019,0x9c7654,0x815e3e])).multiplyScalar(range(.52,1.15))
+   c.multiplyScalar(1.11+.78*smooth(155,350,r))
    twigs.push([stamp.matrix.clone(),c])
    if(i%8===0)instance(chips,x,height(x,z)+.77,z,range(1.2,4.2),range(.32,1.24),range(.62,1.45),range(-.54,.8),a,rand()*.5,c.multiplyScalar(.61))
  }
@@ -71,7 +85,7 @@ export function anthill(root,base,scale,site,maps,tools){
  }
  function ground(x,z){
    const soil=base(x,z)+.94
-   return x*x+z*z>370**2?soil:max(height(x,z)+2.5,soil)
+   return x*x+z*z>400**2?soil:max(height(x,z)+2.5,soil)
  }
  const forward=V(),normal=V(),left=V(),sizeVector=V()
  return (t,dt,{distance,player})=>{

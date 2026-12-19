@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {area,clearing,distance,generate,glen,moisture,pathDist,radius,start,terrainSurface} from '../dist/ecology.js'
 import {antPath,insectCover,insectHabitats} from '../dist/insect-habitats.js'
 import {insects} from '../dist/insects.js'
+import {beeDuration,insectModels} from '../dist/insect-models.js'
 import {colonyWorkers} from '../dist/ant-workers.js'
 import {clearLine,obstacles} from '../dist/walk.js'
 import {landscape,readModels} from '../dist/details.js'
@@ -100,6 +101,38 @@ test('Pohyb dělnic nezávisí na snímkové frekvenci a při pauze se zastaví'
   assert.deepEqual(slow.workers,fast.workers)
 })
 
+test('Čmelák letí hlavou napřed, přibrzdí ve vzduchu a dosedne na stejný květ',()=>{
+  const flower=new Scene()
+  const fly=insectModels({babocka:new Texture()},529,[]).bee(flower)
+  const insect=flower.children[1],forward=new Vector3(),previous=new Vector3(),step=new Vector3()
+  const sides=new Set()
+  for(const startTime of [2.4,4.1]){
+    fly(startTime,0)
+    const rest=insect.position.clone()
+    previous.copy(rest)
+    let flight=0,backwards=0,hover=0,highest=0
+    for(let frame=1;frame<=Math.round(beeDuration*60);frame++){
+      const age=frame/60
+      fly(startTime+age,age)
+      step.subVectors(insect.position,previous)
+      previous.copy(insect.position)
+      // Geometry is in millimetres. Check the travel direction on the
+      // moving sections, allowing a pivot while hovering or landing.
+      assert.ok(step.length()<6)
+      if(step.length()>1.3){
+        flight++
+        if(step.dot(forward.set(1,0,0).applyQuaternion(insect.quaternion))<0)backwards++
+      }
+      if(step.length()<.7&&insect.position.y>55)hover++
+      if(age===2.5)sides.add(Math.sign(insect.position.z))
+      highest=Math.max(highest,insect.position.y-rest.y)
+    }
+    assert.ok(highest>95&&hover>5&&flight>165&&backwards<flight*.07)
+    assert.ok(rest.distanceTo(insect.position)<4)
+  }
+  assert.equal(sides.size,2)
+})
+
 test('Vzlet při přiblížení, pohyb dělnic po stezce, fotorežim a omezení vzdálených modelů',()=>{
   const world=generate(5347,9),{sites}=insectHabitats(world)
   const scene=new Scene(),ground=terrainSurface()
@@ -132,6 +165,17 @@ test('Vzlet při přiblížení, pohyb dělnic po stezce, fotorežim a omezení 
     const surfaces=[]
     nest.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh)surfaces.push(o.name)})
     assert.deepEqual(surfaces,['anthill'])
+    const mound=nest.getObjectByName('anthill')
+    const rim=mound.geometry.attributes.color,vertices=mound.geometry.attributes.position
+    let blended=0
+    for(let j=0;j<vertices.count;j++){
+      const opacity=rim.getW(j)
+      if(opacity>0&&opacity<1)blended++
+      if(opacity>.05)continue
+      position.fromBufferAttribute(vertices,j).applyMatrix4(mound.matrixWorld)
+      assert.ok(Math.abs(position.y-ground(position.x,position.z))<.015)
+    }
+    assert.ok(mound.material.transparent&&blended>vertices.count*.1)
     for(const u of [.92,.57,.25]){
       const player=antPath(site,u)
       move(player)

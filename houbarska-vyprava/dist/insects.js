@@ -1,18 +1,18 @@
 import * as T from './vendor/three.module.min.js'
 import {distance,terrainSurface} from './ecology.js'
 import {forestLight} from './light.js'
-import {insectModels} from './insect-models.js'
+import {insectModels,beeDuration} from './insect-models.js'
 
 const settings={
   butterfly:{scale:.0012,alert:2.85,duration:7.9},
   beetle:{scale:.00115,alert:.96,duration:1.9},
-  bee:{scale:.00113,alert:.78,duration:5.6},
+  bee:{scale:.00113,alert:.78,duration:beeDuration},
   midges:{scale:.001,alert:.94,duration:3.2},
   nest:{scale:.00135}
 }
 
 export function insects(scene,world,uniforms,maps,sites){
-  const models=insectModels(maps,world.seed),terrain=terrainSurface()
+  const models=insectModels(maps,world.seed,world.trees),terrain=terrainSurface()
   const actors=[],root=new T.Group()
   root.name='insects';scene.add(root)
   // Match the diffuse forest shade and moving gaps in the canopy without
@@ -46,6 +46,22 @@ export function insects(scene,world,uniforms,maps,sites){
      reflectedLight.indirectDiffuse*=fill;
      reflectedLight.indirectSpecular*=.78*fill;
      reflectedLight.directSpecular*=.25+.75*gap;
+     #if defined(WING_SCALES) || defined(BEETLE_SHELL)
+       // Both highlights follow the moving canopy shadow and the viewer.
+       // The scales scatter sunlight more broadly than the polished shell.
+       vec3 sunDir=mat3(viewMatrix)*sunVector;
+       vec3 halfRay=sunDir+normalize(vViewPosition);
+       float align=saturate(dot(normal,halfRay)*inversesqrt(max(.00001,dot(halfRay,halfRay))));
+       float lit=gap*smoothstep(.0,.32,dot(normal,sunDir));
+       #ifdef WING_SCALES
+         float sheen=.115*pow(align,12.)+.14*pow(align,51.);
+         reflectedLight.directSpecular+=lit*sheen*mix(vec3(.64,.69,.79),diffuseColor.rgb,.32);
+       #else
+         float glint=.115*pow(align,16.)+.48*pow(align,76.);
+         reflectedLight.indirectSpecular*=1.+1.15*gap;
+         reflectedLight.directSpecular+=lit*glint*vec3(.96,.92,.82);
+       #endif
+     #endif
     `)
    }
   }

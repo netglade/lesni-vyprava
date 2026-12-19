@@ -7,9 +7,36 @@ const {PI,sin,cos,min,max,sqrt,pow,exp,hypot,atan2,abs}=Math,TAU=2*PI
 const limit=(x,a=0,b=1)=>max(a,min(x,b))
 const smooth=(a,b,x)=>{const u=limit((x-a)/(b-a));return u*u*(3-2*u)}
 
+// Time, displacement from the flower in millimetres, then yaw, pitch and
+// bank. The bee pivots in a hover before crossing to the far side of the
+// flower. Unwrapped yaw keeps the turn continuous on the way back.
+const beeKeys=[
+ [0,    0,  0,   0, .41,-.45, 0],
+ [.14,  0,  1,   0, .41,-.29, 0],
+ [.38,  6, 32,  -3, .39, .16,-.05],
+ [.66, 47, 57, -22, .47,-.15,-.09],
+ [.97, 89, 69, -44, .68, .11,-.04],
+ [1.32,91, 67, -48,1.18, .07,-.12],
+ [1.59,97, 81, -74,1.39,-.11,-.18],
+ [1.93,96,109,-135,1.97,-.13,-.29],
+ [2.26,48,124,-175,2.77,-.08,-.24],
+ [2.59,-32,119,-177,3.37,-.10,-.18],
+ [2.95,-116,97,-143,3.78,-.13,-.19],
+ [3.28,-163,80,-82,4.34,-.03,-.21],
+ [3.58,-171,77,-38,4.85, .17,-.09],
+ [3.95,-167,75,-33,5.51, .08,-.06],
+ [4.25,-133,67,  3,5.89,-.13,-.15],
+ [4.58,-63, 47, 19,6.34,-.05,-.13],
+ [4.89,-22, 32, 10,6.68, .12, .02],
+ [5.14,-17, 26,  7,6.56, .06, .04],
+ [5.42, -3,  5,  1,6.65,-.19, 0],
+ [5.6,   0,  0,  0,TAU+.41,-.45,0]
+]
+export const beeDuration=beeKeys.at(-1)[0]
+
 // Geometry uses millimetres. Materials and the small primitive buffers are
 // shared for the lifetime of a single forest.
-export function insectModels(maps,seed){
+export function insectModels(maps,seed,trees){
   const rand=random(seed^0x2cab414)
   const range=(a,b)=>a+(b-a)*rand(),pick=a=>a[Math.floor(rand()*a.length)]
   const wingMap=maps.babocka.clone()
@@ -136,7 +163,8 @@ export function insectModels(maps,seed){
    ].map(a=>V(...a)),false,'catmullrom',.45)
    const butterfly=group(root),body=group(butterfly,0,4.4,0)
    const wings=[],feet=[],feel=[]
-   const upper=mat(0xffffff,.83,{map:wingMap,alphaTest:.49,alphaToCoverage:true,side:T.FrontSide})
+   const upper=mat(0xffffff,.46,{map:wingMap,alphaTest:.49,alphaToCoverage:true,side:T.FrontSide})
+   upper.defines.WING_SCALES=1
    upper.shadowSide=T.DoubleSide
    const lower=mat(0x695340,.94,{map:wingMap,alphaTest:.51,side:T.BackSide})
    lower.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
@@ -199,10 +227,12 @@ export function insectModels(maps,seed){
    }
   }
   function shellSurface(color,r,metal){
-   const m=mat(color,r,{metalness:metal,envMapIntensity:1.4})
+   const m=mat(color,r,{metalness:metal,envMapIntensity:1.65})
+   m.defines.BEETLE_SHELL=1
    m.onBeforeCompile=s=>{
-    s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-    vec3 p=floor(vViewPosition*29.);
+    s.vertexShader='varying vec3 shellPoint;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n shellPoint=position;')
+    s.fragmentShader='varying vec3 shellPoint;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    vec3 p=floor(shellPoint*3.1);
     float grain=fract(sin(dot(p,vec3(19.39,87.3,24.5)))*45867.);
     roughnessFactor=clamp(roughnessFactor+(grain-.5)*.084,.18,.81);`)
    }
@@ -210,7 +240,7 @@ export function insectModels(maps,seed){
   }
   function beetle(root,base){
    const animal=group(root),body=group(animal,0,3.37,0)
-   const ebony=shellSurface(0x10111a,.235,.45),steel=shellSurface(0x11151e,.28,.59),edge=mat(0x171731,.28,{metalness:.58}),joint=mat(0x16131e,.325,{metalness:.37})
+   const ebony=shellSurface(0x10111a,.205,.28),steel=shellSurface(0x11151e,.225,.36),edge=mat(0x171731,.28,{metalness:.58}),joint=mat(0x16131e,.325,{metalness:.37})
    const oval=(x,y,z,a,b,c,m)=>egg(body,m,x,y,z,a,b,c)
    const shield=grid(62,90,(u,v)=>{
      const a=PI*(v-.5)*1.1
@@ -293,6 +323,8 @@ export function insectModels(maps,seed){
    }
   }
   function bee(root){
+    const flight=new T.CubicInterpolant(beeKeys.map(k=>k[0]),beeKeys.flatMap(k=>k.slice(1)),6)
+    flight.settings={endingStart:T.ZeroSlopeEnding,endingEnd:T.ZeroSlopeEnding}
     const flower=blossom(root)
     const green=mat(0x69832f)
     curve(flower,green,[[4,-111,-9],[3,-196,3],[-13,-284,0],[0,-405,0]],.96,32)
@@ -356,10 +388,19 @@ export function insectModels(maps,seed){
     }
    }
    return (t,age)=>{
-     const u=limit(age/5.6),a=2*PI*u,k=sin(u*PI),air=smooth(0,.1,min(u,1-u)),hover=sin(t*3.8)*.21
-     const x=-2.7-162*k+90*sin(2*a)*k,z=2.15+sin(t*.72)*1.48+k*78*sin(a)
-     const y=9.54+k*(96+27*cos(2*a)+.52*cos(19*t))+(1-air)*hover
-     insect.position.set(x,y,z);insect.rotation.set(.053*sin(2*t),.41+.36*sin(t*.71)-.47*air,-.45+.07*sin(3.8*t)+.46*air,'YXZ')
+     const [x,y,z,yaw,pitch,bank]=flight.evaluate(age)
+     const air=smooth(0,.14,age)*(1-smooth(5.42,beeDuration,age))
+     const free=smooth(.12,.48,age)*(1-smooth(5.15,beeDuration,age))
+     // Take-off time is fixed for the whole excursion. It varies the side,
+     // reach and height of successive flights without drawing per frame.
+     const launch=t-age,side=sin(launch)<0?-1:1,span=.93+.14*cos(launch*1.7)
+     const drift=1.6*sin(12*t)+1.2*sin(7*t)
+     insect.position.set(-2.7+x*span+free*drift,
+       9.54+y*(1+.14*sin(launch))+.21*sin(t*3.8)+free*(1.9*sin(10*t)+.8*cos(17*t)),
+       2.15+side*z*span+1.48*sin(t*.72)+free*1.8*cos(13*t))
+     insect.rotation.set(side*bank+.046*sin(6*t),
+       side*(yaw-.41)+(.41+.36*sin(t*.71))*(1-free)+side*.41*free+.038*free*sin(9*t),
+       pitch+.052*sin(3.8*t)+.028*free*sin(15*t),'YXZ')
      head.rotation.z=-.19*(1-air)+.09*sin(3.6*t);head.rotation.y=.17*sin(2*t)
      tongue.scale.y=1-air*.73
      feet.forEach(({origin,s,j})=>{
@@ -368,9 +409,10 @@ export function insectModels(maps,seed){
      })
      wingpairs.forEach((g,i)=>{
       const s=i===0?-1:1
-      g.rotation.order='YXZ'
-      g.rotation.y=s*(.05*sin(t*3.1)+air*1.11)
-      g.rotation.x=-s*(.13+.14*sin(2.5*t)+(1-air)*.08*sin(4*t)+air*(.22+.77*sin(103*t)))
+      g.rotation.order='XYZ'
+      const stroke=t*119+.51*sin(t*9)
+      g.rotation.y=s*(.05*sin(t*3.1)+air*(1.11+.18*cos(stroke)))
+      g.rotation.x=-s*((1-air)*(.13+.14*sin(2.5*t)+.08*sin(4*t))+air*(.23+.82*sin(stroke)))
       g.rotation.z=-.048+.025*cos(t*3.2)
      })
      feel.forEach((g,i)=>{g.rotation.z=-.49+.16*sin(4*t+i);g.rotation.y=.23*cos(3*t+i)})
@@ -406,7 +448,7 @@ export function insectModels(maps,seed){
   }
 
   function nest(root,base,scale,site){
-   return anthill(root,base,scale,site,maps,{rand,range,pick,small,cyl,bridge,instance,batch,grid,mesh,mat})
+   return anthill(root,base,scale,site,maps,{rand,range,pick,small,cyl,bridge,instance,batch,grid,mesh,mat,trees})
   }
   return {butterfly,beetle,bee,midges,nest}
 }
