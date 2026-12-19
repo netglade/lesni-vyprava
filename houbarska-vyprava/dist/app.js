@@ -79,7 +79,10 @@ function goHome(){
 async function begin(resume,month=9){
   if(!loading.hidden||actionTime)return
   clearBasket()
-  running=false;modal.close();loading.hidden=false;page='';updateViewer=()=>{}
+  running=false;modal.close();page='';updateViewer=()=>{}
+  title.showPoster(loading.querySelector('img'))
+  home.hidden=forest.hidden=true
+  loading.hidden=false
   $('#notice').hidden=true
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   try{
@@ -97,9 +100,10 @@ async function begin(resume,month=9){
     duck=false;$('#duck').classList.remove('active')
     guide=null;focus=null;resetInputs();clock=0;frames=0;frameTime=0;quality=1
     scoreUntil=0
-    home.hidden=true;forest.hidden=false;loading.hidden=true
-    updateScore();running=true;previous=performance.now()
+    forest.hidden=false
+    updateScore()
     render(0)
+    loading.hidden=true;running=true;previous=performance.now()
   }catch(e){
     console.error(e);loading.hidden=true;home.hidden=false;forest.hidden=true;running=false
     tell('Les se nepodařilo načíst. Ověř připojení a podporu WebGL 2 v prohlížeči.',7500)

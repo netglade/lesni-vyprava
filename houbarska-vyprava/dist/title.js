@@ -314,7 +314,7 @@ async function loadTitle(canvas){
 
 const hold=12,fade=3
 export function livingTitle(layer,load,store){
-  if(!layer)return {enter(){},frame(){}}
+  if(!layer)return {enter(){},frame(){},showPoster(){}}
   const poster=layer.parentElement.querySelector('#poster')
   const reduce=matchMedia('(prefers-reduced-motion: reduce)')
   let state,canvas,live,current,incoming,failed=false,previous=0,elapsed=0,age=0
@@ -323,10 +323,10 @@ export function livingTitle(layer,load,store){
     store('title',state)
     layer.dataset.scene=state.last
   }
-  function showPoster(){
+  function showPoster(image=poster){
     const shot=scenes.find(s=>s.id===state.last)
-    poster.style.setProperty('--crop',shot.crop+'%')
-    poster.src=T.DefaultLoadingManager.resolveURL('./art/'+titleAsset(shot.id,'poster'))
+    image.style.setProperty('--crop',shot.crop+'%')
+    image.src=T.DefaultLoadingManager.resolveURL('./art/'+titleAsset(shot.id,'poster'))
   }
   function enter(){
     stop()
@@ -393,5 +393,5 @@ export function livingTitle(layer,load,store){
     }catch(error){fallback(error)}
   }
   enter()
-  return {enter,frame}
+  return {enter,frame,showPoster}
 }
