@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {catalog,scanVariants,categories} from '../dist/model-catalog.js'
+import {modelOrigin} from '../dist/model-origin.js'
 import {buildModel,releaseModel} from '../dist/model-factory.js'
 import {readModels} from '../dist/details.js'
 import {species} from '../dist/atlas.js'
@@ -62,5 +63,54 @@ test('Klíč obnoví geometrii modelu i po přegenerování',()=>{
     const a=points(id,3719)
     assert.notDeepEqual(points(id,205),a,id)
     assert.deepEqual(points(id,3719),a,id)
+  }
+})
+
+test('Každá varianta popisuje původ modelu a účinek klíče',()=>{
+  const sets=new Set()
+  for(const entry of catalog){
+    for(const [i,label] of entry.variants.entries()){
+      const msg=entry.name+' / '+label
+      const {type,origin,changes,source,asset}=modelOrigin(entry,i)
+      assert.ok(origin&&source&&changes&&!changes.includes('undefined'),msg)
+      if(entry.scan){
+        assert.equal(type,'Hotový 3D model',msg)
+        assert.ok(asset.authors,msg)
+        assert.match(asset.url,/^https:\/\/polyhaven\.com\/a\/[a-z_0-9]+$/)
+        sets.add(asset.url)
+        assert.equal(origin.includes('dálky'),label.startsWith('Dálka'),msg)
+      }else{
+        assert.match(origin,/Lesní výprava/,msg)
+        assert.equal(type,['glove','cushion'].includes(entry.id)?'Kombinovaný model':'Generovaný model',msg)
+      }
+    }
+  }
+  assert.equal(sets.size,Object.keys(models).length)
+  assert.equal(modelOrigin(get('timber')).asset.url,'https://polyhaven.com/a/dead_tree_trunk_02')
+  assert.match(modelOrigin(get('post'),0).asset.label,/Rough Wood/)
+  assert.match(modelOrigin(get('post'),1).asset.label,/Fir Tree/)
+  assert.match(modelOrigin(get('leaf'),1).source,/features.js/)
+  assert.match(modelOrigin(get('smrk'),get('smrk').states.indexOf('base')).changes,/zbytku třeně/)
+  assert.match(modelOrigin(get('turkey'),1).changes,/7/)
+  assert.match(modelOrigin(get('knife')).changes,/jen kresba/)
+})
+
+test('U hotových modelů odpovídají údaje o změnách skutečným úpravám sítě',()=>{
+  for(const e of catalog.filter(e=>e.scan)){
+    const a=buildModel(lib,e,0,4271),b=buildModel(lib,e,0,533)
+    const range={fern:[.80,1.20],grass:[.71,1.24],block:[.71,1.23]}[e.id]
+    const first=a.root.children[0],second=b.root.children[0]
+    assert.equal(first.geometry,second.geometry,e.id)
+    assert.notDeepEqual(first.instanceColor.array,second.instanceColor.array,e.id)
+    assert.equal(modelOrigin(e).changes.includes('výšk'),!!range,e.id)
+    for(const m of [a,b]){
+      const {light,warm,gain}=m.root.userData.scan
+      const obj=m.root.children[0]
+      assert.deepEqual(obj.instanceColor.array,Float32Array.of(light*(1+warm),light,light*(1-warm)))
+      assert.equal(obj.instanceMatrix.array[5],Math.fround(gain))
+      if(range)assert.ok(gain>=range[0]&&gain<=range[1],e.id)
+      else assert.equal(gain,1,e.id)
+      releaseModel(m)
+    }
   }
 })

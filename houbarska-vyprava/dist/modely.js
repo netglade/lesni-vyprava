@@ -1,6 +1,7 @@
 import {icon} from './icons.js'
 import {catalog,categories} from './model-catalog.js'
 import {library,buildModel,releaseModel} from './model-factory.js'
+import {modelOrigin} from './model-origin.js'
 import {studio} from './model-renderer.js'
 
 const $=id=>document.getElementById(id)
@@ -106,6 +107,14 @@ function rebuild(keep=false){
   $('size').textContent=model.size.toArray().map(x=>num(x*unit)).join(' × ')+(unit===1?' m':' cm')
   $('sizeLabel').textContent='Rozsah Š × V × H'
   $('triangles').textContent=num(model.triangles)
+  const scan=model.root.userData.scan
+  $('scanValues').hidden=!scan
+  if(scan){
+    const {light,warm,gain}=scan
+    const shift=num(Math.abs(warm)*100)+' %'
+    $('scanValues').textContent='Jas '+num(light*100)+' %'+(gain===1?'':' · výška '+num(gain*100)+' %')+
+      '\nČervená '+(warm>=0?'+':'−')+shift+' · modrá '+(warm>=0?'−':'+')+shift
+  }
   show()
 }
 let last=0
@@ -165,6 +174,20 @@ function clearRows(parent){
 function selectVariant(i){
   if(i<0||i>=entry.variants.length)return
   variant=i
+  const {type,origin,changes,source,asset}=modelOrigin(entry,i)
+  $('modelType').innerHTML=symbol(entry.scan?'box':'wire')+type
+  $('provenance').textContent=origin
+  $('credit').hidden=!asset
+  if(asset){
+    const link=$('credit').querySelector('a')
+    link.href=asset.url
+    link.textContent=asset.label+' ↗'
+    $('credit').querySelector('small').textContent=asset.authors+' · CC0'
+  }
+  $('source').textContent=source
+  $('seedNote').textContent=changes
+  const maps=entry.id==='post'&&i?['firskin','firskin-n']:entry.maps
+  if($('maps').dataset.key!==entry.id+'/'+maps.join(','))showMaps(entry,maps)
   const buttons=$('variants').children
   for(let j=0;j<buttons.length;j++)buttons[j].setAttribute('aria-pressed',j===i)
   const b=buttons[i]
@@ -192,25 +215,22 @@ function fact(i,label,text){
 function info(){
   const e=entry
   $('info').innerHTML='<div class="kicker">'+groupIcon(e.group)+categories[e.group]+'<span>'+String(catalog.indexOf(e)+1).padStart(2,'0')+' / '+catalog.length+'</span></div><h2>'+e.name+'</h2>'+
-    (e.latin?'<p class="latin">'+e.latin+'</p>':'')+(e.desc?'<p class="description">'+e.desc+'</p>':'')+
-    '<div id="facts"><h3>Výskyt ve hře</h3>'+fact('pin',e.group==='gear'?'Použití':'Stanoviště',e.where)+
+    (e.latin?'<p class="latin">'+e.latin+'</p>':'')+(e.desc?'<p class="description">'+e.desc+'</p>':'')
+  $('facts').innerHTML='<h3>Výskyt ve hře</h3>'+fact('pin',e.group==='gear'?'Použití':'Stanoviště',e.where)+
     (e.season?fact('calendar','Sezóna',e.season):'')+
     (e.hosts&&e.id!=='bedla'?fact('tree',e.id==='liskovka'?'Opad pod stromy':'Hostitelské stromy',e.hosts):'')+
-    fact(e.group==='gear'?'info':e.group==='animals'?'steps':'settings','Podmínky',e.rule)+'</div>'
+    fact(e.group==='gear'?'info':e.group==='animals'?'steps':'settings','Podmínky',e.rule)
   $('generator').hidden=seed===null
   $('seed').value=seed??''
-  $('seedNote').textContent=e.scan?'Klíč mění odstín a u některých skenů také proporce.':
-    e.group==='animals'?'Klíč posune fázi pohybu v rámci vybrané pózy.':
-    e.ground?'Klíč vybere jiný výřez povrchu.':
-    ({glove:'Klíč změní sevření a natočení ruky.',knife:'Klíč mění kresbu dřeva na střence. Ve hře má hodnotu 129.',
-      sign:'Klíč mění opracování dřeva. Ve hře má hodnotu 367.',post:'Klíč mění kresbu dřeva nebo tvar stromu.'}[e.id]||'Stejný klíč obnoví stejnou podobu.')
-  $('source').textContent=e.source
-  $('maps').hidden=!e.maps.length&&!e.url
+}
+function showMaps(e,maps){
+  $('maps').dataset.key=e.id+'/'+maps.join(',')
+  $('maps').hidden=!maps.length&&!e.url
   $('maps').innerHTML='<h3>Textury a masky</h3><div></div>'
   if(e.url){
     $('maps').innerHTML='<h3>Podklady</h3><a target="_blank" rel="noopener noreferrer" href="'+e.url+'">Atlas České mykologické společnosti ↗</a><p class="mapName">Popis výskytu platí pro hru. Podle modelů neurčuj skutečné houby.</p>'
   }
-  for(const name of e.maps){
+  for(const name of maps){
     const img=new Image(),b=document.createElement('button'),url=lib.maps[name].image.src
     b.title=img.alt=name;img.src=url;b.append(img)
     b.onclick=()=>{
@@ -254,12 +274,21 @@ function cards(parent){
     b.className='card';b.dataset.id=e.id
     b.setAttribute('aria-current',e===entry)
     b.innerHTML='<div class="preview"></div><span>'+e.name+'<small>'+(parent===$('list')&&e.latin?e.latin:categories[e.group]+' · '+e.variants.length+' '+(e.variants.length===1?'varianta':e.variants.length<5?'varianty':'variant'))+'</small></span>'+symbol('next')
+    if(parent===$('gallery')){
+      const type=document.createElement('small')
+      type.className='type'
+      type.textContent=modelOrigin(e).type
+      b.querySelector('span').append(type)
+    }
     b.onclick=()=>select(e);parent.append(b);preview(b,e)
   }
 }
 function filter(){
   const terms=flat($('search').value.trim()).split(/\s+/)
-  visible=catalog.filter(e=>(category==='all'||category===e.group)&&terms.every(t=>flat([e.name,e.latin,categories[e.group],e.id,e.source,...e.variants].join(' ')).includes(t)))
+  visible=catalog.filter(e=>{
+    if(category!=='all'&&category!==e.group)return false
+    return terms.every(t=>searchIndex.get(e).includes(t))
+  })
   $('listTitle').textContent=category==='all'?'Všechny modely':categories[category]
   $('total').textContent=visible.length
   for(const b of $('categories').children)b.setAttribute('aria-pressed',b.dataset.group===category)
@@ -338,8 +367,18 @@ function controls(){
     if(Object.hasOwn(keys,k)){e.preventDefault();keys[k]()}
   })
 }
+const searchIndex=new Map()
 async function start(){
-  lib=await library();draw=studio(lib)
+  lib=await library()
+  for(const e of catalog){
+    const fields=[e.name,e.latin,categories[e.group],e.id,...e.variants]
+    for(const i of e.variants.keys()){
+      const {type,origin,asset,source}=modelOrigin(e,i)
+      fields.push(type,origin,source,asset?.label,asset?.authors)
+    }
+    searchIndex.set(e,flat(fields.join(' ')))
+  }
+  draw=studio(lib)
   const thumb=document.createElement('canvas');thumb.id='thumb';document.body.append(thumb)
   for(const [id,name] of Object.entries(categories)){
     const b=document.createElement('button')

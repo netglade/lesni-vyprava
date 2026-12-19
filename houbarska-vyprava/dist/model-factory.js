@@ -129,6 +129,7 @@ export function buildModel(lib,e,v,seed){
     const light=({fern:1.04,sorrel:1.16,grass:1.36,twig:1.06,block:.98}[id]||1)*(.87+.22*rnd()),warm=(rnd()-.5)*.24
     const gain=id==='block'?.71+.52*rnd():id==='grass'?.71+.53*rnd():id==='fern'?.8+.4*rnd():1
     const obj=instance(geo,scanMaterial(id,u,maps),new T.Color(1+warm,1,1-warm).multiplyScalar(light),gain)
+    root.userData.scan={light,warm,gain}
     obj.userData.shared=true;root.add(obj)
   }else if(['sapling','bilberry','tuft'].includes(id)){
     const geo=shoots(id==='tuft'?'grass':id,seed+v*11393)
