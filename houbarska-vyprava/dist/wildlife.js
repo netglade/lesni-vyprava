@@ -454,13 +454,13 @@ function crossing(world,obstacles,player,kind,rnd){
 // crossing, once begun, continues if the player stops to watch. No player
 // collision, picking target, sound cue, marker or reward is registered.
 // Pose an isolated animal at a particular phase of its normal stride or flight.
-export function animalStudy(scene,uniforms,name,phase,autumn){
+export function animalStudy(scene,uniforms,name,phase,autumn,variation=0){
   const coat=surface(uniforms)
   coat.uniforms.visibility.value=1
   const model=name==='deer'?roe(scene,coat,autumn):name==='hare'?hare(scene,coat):bird(scene,coat,name==='jay')
   const ground=name==='deer'||name==='hare'
   const length=ground?(name==='deer'?3.14:1.76):18
-  const t=ground?phase:phase===0?.5:.2
+  const t=ground?(phase+1)%1:phase===0?.5+variation:.2
   model.pose({x:-length*t,z:0,dx:1,dz:0,length,high:0,arch:.65},t,phase/(name==='jay'?5.3:7.7))
   model.root.position.set(0,0,0)
   for(const part of model.root.children)if(part.material?.uniforms?.strength)part.visible=false

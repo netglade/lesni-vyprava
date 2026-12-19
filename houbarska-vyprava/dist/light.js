@@ -103,6 +103,9 @@ float canopy(vec2 v){
   return smoothstep(.29,.64,n+clearing*.29);
 }
 vec3 exposed(vec3 c,vec3 p){
+  #ifdef MODEL_STUDIO
+    return c;
+  #endif
   float d=distance(cameraPosition,p);
   float glare=max(0.,dot(normalize(p-cameraPosition),sunVector));
   float up=smoothstep(.18,.86,(p.y-cameraPosition.y)/max(.01,d));
@@ -117,7 +120,11 @@ float sunAt(vec3 p,vec3 normal){
   #ifdef WOOD
     light*=1.-.49*smoothstep(3.,10.,p.y);
   #endif
-  return light;
+  #ifdef MODEL_STUDIO
+    return .38*light+.10;
+  #else
+    return light;
+  #endif
 }
 vec3 lambert(vec3 base, vec3 norm, float direct,float ao,float scatter){
   float nr=dot(norm,sunVector);

@@ -172,7 +172,7 @@ export function localCover(scene,world,light){
 
 // One six-blade tuft per instance. Pack the terrain tangent into each root
 // so even blades at the edge of a clump meet the sloping forest floor.
-export function grass(scene,world,shade){
+export function grass(scene,world,shade,sample=false){
   const rand=random(world.seed+1326),chunks=new Map(),edge=radius+8
   const mat=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{shade:{value:shade.map}},
     vertexShader:`
@@ -221,6 +221,7 @@ export function grass(scene,world,shade){
     const {roots,slopes}=chunks.get(key),y=elevation(x,z)
     roots.push(x,y-.008,z,size)
     slopes.push((elevation(x+.035,z)-y)/.035,(elevation(x,z+.035)-y)/.035,angle,brightness)
+    if(sample)break
   }
   for(const {roots,slopes} of chunks.values()){
     const geo=new T.InstancedBufferGeometry()
@@ -230,7 +231,7 @@ export function grass(scene,world,shade){
     geo.setAttribute('root',new T.InstancedBufferAttribute(new Float32Array(roots),4))
     geo.setAttribute('slope',new T.InstancedBufferAttribute(new Float32Array(slopes),4))
     geo.setIndex(idx);geo.instanceCount=roots.length/4
-    geo.boundingBox=new T.Box3().setFromBufferAttribute(geo.attributes.root).expandByScalar(.20)
+    geo.boundingBox=new T.Box3().setFromBufferAttribute(geo.attributes.root).expandByScalar(sample?.076:.20)
     geo.boundingSphere=geo.boundingBox.getBoundingSphere(new T.Sphere())
     const m=new T.Mesh(geo,mat)
     m.userData.vegetation=true;scene.add(m)

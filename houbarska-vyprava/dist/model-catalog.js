@@ -15,12 +15,12 @@ for(const s of species){
   const site=s.id==='bedla'?'Na světlé pasece bez hostitelského stromu.':
     (['zelena','tygrovana'].includes(s.id)?'Jen v bučině nebo doubravě. ':['smrk','zluc','klouzek'].includes(s.id)?'Mimo doubravu. ':'')+
     'Nejvýš 3,2 m od hostitele.'
-  const states=['normal','young','slug','leaf']
+  const states=['normal','young','slug','leaf','forest']
   if(['hnedy','babka'].includes(s.id))states.push('mold')
   if(s.trees.includes('smrk'))states.push('fir')
   if(s.trees.includes('borovice'))states.push('pine')
   if(s.kind==='jedlá')states.push('picked','base')
-  const labels={fir:'Smrkové jehličí',pine:'Borové jehličí',picked:'Po řezu',base:'Podhoubí'}
+  const labels={forest:'S hlínou',fir:'Smrkové jehličí',pine:'Borové jehličí',picked:'Po řezu',base:'Podhoubí'}
   add('fungi',s.id,s.name,s.habitat,wet+site+' Alespoň 1,1 m od pěšiny.','mushrooms.js',{
     latin:s.latin,desc:s.summary,hosts:s.trees.map(k=>trees[k]).join(', '),kind:s.kind,states,
     season:months[Math.max(6,s.months[0])]+' – '+months[Math.min(11,s.months[1])],
@@ -48,7 +48,7 @@ for(const [id,name,latin,first,next,where] of [
 ]){
   const bird=['jay','blackbird'].includes(id)
   add('animals',id,name,where,'Poprvé po '+first+' chůze, potom po '+next+'. '+(bird?'Oba ptáci sdílejí časovač. ':'')+'Hra čeká na volnou trasu v zorném poli.','wildlife.js',{
-    latin,bird,variants:bird?['Plachtění','Křídla nahoře','Křídla dole']:['Odraz','Skok','Dopad',...(id==='deer'?['Zimní srst']:[])],seed:null
+    latin,bird,variants:bird?['Plachtění','Křídla nahoře','Křídla dole']:['Odraz','Skok','Dopad',...(id==='deer'?['Zimní srst']:[])],seed:0
   })
 }
 for(const [id,name,latin,where] of [
@@ -83,6 +83,8 @@ for(const [id,name,where,rule] of [
   ['sapling','Mladý listnáč','Mezi mladými smrky a v listnatých porostech.','Mimo paseku, dál od rozcestníku. Vyšší stromky potřebují víc prostoru u cest.'],
   ['tuft','Lesní tráva','Na pasece, kolem pěšin a na vlhčích místech.','Roste ve skupinách, od cesty si drží nejméně 49 cm.']
 ])add('plants',id,name,where,rule,'thicket.js',{variants:['Tvar 1','Tvar 2','Tvar 3']})
+add('plants','blades','Nízká tráva','V drobných mezerách v opadu napříč lesem.','Trsy po šesti stéblech. Nejméně 69 cm od cesty. V suché vrstvě jehličí je jich méně.','groundcover.js')
+add('wood','windfall','Spadlá větev','Pod korunami, silnější větve poblíž mateřského stromu.','Větve kopírují svah, míjejí nálezy a nechávají volnou pěšinu.','features.js',{variants:['Tenká','Rozvětvená'],angle:.68})
 add('plants','cushion','Mech na kůře','Na kořenových nábězích a spodních částech kmenů.','Vlhkost a orientace kůry určují hustotu. Jemné lodyžky a tobolky jsou vidět zblízka.','epiphytes.js',{maps:['sprigs','sprigs-a','mech'],angle:.48})
 add('plants','sedge','Ostřice','V mezerách mezi kořeny vzrostlých stromů.','Šanci na trs zvyšuje vlhkost. Potřebuje volné místo mimo pěšinu.','duff.js')
 add('plants','patch','Porost u houby','Přímo kolem plodnice.','Tráva, mech a drobný šťavel reagují na vlhkost a opad. Při sběru je stlačí ruce.','groundcover.js',{variants:['Volný','Při sběru'],angle:.55})
@@ -103,9 +105,9 @@ for(const [id,name,where,rule] of [
   ['fragment','Šupina a tříska','V kapsách jehličí.','Vzácná drobnost mezi jehlicemi. Podle klíče vzniká šupina šišky nebo zlomená špička.'],
   ['stick','Zlomená větvička','V opadu mezi kořeny.','Krátké větvičky se ukládají do volných mezer mimo cestu, někdy se větví.'],
   ['gravel','Štěrk','Přímo v udusané části cesty.','Drobné kamínky se seskupují podél pěšin do vzdálenosti zhruba 74 cm od osy.']
-])add('floor',id,name,where,rule,['cone','spray','flake'].includes(id)?'debris.js':id==='gravel'?'forest.js':'duff.js',{angle:.69,variants:['cone','spray','needles'].includes(id)?['Smrk','Borovice']:['Základní']})
+])add('floor',id,name,where,rule,['cone','spray','flake'].includes(id)?'debris.js':id==='gravel'?'forest.js':'duff.js',{angle:.69,variants:['cone','spray','needles'].includes(id)?['Smrk','Borovice']:id==='leaf'?['U kořenů','V porostu']:['Základní']})
 add('gear','basket','Proutěný košík','V průběhu výpravy pod klávesou B.','V košíku je vidět až dvanáct posledních úlovků. Klíč 81082 odpovídá proutí ve hře.','basket.js',{seed:81082,variants:['Prázdný','S úlovky'],angle:.45})
-add('gear','knife','Houbařský nůž','V pravé ruce v podřepu.','Při sběru oddělí houbu nad zemí. V lese zůstane spodní část třeně.','harvest.js',{seed:null})
-add('gear','glove','Rukavice','Při podřepu a sběru houby.','Levá ruka se přizpůsobí tloušťce třeně, pravá svírá nůž.','harvest.js · glove.js',{variants:['S nožem','Uvolněná','Úzký úchop','Široký úchop'],maps:['gloves','gloves-n'],seed:null})
-add('gear','sign','Rozcestník','U Tří smrků na začátku výpravy.','Pevný bod návratu. Po sběru šesti jedlých hub lze u něj ukončit výpravu.','waymarks.js · timber.js',{maps:['tramy','tramy-n'],seed:null,angle:.07})
+add('gear','knife','Houbařský nůž','V pravé ruce v podřepu.','Při sběru oddělí houbu nad zemí. V lese zůstane spodní část třeně.','harvest.js',{seed:129})
+add('gear','glove','Rukavice','Při podřepu a sběru houby.','Levá ruka se přizpůsobí tloušťce třeně, pravá svírá nůž.','harvest.js · glove.js',{variants:['S nožem','Uvolněná','Úzký úchop','Široký úchop'],maps:['gloves','gloves-n'],seed:0})
+add('gear','sign','Rozcestník','U Tří smrků na začátku výpravy.','Pevný bod návratu. Po sběru šesti jedlých hub lze u něj ukončit výpravu.','waymarks.js · timber.js',{maps:['tramy','tramy-n'],seed:367,angle:.07})
 add('gear','post','Turistická značka','V obou směrech za třemi křižovatkami hlavní pěšiny.','Hra hledá viditelný strom 2–8 m za křižovatkou s poloměrem od 15 cm. Když chybí, postaví sloupek.','waymarks.js · timber.js',{maps:['tramy','tramy-n'],variants:['Sloupek','Na kmeni'],seed:367,angle:.06})

@@ -16,14 +16,14 @@ function group(parent){const g=new T.Group();parent?.add(g);return g}
 function metal(hex,r=.35){
   return new T.MeshStandardMaterial({color:hex,metalness:.71,roughness:r,side:T.DoubleSide})
 }
-function fabric(type){
+function fabric(type,seed=129){
   const c=document.createElement('canvas'),s=512
   c.width=c.height=s
-  const p=c.getContext('2d'),img=p.createImageData(s,s),d=img.data,r=random(129)
+  const p=c.getContext('2d'),img=p.createImageData(s,s),d=img.data,r=random(seed)
   for(let y=0;y<s;y++)for(let x=0;x<s;x++){
     let w
     if(type==='wood'){
-      const line=y+18*sin(x*.0123+y*.023)+6*sin(x*.026-y*.047)+3*cos(x*.02)
+      const line=y+(seed===129?0:seed%361)+18*sin(x*.0123+y*.023)+6*sin(x*.026-y*.047)+3*cos(x*.02)
       w=.86+sin(line*.8)*.055+sin(line*1.77)*.062+cos(line*.29)*.09+r()*.12
     }else w=.77+.14*sin(x*1.57)+.08*cos(y*1.57+(x%8<4?0:PI))+.21*r()+.04*sin((y+x)*.43)
     const n=(x+y*s)*4
@@ -33,9 +33,9 @@ function fabric(type){
   const tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.RepeatWrapping
   return tex
 }
-export function knife(arm){
+export function knife(arm,seed=129){
   const satin=metal(0xe4e6d9,.235),edge=metal(0xffffff,.136),bronze=metal(0xf7b65a,.28),dark=metal(0x575447,.44)
-  const walnut=fabric('wood')
+  const walnut=fabric('wood',seed)
   const wood=new T.MeshStandardMaterial({color:0xab5724,map:walnut,bumpMap:walnut,bumpScale:.0018,roughness:.43})
   const handle=group(arm)
   // Loft the polished curved blade from spine to honed bevel. Local units are mm.

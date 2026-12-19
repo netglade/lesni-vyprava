@@ -4,7 +4,7 @@ import {random,area,elevation,pathDist,clearing,radius} from './ecology.js'
 import {footprints} from './groundcover.js'
 
 // Fallen leaves lie along the local slope. They curl slightly around the midrib.
-export function litter(scene,world,uniforms){
+export function litter(scene,world,uniforms,single=false){
   const rnd=random(world.seed+333)
   const tones=[0x9a4f20,0xc57827,0xd19631,0xb47c36,0x806025,0xd8ad52,0xab6d32,0xc48e38]
   const mat=new T.ShaderMaterial({
@@ -37,13 +37,13 @@ export function litter(scene,world,uniforms){
   })
   const leaf=[[0,-.8,0],[-.81,-.42,.03],[-1,.2,.11],[0,1,.21],[1,.2,.11],[.78,-.42,.02],[0,0,.03]]
   const n=world.month<9?12000:world.month===9?22000:35500
-  const edge=radius+5,tile=14,extent=Math.ceil(edge/tile)
+  const edge=radius+5,tile=14,extent=single?1:Math.ceil(edge/tile)
   const count=Math.round(n*(tile/82)**2)
   // Finish a tile before starting the next. The temporary arrays never
   // contain a whole autumn's worth of curled leaves.
   for(let i=-extent;i<extent;i++)for(let j=-extent;j<extent;j++){
     const pos=[],color=[],faces=[],uv=[]
-    for(let k=0;k<count;k++){
+    for(let k=0;k<count&&(!single||!faces.length);k++){
       const x=(i+rnd())*tile,z=(j+rnd())*tile
       if(x*x+z*z>edge*edge||clearing(x,z)<7.8||pathDist(x,z)<.31&&rnd()<.7)continue
       const type=area(x,z)
@@ -68,16 +68,17 @@ export function litter(scene,world,uniforms){
     g.setIndex(faces);g.computeBoundingSphere()
     const m=new T.Mesh(g,mat)
     m.userData.vegetation=true;scene.add(m)
+    if(single)return
   }
 }
 
-export function sticks(world,group,shade){
+export function sticks(world,group,shade,sample){
   const rnd=random(world.seed+932),edge=radius+5
   const avoid=footprints()
   for(const f of world.finds)avoid.add(f.x,f.z,.13+f.scale*.09)
   for(const t of world.trees)avoid.add(t.x,t.z,t.r)
   for(const r of world.rocks)avoid.add(r.x,r.z,r.r)
-  for(let i=0,n=Math.round(1660*(edge/40)**2);i<n;i++){
+  for(let i=0,n=sample==='branch'?0:Math.round(1660*(edge/40)**2);i<n;i++){
     const x=(rnd()*2-1)*edge,z=(rnd()*2-1)*edge,a=rnd()*6.283
     if(x*x+z*z>edge*edge||pathDist(x,z)<.59||clearing(x,z)<7.4||avoid.near(x,z,.17))continue
     const r=.0028+rnd()**4*.011,l=r*15+.08+rnd()*.31
@@ -87,11 +88,12 @@ export function sticks(world,group,shade){
     batch.wood(pt(0),mid,r,r*.79,4,col)
     batch.wood(mid,pt(1),r*.79,r*.55,4,col)
     if(r>.009)batch.wood(mid,pt(.86,.43),r*.5,r*.17,4,col)
+    if(sample)return
   }
   // Old windfalls gather near their parent tree. Follow the terrain with
   // the thick branch, letting a few snagged tips project above the moss.
   for(const tree of world.trees){
-    if(rnd()>.25)continue
+    if(!sample&&rnd()>.25)continue
     const bearing=rnd()*6.283,d=.8+2.55*rnd()
     const x=tree.x+d*Math.cos(bearing),z=tree.z+d*Math.sin(bearing)
     if(x*x+z*z>edge*edge||clearing(x,z)<7.8)continue

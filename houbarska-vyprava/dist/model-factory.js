@@ -9,7 +9,9 @@ import {weaveBasket,willowSkin,arrangeFinds} from './basket.js'
 import {animalStudy} from './wildlife.js'
 import {bracketStudy} from './brackets.js'
 import {shoots,material as shootMaterial} from './thicket.js'
-import {localCover} from './groundcover.js'
+import {forestFinish} from './fruit-light.js'
+import {sticks,litter} from './features.js'
+import {localCover,grass} from './groundcover.js'
 import {duffStudy} from './duff.js'
 import {debrisStudy} from './debris.js'
 import {trailFurniture,markCentre} from './waymarks.js'
@@ -111,8 +113,16 @@ export function buildModel(lib,e,v,seed){
   if(group==='fungi'){
     const state=e.states[v],cover=['pine','fir'].includes(state)?{needles:true,pine:state==='pine',angle:rnd()*6.28}:null
     root.add(state==='base'?cutBase({id,variant:seed,condition:'normal'}):mushroom(id,seed,state,true,state==='picked',cover))
+    if(state==='forest'){
+      const finish=root.userData.finish=forestFinish(u)
+      finish.apply(root.children[0].children[0],{variant:seed})
+    }
   }else if(group==='trees'||id==='post'&&v)treeModel(root,e,group==='trees'?v:0,seed,u,lib)
-  else if(group==='animals')animalStudy(root,u,id,e.bird?[0,.25,.75][v]:[.06,.43,.84,.06][v],v===3?1:0)
+  else if(group==='animals'){
+    const phase=e.bird?[0,.25,.75][v]:[.06,.43,.84,.06][v]
+    const variation=seed?(rnd()-.5)*.24:0
+    animalStudy(root,u,id,phase+(e.bird&&!v?0:variation),v===3?1:0,variation)
+  }
   else if(group==='brackets')root.add(bracketStudy(id,seed,v?(id==='turkey'?7:3):1,u))
   else if(e.scan){
     const src=models[id][e.lod?Math.floor(v/2):v],geo=e.lod&&v%2?src.far:src.near
@@ -122,8 +132,15 @@ export function buildModel(lib,e,v,seed){
     obj.userData.shared=true;root.add(obj)
   }else if(['sapling','bilberry','tuft'].includes(id)){
     const geo=shoots(id==='tuft'?'grass':id,seed+v*11393)
-    root.add(instance(geo,shootMaterial(u,8,13),new T.Color(1,1,.98),.85+.29*rnd()))
-  }else if(id==='patch'){
+    root.add(instance(geo,shootMaterial(u,8,13,id),new T.Color(1,1,.98),.85+.29*rnd()))
+  }else if(id==='blades'){
+    grass(root,{seed,trees:[],finds:[]},{map:u.shade.value},true)
+  }else if(id==='windfall'){
+    const wood=new Batch(true),trees=v?[{x:-18,z:-15,r:.29}]:[]
+    sticks({seed,trees,rocks:[],finds:[]},()=>({wood}),shade,v?'branch':'stick')
+    wood.mesh(shader('WOOD',u),root)
+  }else if(id==='leaf'&&v)litter(root,{seed,month:10},u,true)
+  else if(id==='patch'){
     const f={x:-42,z:-20,host:'briza',variant:seed,scale:1}
     if(v)u.pressLeft.value.set(f.x+.11,elevation(f.x,f.z),f.z)
     localCover(root,{finds:[f],trees:[],month:9},u).move(f)
@@ -138,11 +155,13 @@ export function buildModel(lib,e,v,seed){
     const map=willowSkin()
     root.add(new T.Mesh(weaveBasket(seed),new T.MeshStandardMaterial({map,bumpMap:map,bumpScale:.00115,roughness:.59,vertexColors:true,side:T.DoubleSide})))
     if(v)root.add(arrangeFinds(['babka','smrk','liska','klouzek','hnedy','kozak'].map((id,i)=>({id,variant:seed+i,condition:'normal',scale:1,taken:true}))))
-  }else if(id==='knife')knife(root).scale.setScalar(.001)
+  }else if(id==='knife')knife(root,seed).scale.setScalar(.001)
   else if(id==='glove'){
     const rig=equipment(root,maps.gloves,maps['gloves-n'],lib.hands)
     rig.root.visible=true;rig.left.visible=v!==0;rig.right.visible=!v
-    rig.grip(v===3?49:1,v===1?1:0,.65)
+    rig.left.rotation.y=Math.PI
+    rig.grip(v===3?35+14*rnd():1+12*rnd(),v===1?.7+.3*rnd():.23*rnd(),rnd())
+    root.userData.hand=(v?rig.other:rig.hand).getWorldPosition(V())
   }else if(id==='sign'||id==='post'){
     const route=trailFurniture(root,{trees:[],rocks:[],finds:[]},shade,maps,u,seed??367)
     const frame=route.frames[id==='sign'?0:1]
@@ -151,8 +170,14 @@ export function buildModel(lib,e,v,seed){
   }else throw Error('Neznámý model '+id)
   root.updateMatrixWorld(true)
   const box=new T.Box3()
+  let triangles=0
   root.traverseVisible(node=>{
     if(!node.geometry)return
+    // Count the entire specimen, even when zoom has culled its crown or roots.
+    const g=node.geometry,instances=node.isInstancedMesh?node.count:g.instanceCount??1
+    const indexCount=g.index?.count??g.attributes.position.count
+    const elements=Array.isArray(node.material)?g.groups.reduce((n,part)=>n+part.count,0):indexCount
+    triangles+=instances*elements/3
     if(node.isInstancedMesh){node.computeBoundingBox();box.union(node.boundingBox.clone().applyMatrix4(node.matrixWorld))}
     else{
       if(!node.geometry.boundingBox)node.geometry.computeBoundingBox()
@@ -162,14 +187,16 @@ export function buildModel(lib,e,v,seed){
   if(box.isEmpty())throw Error('Prázdná geometrie '+id)
   const size=box.getSize(V()),center=box.getCenter(V())
   const span=root.userData.span||Math.max(size.x,size.y,size.z)
-  if(e.ground||e.bird)size.multiplyScalar(1.13)
+  if(e.ground)root.userData.margin=1.46
+  else if(e.bird)root.userData.margin=1.18
   const focus=root.userData.focus||center
-  return {root,focus,span,size,yaw:root.userData.yaw??(e.ground?.36:group==='animals'?.47:-.28),angle:e.angle??(e.bird?.54:.21)}
+  return {root,focus,span,size,triangles,yaw:root.userData.yaw??(e.ground?.36:group==='animals'?.47:-.28),angle:e.angle??(e.bird?.54:.21)}
 }
 
 export function releaseModel(model){
   const {root}=model,materials=new Set()
   root.userData.moss?.dispose()
+  root.userData.finish?.dispose()
   root.traverse(node=>{
     if(node.isInstancedMesh)node.dispose()
     if(node.geometry&&!node.userData.shared)node.geometry.dispose()
@@ -177,7 +204,7 @@ export function releaseModel(model){
   })
   for(const m of materials){
     // Mushroom skin and the file-backed maps are shared across studies.
-    if(m.map?.isDataTexture&&m.vertexColors&&m.bumpScale===.00091)continue
+    if(m.userData.mushroomSurface)continue
     for(const t of [m.map,m.bumpMap,m.uniforms?.paint?.value])if(t?.isCanvasTexture||t?.isDataTexture)t.dispose()
     m.dispose()
   }

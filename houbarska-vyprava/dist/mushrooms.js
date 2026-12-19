@@ -165,6 +165,7 @@ function material(roughness) {
         #include <opaque_fragment>
       `);
     };
+    m.userData.mushroomSurface=true;
     surfaces.set(roughness,m);
   }
   return surfaces.get(roughness);

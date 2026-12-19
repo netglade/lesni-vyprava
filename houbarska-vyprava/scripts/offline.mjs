@@ -7,7 +7,10 @@ const read=(key,encoding='utf8')=>readFileSync(join(root,key),encoding)
 const mime={'.bin':'application/octet-stream','.svg':'image/svg+xml','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2','.hdr':'application/octet-stream'}
 const uri=key=>'data:'+mime[extname(key)]+';base64,'+read(key,'base64')
 const emblem=uri('emblem.svg')
-const files=readdirSync(join(root,'art')).filter(f=>!f.startsWith('.'))
+const atlas=process.argv.includes('--modely')
+const entry=atlas?'modely.js':'app.js',style=atlas?'modely.css':'game.css'
+const files=readdirSync(join(root,'art')).filter(f=>!f.startsWith('.')&&
+  (!atlas||!/(?:^|-)hloubka\.webp$|(?:^|-)koruny\.bin$|(?:^|-)pruchod\.jpg$|^(pesina|hrib|brizy|paseka)\.jpg$/.test(f)))
 const images=Object.fromEntries(files.map(f=>['./art/'+f,[mime[extname(f)],read('art/'+f,'base64')]]))
 const modules=new Map()
 function collect(key){
@@ -19,9 +22,9 @@ function collect(key){
   }).replaceAll('./emblem.svg',emblem)
   modules.set(key,txt)
 }
-collect('app.js')
+collect(entry)
 const licenses=['three','fraunces','nunito-sans'].map(name=>read('vendor/LICENSE-'+name+'.txt')).join('\n')
-const css=read('game.css').replace(/url\((vendor\/.+?\.woff2)\)/g,(_,key)=>'url('+uri(key)+')')
+const css=read(style).replace(/url\((vendor\/.+?\.woff2)\)/g,(_,key)=>'url('+uri(key)+')')
 // Every dependency has already been assigned its own local Blob URL when the
 // parent module is constructed. No filesystem reads or loopback requests occur.
 async function launch(assets,sources){
@@ -42,13 +45,13 @@ async function launch(assets,sources){
   }
   const three=await import(modules['vendor/three.module.min.js'])
   three.DefaultLoadingManager.setURLModifier(resolveAsset)
-  await import(modules['app.js'])
+  await import(modules[sources.at(-1)[0]])
 }
 const script='('+launch.toString()+')('+JSON.stringify(images)+','+JSON.stringify([...modules])+').catch(e=>{console.error(e);document.getElementById("notice").hidden=false;document.getElementById("notice").textContent="Hru nelze načíst. Otevři soubor v běžném prohlížeči s podporou WebGL 2."})'
-const html=read('index.html').replace(/^.*<link rel="preload".*\n/gm,'')
+const html=read(atlas?'modely.html':'index.html').replace(/^.*<link rel="preload".*\n/gm,'')
   .replaceAll('./emblem.svg',emblem)
-  .replace('<link rel="stylesheet" href="./game.css">',()=>'<style>'+css+'</style>')
-  .replace('<script type="module" src="./app.js"></script>',()=>'<script>'+script.replace(/<\/script/gi,'<\\/script')+'</script>\n<!--\n'+licenses.replaceAll('-->','-- >')+'\n-->')
-const file=resolve(process.argv[2]||'../Lesni-vyprava.html')
+  .replace('<link rel="stylesheet" href="./'+style+'">',()=>'<style>'+css+'</style>')
+  .replace('<script type="module" src="./'+entry+'"></script>',()=>'<script>'+script.replace(/<\/script/gi,'<\\/script')+'</script>\n<!--\n'+licenses.replaceAll('-->','-- >')+'\n-->')
+const file=resolve(process.argv.slice(2).find(a=>a!=='--modely')||(atlas?'../Lesni-vyprava-atlas-modelu.html':'../Lesni-vyprava.html'))
 writeFileSync(file,html)
 console.log(file,modules.size+' modulů, '+files.length+' materiálů, '+(Buffer.byteLength(html)/1048576).toFixed(1)+' MiB')

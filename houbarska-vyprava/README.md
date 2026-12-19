@@ -44,6 +44,15 @@ U mladého klouzku si zespodu prohlédni světlý závoj přes póry a u dospěl
 
 Podkladem k heslům je [atlas České mykologické společnosti](https://www.myko.cz/myko-atlas/). Odkaz na příslušné heslo je u každého druhu v atlasu a v souboru `dist/atlas.js`. K napadení plodnic viz [hřib žlutomasý](https://www.myko.cz/myko-atlas/Xerocomellus-chrysenteron/), [nedohub zlatovýtrusý](https://www.myko.cz/myko-atlas/Hypomyces-chrysospermus/) a [přehled rizik](https://www.myko.cz/houby/jedovate-houby/).
 
+## Atlas modelů pro ladění
+
+Samostatný [Atlas modelů](http://127.0.0.1:3148/modely.html) čte při místním spuštění stejné modely a textury jako hra. Neotevírá uloženou výpravu. Přenosný snímek vytvoříš příkazem `node scripts/offline.mjs --modely`. Výsledný soubor `Lesni-vyprava-atlas-modelu.html` o úroveň výše otevři přímo v prohlížeči s WebGL 2. Po změně zdrojů ho znovu vytvoř.
+
+- V **Galerii** vyber model nebo hledej bez diakritiky přes **/**. V detailu vybíráš konkrétní podobu pod náhledem. U stromu můžeš skočit přímo ke kořenům a do koruny, u hub a chorošů pod klobouk.
+- Táhni pro otočení, kolečkem nebo dvěma prsty přibližuj. **Shift** s tažením posouvá, **Home** obnoví pohled a **F** zvětší náhled. V horní liště najdeš drátěný model a uložení průhledného PNG.
+- **R** přegeneruje vybranou podobu. Původní klíč lze napsat zpět a potvrdit klávesou **Enter**. Adresa uchovává položku, variantu a klíč, takže si ji můžeš uložit do záložek. Klíč popisuje jednotlivý vzorek, pro jehož vytvoření by hra jinak používala i polohu a okolní porost. U skenů mění odstín a někdy proporce, u zvířat fázi pohybu.
+- Rozměry jsou orientační rozsah geometrie včetně skrytých částí a rezervy pro pohyb výhonů. Každý model se samostatně přizpůsobí oknu. Půdní vzorky ukazují řízenou směs na ploše jednoho čtverečního metru. Osvětlení je studiové. Výskyt a podmínky popisují herní pravidla. Podle atlasu neurčuj skutečné houby.
+
 ## Místní spuštění
 
 Je potřeba současný prohlížeč s WebGL 2 a zapnutou hardwarovou akcelerací. Přenosná verze `Lesni-vyprava.html` obsahuje celou hru v jediném souboru. Otevři ji v prohlížeči, který dovoluje spouštění místních skriptů. Po úpravě zdrojů ji můžeš znovu vytvořit příkazem `node scripts/offline.mjs`, který ji uloží o úroveň výše.

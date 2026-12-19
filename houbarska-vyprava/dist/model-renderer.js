@@ -21,12 +21,12 @@ export function studio(lib){
     renderer.setViewport(0,0,w,h);renderer.setScissor(0,0,w,h);renderer.setScissorTest(true)
     const aspect=w/h,vertical=Math.max(size.y,Math.max(size.x,size.z)*.69)
     const extent=(root.userData.span?span/Math.min(1,aspect):Math.max(vertical,Math.max(size.x,size.z)/aspect))/zoom
-    const distance=2.57*extent*zoom
+    const distance=2.57*extent*zoom*(root.userData.margin||1)
     eye.zoom=zoom
     eye.aspect=aspect;eye.near=span*.0006;eye.far=distance+span*5;eye.updateProjectionMatrix()
     right.set(Math.cos(yaw),0,-Math.sin(yaw))
     up.set(-Math.sin(yaw)*Math.sin(angle),Math.cos(angle),-Math.cos(yaw)*Math.sin(angle))
-    target.copy(focus).addScaledVector(right,x).addScaledVector(up,y)
+    target.copy(view.pivot||focus).addScaledVector(right,x).addScaledVector(up,y)
     eye.position.set(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),Math.cos(yaw)*Math.cos(angle)).multiplyScalar(distance).add(target)
     eye.lookAt(target)
     root.traverseVisible(node=>{
@@ -35,8 +35,7 @@ export function studio(lib){
         m.wireframe=wire
         // At tree scale the forest's atmospheric haze would obscure the crown.
         if(m.isShaderMaterial&&!m.userData.studio){
-          m.fragmentShader=m.fragmentShader.replace('return mix(c,air,mist);','return c;')
-            .replace('return light;', 'return .38*light+.10;')
+          m.defines.MODEL_STUDIO=1
           m.userData.studio=true
         }
       }
@@ -45,7 +44,7 @@ export function studio(lib){
     const out=canvas.getContext('2d')
     out.clearRect(0,0,w,h)
     out.drawImage(ctx,0,ctx.height-h,w,h,0,0,w,h)
-    return {triangles:renderer.info.render.triangles,pixel:extent*1.33/canvas.clientHeight}
+    return {triangles:renderer.info.render.triangles,pixel:extent*(root.userData.margin||1)*1.33/canvas.clientHeight}
   }
   return draw
 }
