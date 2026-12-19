@@ -642,7 +642,7 @@ function inspect(){
       :answer==='?'?over('Podle atlasu','book'):over('Správně','check')
     const reason=chosen.condition==='mold'?'Napadená nedohubem · nesbírat'
       :young?'Nech ji ještě dorůst.'
-      :edible?'Ve hře jedlá · '+weight(chosen.weight):s.kind
+      :edible?'Jedlá · '+weight(chosen.weight):s.kind
     content=`${verdict}${heading(s.name)}
       <p class="meta ${edible?'':'stay'}">${reason}</p>
       ${wrong?`<p class="comparison">${byId[answer].name} má ${byId[answer].feature}. Tady hledej ${s.feature}.</p>`:''}
