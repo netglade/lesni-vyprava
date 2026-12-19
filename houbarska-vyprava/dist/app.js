@@ -244,6 +244,7 @@ function act(item=focus){
   if(item===sign&&trip.basket.length>=GOAL){finish();return}
   if(!item||item.taken){tell('Přijdi blíž a namiř bílou tečku na houbu.',1900);return}
   chosen=item
+  findPose={zoom:.85}
   inspect()
 }
 function walkTo(to){
@@ -401,10 +402,11 @@ const dates=s=>{
 }
 const bookLink=s=>`<a href="${s.url}" target="_blank" rel="noopener noreferrer">Česká mykologická společnost</a>`
 const over=(label,symbol)=>`<div class="eyebrow">${symbol?icon(symbol):$('.titleBlock .blaze').outerHTML}${label}</div>`
-const menuItem=(action,label,symbol,key='')=>button(action,icon(symbol)+label+(key?'<small>'+key+'</small>':''),'menuItem')
+const menuItem=(action,label,symbol,key,value)=>button(action,(symbol?icon(symbol):'')+label+'<small>'+key+'</small>','menuItem',value)
 const homeButton=()=>button('home',icon('steps')+'Hlavní menu','textBtn')
 let origin=''
 let atlasIndex=0
+let findPose
 const journalPages=new Set(['atlas','detail','map'])
 
 function show(name,content,size='',canClose=true){
@@ -480,7 +482,7 @@ function viewer(forms=''){
   <button class="flip" data-flip>${icon('rotate')}<span>Pod kloboukem</span></button>${forms}</div>`
 }
 function mountModel(id,v=0,condition="normal",picked=false){
-  try{updateViewer=attachViewer($('.model'),id,v,condition,picked,page==='inspect'?.85:1)}
+  try{updateViewer=attachViewer($('.model'),id,v,condition,picked,page==='inspect'?findPose:undefined)}
   catch(e){console.error(e);$('.model').innerHTML='<p>K zobrazení modelu je potřeba WebGL 2.</p>'}
 }
 function atlas(){
@@ -573,28 +575,35 @@ function choices(s){
 }
 function inspect(){
   const s=byId[chosen.id],answer=trip.answers[chosen.index],edible=collectible(chosen)
-  const context=chosen.host==='okraj'?'Na pasece':under[chosen.host]
   let content
   if(!answer){
-    const options=choices(s).map((id,i)=>button('guess',`<kbd>${i+1}</kbd>${byId[id].name}`,'',id))
-    content=`${over(context)}${heading('Co je to za houbu?')}
+    const options=choices(s).map((id,i)=>menuItem('guess',byId[id].name,null,i+1,id))
+    content=`${over(under[chosen.host])}${heading('Poznáš ji?')}
       <div class="menuList answers">${options.join('')}</div>
-      <div class="row secondary">${button('guess','Nevím','textBtn','?')}
-        <button data-do="clue" aria-expanded="false" aria-controls="clue">${icon('leaf')} Nápověda</button>
+      <div class="row menuLinks">
+        ${button('guess',icon('help')+'Nevím','textBtn','?')}
+        <button class="textBtn" data-do="clue" aria-expanded="false" aria-controls="clue">${icon('leaf')}<span>Nápověda</span></button>
       </div>
-      <p id="clue" hidden>${s.traits[2]}.</p>`
+      <p id="clue" hidden>Hledej ${s.feature}.</p>`
   }else{
     const wrong=answer!=='?'&&answer!==s.id
-    const verdict=answer==='?'?over('Podle atlasu','book'):wrong?over('Jiný druh','look'):over('Správně','check')
-    const reason=chosen.condition==='mold'?'Napadená nedohubem · nesbírat':chosen.condition==='young'&&s.kind==='jedlá'?'Mladá · nechat dorůst':edible?'Ve hře jedlá · '+weight(chosen.weight):s.kind
+    const young=chosen.condition==='young'&&s.kind==='jedlá'
+    const verdict=wrong?over('Jiný druh','look')
+      :young?over('Mladá plodnice','leaf')
+      :answer==='?'?over('Podle atlasu','book'):over('Správně','check')
+    const reason=chosen.condition==='mold'?'Napadená nedohubem · nesbírat'
+      :young?'Nech ji ještě dorůst.'
+      :edible?'Ve hře jedlá · '+weight(chosen.weight):s.kind
     content=`${verdict}${heading(s.name)}
       <p class="meta ${edible?'':'stay'}">${reason}</p>
-      ${wrong?`<p class="comparison"><b>${byId[answer].name}</b> · ${byId[answer].traits[1]}<br><b>${s.name}</b> · ${s.traits[1]}</p>`:''}
+      ${wrong?`<p class="comparison">${byId[answer].name} má ${byId[answer].feature}. Tady hledej ${s.feature}.</p>`:''}
       <div class="row decisions">
-        ${edible?button('pick',icon('basket')+'Do košíku','primary'):''}
-        ${button('resume',edible?'Nechat v lese':'Zpět do lesa',edible?'textBtn':'primary')}
+        ${edible?button('pick',icon('basket')+'Do košíku','primary'):button('resume','Zpět do lesa '+icon('arrow'),'primary')}
       </div>
-      ${button('readFind',icon('book')+'Atlas','textBtn readFind')}`
+      <div class="row menuLinks">
+        ${edible?button('resume',icon('steps')+'Nechat v lese','textBtn'):''}
+        ${button('readFind',icon('book')+'Atlas hub','textBtn')}
+      </div>`
   }
   // Keep the player's view of the cap and zoom while revealing the answer.
   if(page==='inspect'){
@@ -713,9 +722,10 @@ function more(action,value){
     case 'next':atlasEntry(atlasIndex+1);break
     case 'readFind':detail(chosen.id,chosen.condition,chosen);break
     case 'clue':{
-      const section=$('#clue')
+      const section=$('#clue'),toggle=sheet.querySelector('[data-do="clue"]')
       section.hidden=!section.hidden
-      sheet.querySelector('[data-do="clue"]').setAttribute('aria-expanded',String(!section.hidden))
+      toggle.setAttribute('aria-expanded',String(!section.hidden))
+      toggle.querySelector('span').textContent=section.hidden?'Nápověda':'Skrýt nápovědu'
       break
     }
     case 'return':

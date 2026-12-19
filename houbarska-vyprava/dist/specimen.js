@@ -64,10 +64,11 @@ function makeDisplay(){
   }
 }
 function draw(...args){display??=makeDisplay();return display.render(...args)}
-export function attachViewer(box,id,variant=0,condition="normal",picked=false,initialZoom=1){
+export function attachViewer(box,id,variant=0,condition="normal",picked=false,pose={}){
   const atlas=!!box.closest('[data-page="atlas"]')
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-  let rotY=-.32,rotX=.19,zoom=initialZoom,drag,auto=!reduced,dirty=true,last=0
+  let {rotY=-.32,rotX=.19,zoom=1,auto=!reduced}=pose
+  let drag,dirty=true,last=0
   let width,height
   const pole=box.querySelector('.specimen'),btn=box.querySelector('[data-flip]')
   // A static view also needs a redraw once the environment is available.
@@ -80,13 +81,17 @@ export function attachViewer(box,id,variant=0,condition="normal",picked=false,in
     if(!dirty&&(!auto||now-last<32))return
     const scale=Math.min(2,devicePixelRatio)
     if(auto){rotY+=Math.min(.06,(now-last)/1000)*.32}
+    // The atlas borrows the canvas. Keep the find's own view for the return trip.
+    if((pose.rotX<-.45)!==(rotX<-.45)||last===0){
+      btn.lastElementChild.textContent=rotX<-.45?'Pohled shora':'Pod kloboukem'
+    }
+    Object.assign(pose,{rotY,rotX,zoom,auto})
     const c=draw(id,variant,rotX,rotY,zoom,Math.round(width*scale),Math.round(height*scale),condition,picked,atlas)
     if(c.parentElement!==pole)pole.replaceChildren(c)
     last=now;dirty=false
   }
   btn.onclick=()=>{
     auto=false;rotX=rotX<-.45?.19:-.89;dirty=true
-    btn.lastElementChild.textContent=rotX<-.45?'Pohled shora':'Pod kloboukem'
   }
   const rotate=(a,b)=>{rotY+=a;rotX=Math.max(-1.48,Math.min(1.48,rotX+b));auto=false;dirty=true}
   pole.onpointerdown=e=>{drag=[e.clientX,e.clientY];pole.setPointerCapture(e.pointerId);auto=false}
