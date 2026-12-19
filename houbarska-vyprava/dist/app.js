@@ -511,9 +511,9 @@ function atlasForms(id,condition){
     `<button data-do="variant" data-value="${id}/${form}" aria-pressed="${form===condition}">${conditions[form].name}</button>`
   ).join('')}</div>`
 }
-function viewer(forms=''){
+function viewer({forms='',zoom=true}={}){
   return `<div class="model"><div class="specimen" tabindex="0" role="img" aria-label="Otáčej modelem tažením nebo šipkami."></div>
-  <div class="zoom"><button data-minus aria-label="Oddálit">−</button><button data-plus aria-label="Přiblížit">+</button></div>
+  ${zoom?'<div class="zoom"><button data-minus aria-label="Oddálit">−</button><button data-plus aria-label="Přiblížit">+</button></div>':''}
   <button class="flip" data-flip>${icon('rotate')}<span>Pod kloboukem</span></button>${forms}</div>`
 }
 // A player can close the dialog or turn the page while the module loads.
@@ -588,7 +588,7 @@ function detail(id,condition='normal',find=null){
   </div>`
   const note=conditions[condition].note
   const warning=id==='babka'&&condition==='mold'?'':s.caution
-  show(find?'detail':'atlas',`${viewer(find?'':atlasForms(id,condition))}<section class="leaf description">
+  show(find?'detail':'atlas',`${viewer({forms:find?'':atlasForms(id,condition)})}<section class="leaf description">
     <div class="prose">
       <header>${over(label,'book')}</header>
       <div class="caption">
@@ -654,12 +654,12 @@ function inspect(){
         ${button('readFind',icon('book')+'Atlas hub','textBtn')}
       </div>`
   }
-  // Keep the player's view of the cap and zoom while revealing the answer.
+  // Keep the player's view of the cap while revealing the answer.
   if(page==='inspect'){
     $('.trailText').innerHTML=content
     focusHeading()
   }else{
-    show('inspect',`<section class="trailText">${content}</section>${viewer()}`,'paired')
+    show('inspect',`<section class="trailText">${content}</section>${viewer({zoom:false})}`,'paired')
     mountModel(chosen.id,chosen.variant,chosen.condition)
   }
 }

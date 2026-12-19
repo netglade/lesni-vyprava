@@ -105,10 +105,13 @@ export function attachViewer(box,id,variant=0,condition="normal",picked=false,po
     const d={ArrowLeft:[-.22,0],ArrowRight:[.22,0],ArrowDown:[0,-.17],ArrowUp:[0,.17]}[e.key]
     if(d){e.preventDefault();rotate(...d)}
   }
-  const scale=delta=>{zoom=Math.min(1.7,Math.max(.7,zoom+delta));dirty=true}
-  box.querySelector('[data-plus]').onclick=()=>scale(.13)
-  box.querySelector('[data-minus]').onclick=()=>scale(-.13)
-  pole.onwheel=e=>{e.preventDefault();scale(-.001*e.deltaY)}
+  const controls=box.querySelector('.zoom')
+  if(controls){
+    const scale=delta=>{zoom=Math.min(1.7,Math.max(.7,zoom+delta));dirty=true}
+    controls.querySelector('[data-plus]').onclick=()=>scale(.13)
+    controls.querySelector('[data-minus]').onclick=()=>scale(-.13)
+    pole.onwheel=e=>{e.preventDefault();scale(-.001*e.deltaY)}
+  }
   frame(performance.now())
   return frame
 }
