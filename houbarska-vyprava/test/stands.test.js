@@ -60,6 +60,23 @@ function model(t){
   return {rings,tips,vertices}
 }
 
+test('Břízy se k volnému prostoru stáčejí mírně a až nad úrovní očí',()=>{
+  const birches=generate(661,9).trees.filter(t=>t.type==='briza'&&t.growth.lean)
+  assert.ok(birches.length>0)
+  for(const t of birches.slice(0,8)){
+    const trunk=edge=>model({...t,growth:{...t.growth,edge}}).rings
+    const shaded=trunk(0),open=trunk(1)
+    for(let i=0;i<open.length;i++){
+      if(open[i].every(p=>p.y<=t.y+1.6))assert.deepEqual(open[i],shaded[i])
+    }
+    const tip=open.at(-1)
+    const x=tip.reduce((sum,p)=>sum+p.x,0)/tip.length
+    const z=tip.reduce((sum,p)=>sum+p.z,0)/tip.length
+    assert.ok(distance({x,z},t)<t.h*Math.tan(8.5*Math.PI/180))
+    assert.ok(distance(tip[0],shaded.at(-1)[0])>.03*t.h)
+  }
+})
+
 test('Dvoják sdílí patu kmene a zlomený smrk má uzavřený lom bez špičky',()=>{
   const {trees}=generate(661,9)
   const twin=trees.find(t=>t.growth.fork)

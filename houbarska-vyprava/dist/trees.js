@@ -148,10 +148,13 @@ export function addTree(t,wood,crown,fir,rnd,season,shade,pineTips=fir,site){
   const seed=(rnd()*4294967296)^Math.round(x*193195+z*718273),rng=random(seed)
   const growth=t.growth,heading=turn*rng(),phase=turn*rng(),angle=turn*rng()
   const az=growth?.lean?growth.angle+.52*sin(heading):heading
-  const lean=h*(spruce?.054:pine?.078:birch?.124:.097)*(.28+.75*rng())
+  // In the new stands, leave room for the birch leader to turn towards
+  // a gap without adding a second full lean to the natural stem angle.
+  const birchLean=growth ? .08 : .124
+  const lean=h*(spruce?.054:pine?.078:birch?birchLean:.097)*(.28+.75*rng())
   const bow=h*(spruce?.014:oak?.056:pine?.039:.032)*(.34+.68*rng())
   const dx=lean*cos(az),dz=lean*sin(az),X=cos(angle),Z=sin(angle)
-  const reach=growth?.lean?h*(spruce?.092:birch?.177:.133):0
+  const reach=growth?.lean ? h*(spruce ? .092 : birch ? .05*growth.edge : .133) : 0
   const reachX=reach*cos(az),reachZ=reach*sin(az)
   const at=v=>{
     const f=v*(.47+.53*v),arc=bow*sin(v*PI)*(.6+.32*sin(phase+v*5))
@@ -160,7 +163,7 @@ export function addTree(t,wood,crown,fir,rnd,season,shade,pineTips=fir,site){
     // Keep the heel over the collision disc. Lean develops above eye level,
     // then the leader starts to straighten as it reaches the opening.
     const u=growth?.lean?max(0,(h*v-1.6)/(h-1.6)):0
-    const drift=u*(1.56-.56*u)
+    const drift=birch?u*u*(2.5-1.5*u):u*(1.56-.56*u)
     return vec(x+dx*f+X*arc-Z*wave+crook+drift*reachX,y+h*v,z+dz*f+Z*arc+X*wave-crook*.59+drift*reachZ)
   }
   const bark=birch?[2.94,.97,.94]:pine?[1.14,1.01,.88]:type==='buk'?[1.14,1.12,1.02]:oak?[1.05,1.01,.99]:[.97,.985,.93]
