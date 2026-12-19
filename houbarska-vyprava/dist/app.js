@@ -29,7 +29,7 @@ history=load('history',{seen:[],record:0,trips:0,biggest:0})
 let saved=load('trip',null)
 muted=load('muted',false)
 function save(){
-  if(!world||!trip||trip.done)return
+  if(!view||!loading.hidden||trip.done)return
   const {x,z,yaw,pitch}=player
   saved={...trip,player:{x,z,yaw,pitch}}
   store('trip',saved)
@@ -78,6 +78,12 @@ function goHome(){
 }
 async function begin(resume,month=9){
   if(!loading.hidden||actionTime)return
+  // The main menu hides the current forest just like a pause.
+  if(resume&&view&&!trip.done&&resume.seed===world.seed&&resume.month===world.month){
+    home.hidden=true;forest.hidden=false
+    close()
+    return
+  }
   clearBasket()
   running=false;modal.close();page='';updateViewer=()=>{}
   title.showPoster(loading.querySelector('img'))
@@ -105,6 +111,7 @@ async function begin(resume,month=9){
     render(0)
     loading.hidden=true;running=true;previous=performance.now()
   }catch(e){
+    view?.dispose();view=null
     console.error(e);loading.hidden=true;home.hidden=false;forest.hidden=true;running=false
     tell('Les se nepodařilo načíst. Ověř připojení a podporu WebGL 2 v prohlížeči.',7500)
   }
