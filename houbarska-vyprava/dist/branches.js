@@ -7,7 +7,12 @@ const tip=(p,a,r,h)=>vec(p.x+cos(a)*r,p.y+h,p.z+sin(a)*r)
 const lerp=(p,q,t)=>p.clone().lerp(q,t)
 const side=rnd=>rnd()<.5?1:-1
 const clamp=(x,a,b)=>min(b,max(a,x))
-const stemRadius=(t,u)=>t.r*(.021+.979*(1-clamp(u,0,1))**(t.type==='dub'?.68:.80))
+export function stemTaper(t,u){
+  // A snapped spruce retains a substantial cross section at the break.
+  const cut=t.growth?.broken ? .24*max(0,2*u-1) : 0
+  return .021+.979*(1-u+cut)**(t.type==='dub'?.68:.80)
+}
+const stemRadius=(t,u)=>t.r*stemTaper(t,clamp(u,0,1))
 
 // Below the crown the observer can stand a few centimetres from a knot.
 // Sink the edge slightly under the actual bark and let the next rows emerge
@@ -106,7 +111,7 @@ function collar(s,socket,w,sides,u0,span,v){
 
 // A different material belongs only to the exposed end grain. The perimeter
 // duplicates the bark's uneven last ring exactly, including missing chips.
-function fracture(s,rim,q,axis,w,phase,sides){
+export function fracture(s,rim,q,axis,w,phase,sides){
   const {wood}=s,k=wood.pos.length/3,normal=vec()
   const sunk=.065+.19*abs(sin(phase*3.1)),color=[4.1+.083*cos(phase*2.9),1,1]
   const core=q.clone().addScaledVector(axis,-w*sunk)
@@ -119,7 +124,8 @@ function fracture(s,rim,q,axis,w,phase,sides){
     wood.point(p.x,p.y,p.z,normal.x,normal.y,normal.z,.5+uv*sin(a),.5+uv*cos(a),color)
   }
   wood.point(core.x,core.y,core.z,axis.x,axis.y,axis.z,.5+.061*sin(phase),.5+.043*cos(phase),color)
-  for(let j=0;j<sides;j+=2)wood.quad(k+j+2,k+j+1,k+j,k+sides+1)
+  for(let j=0;j+1<sides;j+=2)wood.quad(k+j+2,k+j+1,k+j,k+sides+1)
+  if(sides%2)wood.quad(k+sides,k+sides-1,k+sides-1,k+sides+1)
 }
 
 // Parallel transport keeps a cross section from spinning round tight bends.

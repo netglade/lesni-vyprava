@@ -2,6 +2,7 @@ import {Vector3} from './vendor/three.module.min.js'
 import {random,elevation,pathDist} from './ecology.js'
 import {rootPlan,growRoots} from './roots.js'
 import {canopy} from './canopy.js'
+import {stemTaper,fracture} from './branches.js'
 
 const {PI,cos,sin,abs,min,max,floor}=Math,turn=PI*2
 const vec=(x,y,z)=>new Vector3(x,y,z)
@@ -70,7 +71,7 @@ function bole(t,wood,at,bark,seed,shade,site){
   height.sort((a,b)=>a-b)
   const rings=height.map((dy,i)=>{
     const u=min(1,dy/h),center=at(u),ring=[]
-    const taper=.021+.979*(1-u)**(type==='dub'?.68:.80)
+    const taper=stemTaper(t,u)
     const twist=(.086*sin(phase+u*5.2)+.052*sin(u*13.7)+u*.126)*min(1,i*.18)
     const spread=[.153,.095,.065,.028,.009,0][min(5,i)]
     const ridges=[.50,.335,.207,.111,.046,.017,0][min(6,i)]
@@ -86,7 +87,8 @@ function bole(t,wood,at,bark,seed,shade,site){
       const lift=([.68,.37,.14,.026,0][min(4,i)]+(f.arch??0)*[.53,.39,.244,.117,0][min(4,i)])*r*g
       const skirt=i===0?-.049*(1-f.crest[s]):0
       const slope=inherit*(elevation(X,Z)-y)
-      ring.push(vec(X,center.y+lift+slope+skirt,Z))
+      const split=t.growth?.broken&&i===height.length-1?r*(.47*sin(3*a+phase)+.84*max(0,cos(7*a))**6):0
+      ring.push(vec(X,center.y+lift+slope+skirt+split,Z))
     }
     return ring
   })
@@ -121,6 +123,10 @@ function bole(t,wood,at,bark,seed,shade,site){
       site.add(pt,normal,min(.134,r*(.19+.23*rng())),min(.92,humid+.1))
     }
   }
+  if(t.growth?.broken){
+    const rim=rings.at(-1)
+    fracture({wood},[...rim,rim[0]],at(1),vec(0,1,0),r*stemTaper(t,1),phase,sides)
+  }
   // Primary axes above the lower bole follow the chords that were
   // actually triangulated. At a thin treetop the analytic curve could
   // otherwise leave the wood between two stations.
@@ -140,21 +146,33 @@ function bole(t,wood,at,bark,seed,shade,site){
 export function addTree(t,wood,crown,fir,rnd,season,shade,pineTips=fir,site){
   const {x,z,y,h,type}=t,spruce=type==='smrk',pine=type==='borovice',birch=type==='briza',oak=type==='dub'
   const seed=(rnd()*4294967296)^Math.round(x*193195+z*718273),rng=random(seed)
-  const az=turn*rng(),phase=turn*rng(),angle=turn*rng()
+  const growth=t.growth,heading=turn*rng(),phase=turn*rng(),angle=turn*rng()
+  const az=growth?.lean?growth.angle+.52*sin(heading):heading
   const lean=h*(spruce?.054:pine?.078:birch?.124:.097)*(.28+.75*rng())
   const bow=h*(spruce?.014:oak?.056:pine?.039:.032)*(.34+.68*rng())
   const dx=lean*cos(az),dz=lean*sin(az),X=cos(angle),Z=sin(angle)
+  const reach=growth?.lean?h*(spruce?.092:birch?.177:.133):0
+  const reachX=reach*cos(az),reachZ=reach*sin(az)
   const at=v=>{
     const f=v*(.47+.53*v),arc=bow*sin(v*PI)*(.6+.32*sin(phase+v*5))
     const wave=bow*v*(oak?.49:pine?.46:.25)*sin(phase+v*11.3)
     const crook=(oak||pine)?bow*.44*Math.max(0,v-.16)*sin(v*18+phase):0
-    return vec(x+dx*f+X*arc-Z*wave+crook,y+h*v,z+dz*f+Z*arc+X*wave-crook*.59)
+    // Keep the heel over the collision disc. Lean develops above eye level,
+    // then the leader starts to straighten as it reaches the opening.
+    const u=growth?.lean?max(0,(h*v-1.6)/(h-1.6)):0
+    const drift=u*(1.56-.56*u)
+    return vec(x+dx*f+X*arc-Z*wave+crook+drift*reachX,y+h*v,z+dz*f+Z*arc+X*wave-crook*.59+drift*reachZ)
   }
   const bark=birch?[2.94,.97,.94]:pine?[1.14,1.01,.88]:type==='buk'?[1.14,1.12,1.02]:oak?[1.05,1.01,.99]:[.97,.985,.93]
   bark.repeat=max(1,Math.round(turn*t.r/(type==='buk'?1.39:1.04)))
   bark[0]+=.046*sin(x*3.23+z)
   const young=h<9.5,road=pathDist(x,z)
   let bottom=spruce?(young?.095+.16*rng():.157+.26*rng()):pine?.53+.16*rng():.167+.184*rng()
+  if(growth&&!young){
+    const {dense,edge}=growth
+    bottom+=dense*(pine?.09:oak?.12:.21)-edge*(oak?.11:.056)
+    if(growth.fork)bottom=max(.32,bottom)
+  }
   if(road<2.8)bottom=max(bottom,min(.59,(spruce?2.95:2.39)/h))
   const rings=bole(t,wood,at,bark,seed,shade,site)
   canopy(t,wood,crown,fir,pineTips,at.attachment,bottom,phase,random(seed^0x67a991),bark,season)
