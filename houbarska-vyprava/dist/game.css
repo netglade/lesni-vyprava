@@ -75,6 +75,31 @@ body:has(dialog[open]) #home :is(.titleBlock,.corner){opacity:0}
 .footprints svg:nth-child(4){animation-delay:1.47s}
 .footprints svg:nth-child(5){animation-delay:1.96s}
 @keyframes footstep{0%,100%{opacity:0}10%,22%{opacity:1}78%{opacity:.28}}
+body{--objective-shade:linear-gradient(0deg,#03170ed9,transparent 30%)}
+#objective{
+  position:absolute;inset:auto 0 0;z-index:6;pointer-events:none;user-select:none;
+  display:flex;align-items:center;justify-content:center;gap:clamp(10px,1.15vw,16px);
+  padding:0 19vw max(7dvh,env(safe-area-inset-bottom));
+  font-size:clamp(16px,2.1vw,24px);font-weight:620;line-height:1.35;color:#fff9e9;text-shadow:0 2px 9px #021006aa
+}
+#objective::before{content:'';position:absolute;inset:auto 0 0;height:100dvh;z-index:-1;background:var(--objective-shade)}
+#objective>span{text-wrap:balance}
+#objective svg{width:1.4em;height:1.4em;flex:none;color:#ffda8f;filter:drop-shadow(0 1px 3px #03170ebb)}
+#objective b{color:#ffda8f;font-weight:850;white-space:nowrap}
+#objective[hidden]{opacity:0;transition:opacity .42s ease,display .42s allow-discrete}
+#loading:not([hidden])+#objective::before{display:none}
+#loading:has(+ #objective:not([hidden]))::before{background:var(--objective-shade)}
+#forest:is(.photo,:has(.cue:not([hidden])))~#objective,body:has(dialog[open]) #objective{visibility:hidden}
+@media(max-width:680px){
+  body{--objective-shade:linear-gradient(0deg,#03170ee8,transparent 48%)}
+  #objective{padding-inline:7vw;padding-bottom:max(14dvh,106px)}
+}
+@media(any-pointer:coarse) and (max-width:680px) and (min-height:501px){
+  #objective{padding-bottom:calc(136px + env(safe-area-inset-bottom))}
+}
+@media(max-height:500px) and (min-width:510px){
+  #objective{padding-inline:max(19vw,106px);padding-bottom:max(6dvh,env(safe-area-inset-bottom));font-size:15px}
+}
 @media(hover:hover){
   .primary:hover{background:linear-gradient(165deg,#ffeab7,#ffcb6e);box-shadow:inset 0 1px 0 #fff4d0,0 3px 0 #b77c33,0 7px 30px #f7bd4c33;transform:translateY(-2px)}
   .circle:hover{background:#183c30ed;transform:translateY(-1px)}

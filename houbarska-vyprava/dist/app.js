@@ -11,6 +11,8 @@ import {conditions,collectible,byId,generate,start,sign,distance,elevation,GOAL,
 import {species} from './atlas.js'
 import {preload} from './forest-assets.js'
 const home=$('#home'),forest=$('#forest'),canvas=$('#world'),loading=$('#loading'),modal=$('#dialog'),sheet=$('#sheet')
+const objective=$('#objective')
+$('#goalCount').textContent=GOAL
 let world,view,player,running=false,muted=false,trip,history,guide=null,focus=null,chosen=null
 let releaseBasket=null
 function clearBasket(){releaseBasket?.();releaseBasket=null}
@@ -77,6 +79,7 @@ function close(){
   if(!forest.hidden && !trip.done){running=true;previous=performance.now();activity()}
 }
 function goHome(){
+  objective.hidden=true
   save();running=false;forest.hidden=true;home.hidden=false
   close();title.enter();updateButtons();$('#notice').hidden=true
 }
@@ -94,6 +97,7 @@ async function begin(resume,month=9){
   title.showPoster(loading.querySelector('img'))
   home.hidden=forest.hidden=true
   loading.hidden=false
+  objective.hidden=!!resume
   $('#notice').hidden=true
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   try{
@@ -121,6 +125,7 @@ async function begin(resume,month=9){
     else record('expedition_started',{month,repeat:!!saved||history.trips>0})
     save()
   }catch(e){
+    objective.hidden=true
     record('forest_load_failed')
     view?.dispose();view=null
     console.error(e);loading.hidden=true;home.hidden=false;forest.hidden=true;running=false
@@ -150,6 +155,8 @@ function updateNav(){
   if(!guide&&trip.basket.length>=GOAL)guide=sign
   const showScore=clock<scoreUntil&&focus!==sign&&!route
   const showGuide=!!guide&&!showScore&&(guide!==sign||distance(sign,player)>=finishRadius)
+  // The forest clock starts after loading, however long the build took.
+  if(!objective.hidden&&(clock>=6||showScore||showGuide||player.photo))objective.hidden=true
   if(pack.hidden===showScore)pack.hidden=!showScore
   if(waypoint.hidden===showGuide)waypoint.hidden=!showGuide
   if(waypoint.hidden)return
@@ -445,6 +452,7 @@ let findPose
 const journalPages=new Set(['atlas','detail','map'])
 
 function show(name,content,size='',canClose=true){
+  objective.hidden=true
   clearBasket()
   if(running)save()
   running=false;resetInputs();page=name;updateViewer=()=>{}
