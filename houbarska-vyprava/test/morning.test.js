@@ -14,6 +14,15 @@ test('Záře sleduje břízy, přízemní opar kopíruje terén a vlhký žleb',
   assert.equal(at(20,8,2),0)
   assert.equal(at(-11,8,2),0)
   assert.ok(at(-37,-13,1)>100)
+  // The new channel reaches past the rim of the playable forest. At the
+  // scale of a few trees the valley must have both wisps and open gaps.
+  assert.ok(width/2>56+43)
+  const strip=(x,z)=>Array.from({length:11},(_,i)=>at(x,z-5+i,3))
+  const hollow=strip(-39,-13),ridge=strip(48,18),slope=strip(-22,10)
+  assert.ok(Math.min(...hollow)>Math.max(...ridge)+30)
+  assert.ok(Math.max(...hollow)>210&&Math.min(...hollow)<75)
+  assert.ok(at(-39,-15,3)-at(-39,-10,3)>125)
+  assert.ok(Math.min(...slope)<10&&Math.max(...slope)>150)
   for(const [x,z] of [[-37,-13],[0,25],[40,10]]){
     const height=16*(at(x,z,0)/255-.5)
     assert.ok(Math.abs(height-elevation(x+.5,z+.5))<.032)

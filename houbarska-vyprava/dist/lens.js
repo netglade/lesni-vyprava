@@ -1,15 +1,31 @@
 import * as T from './vendor/three.module.min.js'
 import {clearing,elevation,glen,moisture} from './ecology.js'
+import {noise} from './light.js'
 
-// One texel per metre. Store the ground level, damp pockets and the
-// influence of actual birch crowns, so the glow continues across stand edges.
+// One texel per metre, including the full sightline from the walkable edge.
+// RGB still drives the original sunbeams. Alpha holds settled moisture.
+const airSize=208
 export function morningAir(trees){
-  const size=144,half=size/2,data=new Uint8Array(size*size*4)
+  const size=airSize,half=size/2,data=new Uint8Array(size*size*4)
   const {smoothstep}=T.MathUtils
   for(let j=0;j<size;j++)for(let i=0;i<size;i++){
     const x=i+.5-half,z=j+.5-half,k=(j*size+i)*4
-    data[k]=Math.round(255*T.MathUtils.clamp(.5+elevation(x,z)/16,0,1))
-    data[k+1]=Math.round(255*(.57*smoothstep(moisture(x,z),.50,.90)+.43*glen(x,z)))
+    const h=elevation(x,z),wet=moisture(x,z),valley=glen(x,z)
+    data[k]=Math.round(255*T.MathUtils.clamp(.5+h/16,0,1))
+    data[k+1]=Math.round(255*(.57*smoothstep(wet,.50,.90)+.43*valley))
+    // Both the altitude and the local drainage matter. Break up the bands
+    // along the contours, with broad folds and smaller, elongated wisps.
+    const rim=.25*(elevation(x-7,z)+elevation(x+7,z)+elevation(x,z-7)+elevation(x,z+7))
+    const basin=smoothstep(rim-h,-.46,.65)
+    const fold=noise(x*.105-z*.047,z*.13+x*.042)
+    const wisp=noise(.073*x+.049*z,.31*z-.18*x+1.6*fold)
+    const damp=smoothstep(wet+.19*valley+.14*basin,.48,.96)
+    const air=damp*(1-smoothstep(h,.08,1.67))*(.5+.5*basin)
+    const strands=smoothstep(.49*fold+.51*wisp,.18,.7)
+    // Strengthen the existing ribbons only inside the wet gully. Keep the
+    // gaps between them transparent and feather the change into the banks.
+    const ribbon=.38*air*smoothstep(valley,.31,.60)*smoothstep(strands,.02,.22)
+    data[k+3]=Math.round(255*Math.min(1,air*(.14+.86*strands)+valley*damp*(.27+.41*strands)+ribbon))
   }
   for(const {type,x,z} of trees)if(type==='briza'){
     const a=Math.floor(x)+half,b=Math.floor(z)+half
@@ -48,7 +64,8 @@ const shafts=common+`
   uniform vec3 sunVector;
   uniform sampler2D sunDepth,airMap;
   vec3 airAt(vec3 p){
-    vec3 profile=texture2D(airMap,p.xz/144.+.5).rgb;
+    // Keep the original bounds for the sunbeams at the forest edge.
+    vec3 profile=texture2D(airMap,clamp(p.xz,-71.5,71.5)/${airSize}.+.5).rgb;
     return vec3(16.*(profile.r-.5),profile.gb);
   }
   void main(){
@@ -64,7 +81,7 @@ const shafts=common+`
     // Interpolate three air samples along the entire ray. Avoid another
     // texture fetch at every step of the shadow march on mobile GPUs.
     vec3 nearAir=airAt(eye),midAir=airAt(eye+ray*len*.5),farAir=airAt(eye+ray*len);
-    float scatter=0.,pool=0.;
+    float scatter=0.;
     for(int i=0;i<SAMPLES;i++){
       vec3 s=begin+stride*t;
       float lit=step(s.z-.00017,texture2D(sunDepth,s.xy).r);
@@ -75,20 +92,44 @@ const shafts=common+`
       float glow=.0225+.012*air.z+.009*low;
       float falloff=exp(-.063*t);
       scatter+=lit*falloff*glow*(1.-smoothstep(3.,7.,y));
-      pool+=low*falloff;
       t+=dl;
     }
     vec2 h=pixel*1.35;
     vec3 c=(texture2D(colorMap,v+h).rgb+texture2D(colorMap,v-h).rgb+
       texture2D(colorMap,v+vec2(h.x,-h.y)).rgb+texture2D(colorMap,v+vec2(-h.x,h.y)).rgb)*.25;
     c/=1.+.45*max(c.x,max(c.y,c.z));
-    vec3 veil=vec3(.029,.039,.043)*pool*dl;
-    gl_FragColor=vec4(max(c-.21,vec3(0.))+veil,scatter*dl*phase);
+    gl_FragColor=vec4(max(c-.21,vec3(0.)),scatter*dl*phase);
   }
 `
 const film=common+`
   uniform sampler2D atmosphere;
+  uniform sampler2D airMap;
+  uniform mat4 world;
+  uniform vec2 fov;
+  uniform vec3 sunVector;
   uniform float focus,aperture,weight,exposure;
+  // Integrate up to the visible surface at full resolution, independently
+  // of the blurred shafts. No haze leaks over a nearby trunk or a mushroom.
+  vec3 groundMist(vec3 rgb,float depthZ){
+    vec3 ray=mat3(world)*vec3((v*2.-1.)*fov,-1.);
+    float span=min(43.,depthZ*length(ray))-2.8;
+    ray=normalize(ray);
+    vec3 eye=world[3].xyz;
+    if(span<=0.||min(eye.y,eye.y+ray.y*(span+2.8))>4.)return rgb;
+    float stepSize=span/float(AIR_STEPS);
+    float column=0.;
+    for(int i=0;i<AIR_STEPS;i++){
+      float t=2.8+(float(i)+.5)*stepSize;
+      vec3 p=eye+t*ray;
+      vec4 site=texture2D(airMap,p.xz/${airSize}.+.5);
+      float h=p.y-16.*(site.r-.5);
+      float layer=1.-smoothstep(.14+.52*site.a,1.05+1.54*site.a,h);
+      column+=layer*site.a*smoothstep(2.8,7.5,t);
+    }
+    float sun=pow(max(0.,dot(ray,sunVector)),6.);
+    vec3 colour=mix(vec3(.155,.211,.221),vec3(.302,.274,.197),sun);
+    return mix(rgb,colour,1.-exp(-.079*stepSize*column));
+  }
   float horizon(float center,vec2 d,float span){
     vec2 delta=vec2(center-linearDepth(v+d),center-linearDepth(v-d))/span;
     vec2 k=clamp(delta*2.,-1.,1.)*(1.-smoothstep(.42,1.8,abs(delta)));
@@ -162,6 +203,9 @@ const film=common+`
       vec2 r=vec2(cos(a),sin(a))*pixel;
       mist+=texture2D(atmosphere,v+r*(2.+float(i)*.56))*.09;
     }
+    rgb=groundMist(rgb,dist);
+    // Roll off diffuse glare while keeping the bright core of a sunbeam.
+    mist.a*=mix(.72,1.,smoothstep(.095,.46,mist.a));
     rgb+=mist.a*vec3(1.,.846,.594)*smoothstep(.25,1.22,dist)+mist.rgb*.054;
     rgb*=1.-.235*smoothstep(.17,.78,length(v-.5));
     // Soft shoulder for sunlit bark, a little cool skylight in deep shade.
@@ -185,7 +229,8 @@ export function macroLens(renderer,light,trees){
   const uniforms={airMap:{value:morningAir(trees)},exposure:{value:null},weight:{value:1},photo:{value:album.texture},colorMap:{value:target.texture},depth:{value:target.depthTexture},focus:{value:.4},aperture:{value:0},pixel:{value:new T.Vector2()},
     atmosphere:{value:atmosphere.texture},world:{value:null},fov:{value:new T.Vector2()},sunDepth:light.sunDepth,sunVector:light.sunVector,sunMatrix:light.sunMatrix}
   const create=(fragmentShader,defines={})=>new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:vert,fragmentShader,defines})
-  const fog=create(shafts,{SAMPLES:matchMedia('(pointer:coarse)').matches?15:25}),final=create(film)
+  const coarse=matchMedia('(pointer:coarse)').matches
+  const fog=create(shafts,{SAMPLES:coarse?15:25}),final=create(film,{AIR_STEPS:coarse?8:14})
   const plane=new T.PlaneGeometry(2,2),mesh=new T.Mesh(plane,fog),size=new T.Vector2()
   const copy=create(`varying vec2 v;uniform sampler2D photo;
     void main(){

@@ -136,7 +136,12 @@ vec3 exposed(vec3 c,vec3 p){
   float d=distance(cameraPosition,p);
   float glare=max(0.,dot(normalize(p-cameraPosition),sunVector));
   float up=smoothstep(.18,.86,(p.y-cameraPosition.y)/max(.01,d));
-  float mist=1.-exp(-mix(.00048,.00024,up)*d*d);
+  float tau=mix(.00048,.00024,up)*d*d;
+  // Keep the first trees clear. Beyond the middle distance, let silhouettes
+  // converge on the sky colour before the outer forest is culled.
+  float ridge=smoothstep(.45,3.8,min(cameraPosition.y,p.y));
+  tau*=mix(.28-.14*ridge,1.09,smoothstep(6.,54.+6.*ridge,d));
+  float mist=1.-exp(-tau);
   vec3 air=mix(vec3(.255,.355,.39),vec3(.56,.546,.458),pow(glare,4.));
   air*=.75+.3*smoothstep(-1.,7.,p.y);
   return mix(c,air,mist);

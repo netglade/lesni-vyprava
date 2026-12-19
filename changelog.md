@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.65
+
+- Ve vlhkém žlebu se nad zemí drží nepravidelné pásy ranního oparu. Na hřbetech je vzduch čistší.
+- Blízké stromy se zřetelněji oddělují od vzdáleného lesa. V břízách snáz rozeznáš větve i proti slunci.
+
 ## v1.0.64
 
 - Srnka teď přebíhá mezi stromy 10–16 metrů před tebou, takže ji snáz zahlédneš.
