@@ -20,7 +20,7 @@ export function litter(scene,world,uniforms,single=false){
     fragmentShader:lighting+leafMask+`
       varying vec3 col,wp; varying vec2 st;
       void main(){
-        maskLeaf(wp,8.,20.);
+        float coverage=maskLeaf(wp,8.,20.);
         float x=abs(st.x),y=st.y;
         float age=texture2D(noiseMap,st*.059).r;
         float rough=texture2D(noiseMap,st*.27).r;
@@ -31,7 +31,7 @@ export function litter(scene,world,uniforms,single=false){
         vec3 base=col*(.54+.34*age+.17*rough+.21*vein)*vec3(.83,.84,.72);
         float ao=texture2D(shade,wp.xz*(1./144.)+.5).r;
         vec3 c=lambert(base,n,sunAt(wp,n)*.72,ao,.065);
-        gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),1.);
+        gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),coverage);
         #include <colorspace_fragment>
       }`
   }))

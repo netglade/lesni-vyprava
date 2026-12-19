@@ -1,5 +1,11 @@
 # Novinky v Lesní výpravě
 
+## v1.0.67
+
+- Při chůzi se tráva, jehličí a listí proti obloze méně třpytí. Drobné houby zůstávají ostré.
+- Hra vynechává víc rostlin mimo záběr, takže při pohledu do korun má grafika méně práce.
+- Když se hra po zpomalení zase rozběhne plynule, rozlišení se postupně vrátí na původní úroveň.
+
 ## v1.0.66
 
 - Mapu (M), atlas (H) i košík (B) teď zavřeš stejnou klávesou, kterou je otevřeš. Při prohlížení houby se klávesou E vrátíš do lesa.

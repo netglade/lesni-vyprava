@@ -2,6 +2,7 @@ import {textures} from './forest-assets.js'
 export {textures}
 import {windAt} from './wind.js'
 import {Sprigs} from './conifers.js'
+import {plantView,sprigVisibility} from './plant-visibility.js'
 import {forestFloor} from './litter-field.js'
 import {spray} from './foliage.js'
 import {debris} from './debris.js'
@@ -315,6 +316,7 @@ export async function makeForest(canvas,world){
   for(const name of ['trail','trail-n','needles','needles-n','oak',...barkScans.flatMap(k=>[k,k+'-n']),'litter'])uniforms[name.replace('-n','N')]={value:maps[name]}
   Object.assign(uniforms,{crownDepth:{value:null},crownMatrix:{value:new T.Matrix4()},sunMatrix:{value:new T.Matrix4()},sunDepth:{value:null},sunVector:{value:direction},sunPixel:{value:0}})
   uniforms.windStrength={value:0}
+  uniforms.steady={value:false}
   uniforms.windLag={value:0}
   uniforms.focusEye={value:new T.Vector3()}
   uniforms.reach={value:new T.Vector4(0,0,0,0)}
@@ -401,16 +403,20 @@ export async function makeForest(canvas,world){
   flush()
   for(const m of groves){
     if(!m.geometry.boundingBox)m.geometry.computeBoundingBox()
+    if(m.geometry.attributes.sprigRoot)m.userData.selectSprigs=sprigVisibility(m.geometry)
     // Leave room for swaying tips and the subpixel offsets of the photo lens.
     m.geometry.boundingBox.expandByScalar(.26)
   }
-  const frustum=new T.Frustum(),viewProjection=new T.Matrix4()
-  function cull(){
-    camera.updateMatrixWorld()
+  const frustum=new T.Frustum(),viewProjection=new T.Matrix4(),plantSelection=plantView()
+  function cull(visible=null){
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     for(const m of groves){
       const box=m.geometry.boundingBox
       m.visible=frustum.intersectsBox(box)&&box.distanceToPoint(camera.position)<80
+      if(m.visible&&m.userData.selectSprigs){
+        m.userData.selectSprigs(visible)
+        m.visible=m.geometry.instanceCount>0
+      }
     }
   }
   const animals=wildlife(scene,world,uniforms,objects.obstacles)
@@ -460,16 +466,25 @@ export async function makeForest(canvas,world){
       uniforms.reach.value.w=0;uniforms.pressRight.value.set(0,-100,0);uniforms.pressLeft.value.set(0,-100,0);shadows.off();harvest=null;camera.fov=w<h?74:67;camera.updateProjectionMatrix()}},
     render(player,time,quality,progress=0,wind=windAt(time)){
       resize(player.photo?Math.max(1,quality):quality)
+      uniforms.steady.value=!player.photo&&!harvest
       const {x,y,z,yaw,pitch}=player
       camera.position.set(x,y,z)
+      camera.rotation.set(pitch,-yaw,0,'YXZ')
+      if(!harvest){
+        const field=w<h?74:67
+        const angle=player.photo?2*Math.atan(Math.tan(field*PI/360)/player.zoom)*180/PI:field
+        if(Math.abs(camera.fov-angle)>.0001){camera.fov=angle;camera.updateProjectionMatrix()}
+        camera.updateMatrixWorld()
+      }
+      const visible=uniforms.steady.value?plantSelection(camera):null
       uniforms.focusEye.value.copy(camera.position)
       for(const m of shelves)m.visible=m.geometry.boundingBox.distanceToPoint(camera.position)<21.5
-      cover.move(player);objects.move(player);scrub.move(player);matsMoss.move(player);duff.move(player);cones.move(player)
+      cover.move(player);objects.move(player,false,visible,!!harvest);scrub.move(player,false,visible)
+      matsMoss.move(player);duff.move(player);cones.move(player)
       for(const m of groundChunks){
         const {leafSplit,drawDistance}=m.userData
         m.visible=leafSplit?selectLeaves(m.geometry,player,leafSplit,drawDistance):m.geometry.boundingBox.distanceToPoint(camera.position)<drawDistance
       }
-      camera.rotation.set(pitch,-yaw,0,'YXZ')
       if(player.photo){photoTime??=time;time=photoTime}else photoTime=undefined
       uniforms.time.value=time
       uniforms.windStrength.value=player.photo?windAt(time):wind
@@ -491,12 +506,10 @@ export async function makeForest(canvas,world){
           if(!hand.visible){pos.set(0,-100,0);continue}
           pos.set(offset,.013,.012).applyQuaternion(hand.quaternion).add(hand.position).applyMatrix4(gear.root.matrixWorld)
         }
+        camera.updateMatrixWorld()
         cull()
         lens.render(scene,camera,optics)
       }else{
-        const field=w<h?74:67
-        const angle=player.photo?2*Math.atan(Math.tan(field*PI/360)/player.zoom)*180/PI:field
-        if(Math.abs(camera.fov-angle)>.0001){camera.fov=angle;camera.updateProjectionMatrix()}
         gear.root.visible=!!player.knife&&!player.photo
         if(player.knife){
           gear.root.rotation.copy(camera.rotation)
@@ -506,7 +519,7 @@ export async function makeForest(canvas,world){
           hand.visible=true
           holdKnife(hand,camera.aspect,time)
         }
-        cull()
+        cull(visible)
         lens.render(scene,camera,player.photo?{focus:-1,amount:Math.min(.83,(player.zoom-1)*.32)}:{focus:.38,amount:0})
       }
     },

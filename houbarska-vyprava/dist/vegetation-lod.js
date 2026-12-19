@@ -1,16 +1,25 @@
 // Complementary opaque samples keep the same depth and occlusion rules as
 // the rest of the forest. Never change the height to hide a model.
-export const lodMask=`
-  void maskLOD(vec2 fade){
+export const lodCoverage=`
+  uniform bool steady;
+  float transitionCoverage(vec2 fade){
+    // Tell the lens about pixels in the porous band, including the final
+    // fade to the ground. Fully resident surfaces keep their usual detail.
+    return steady?1.-.86*max(4.*fade.x*(1.-fade.x),fade.y):1.;
+  }
+`
+export const lodMask=lodCoverage+`
+  float maskLOD(vec2 fade){
     float rank=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
     if((rank<fade.x)!=(LOW_DETAIL==1)||rank<fade.y)discard;
+    return transitionCoverage(fade);
   }
 `
 
 export const leafMask=lodMask+`
-  void maskLeaf(vec3 p,float split,float limit){
+  float maskLeaf(vec3 p,float split,float limit){
     float d=distance(p.xz,cameraPosition.xz);
-    maskLOD(vec2(smoothstep(split-1.,split+1.,d),smoothstep(.72*limit,limit,d)));
+    return maskLOD(vec2(smoothstep(split-1.,split+1.,d),smoothstep(.72*limit,limit,d)));
   }
 `
 

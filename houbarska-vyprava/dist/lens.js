@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.min.js'
 import {clearing,elevation,glen,moisture} from './ecology.js'
 import {noise} from './light.js'
+import {motionFilter,temporalFilter} from './motion-filter.js'
 
 // One texel per metre, including the full sightline from the walkable edge.
 // RGB still drives the original sunbeams. Alpha holds settled moisture.
@@ -102,12 +103,20 @@ const shafts=common+`
   }
 `
 const film=common+`
+  uniform vec2 fov;
+  #ifdef STEADY
+    ${temporalFilter}
+    // The walking pass has no macro aperture. Let the compiler discard
+    // the depth-of-field loop and photo branches from this program.
+    const float focus=.38,aperture=0.;
+  #else
+    uniform float focus,aperture;
+  #endif
   uniform sampler2D atmosphere;
   uniform sampler2D airMap;
   uniform mat4 world;
-  uniform vec2 fov;
   uniform vec3 sunVector;
-  uniform float focus,aperture,weight,exposure;
+  uniform float weight,exposure;
   // Integrate up to the visible surface at full resolution, independently
   // of the blurred shafts. No haze leaks over a nearby trunk or a mushroom.
   vec3 groundMist(vec3 rgb,float depthZ){
@@ -144,6 +153,12 @@ const film=common+`
     }
     float coc=smoothstep(.058,.54,dof)*aperture;
     vec4 center=texture2D(colorMap,v);
+    #ifdef STEADY
+      bool fruit=abs(center.a-254./255.)<.0015;
+      if(fruit)center.a=1.;
+      float mask=0.;
+      vec3 span=vec3(0.);
+    #endif
     vec3 sum=center.rgb;
     float n=1.;
     if(coc>.12){
@@ -182,7 +197,24 @@ const film=common+`
         float contrast=smoothstep(.29,.74,edge);
         float blend=max(contrast,.86*fine);
         float strength=.34+.32*fine;
+        #ifdef STEADY
+          // Keep the existing sharp pass on solid surfaces and on fruit.
+          // Against bright sky, blend in approximate perceptual space to
+          // keep a few white texels from washing out the whole branch.
+          if(!fruit){
+            float distant=smoothstep(1.,5.,dist);
+            mask=max(fine,contrast*distant);
+            vec3 root=sqrt(max(rgb,vec3(0.)));
+            vec3 soft=.25*(sqrt(a.rgb)+sqrt(b.rgb)+sqrt(c.rgb)+sqrt(d.rgb));
+            vec3 filtered=mix(root,soft,.49+.23*fine);
+            span=sqrt(hi.rgb)-sqrt(lo.rgb);
+            rgb+=mix(mix(sharp,-strength*detail,blend),filtered*filtered-rgb,mask);
+          }else{
+            rgb+=mix(sharp,-strength*detail,blend);
+          }
+        #else
         rgb+=mix(sharp,-strength*detail,blend)*(1.-smoothstep(.0,.85,coc));
+        #endif
       }
     }
     float seed=dither(gl_FragCoord.xy);
@@ -214,8 +246,12 @@ const film=common+`
     rgb+=vec3(.001,.002,.0034);
     rgb=mix(rgb,.38+.618*(1.-exp(-(rgb-.38)*1.62)),step(vec3(.38),rgb));
     rgb+=vec3((seed-.5)*.0031);
-    gl_FragColor=vec4(rgb,weight);
-    #include <colorspace_fragment>
+    #ifdef STEADY
+      gl_FragColor=resolveFrame(rgb,dist,mask,span);
+    #else
+      gl_FragColor=vec4(rgb,weight);
+      #include <colorspace_fragment>
+    #endif
   }`
 
 export function macroLens(renderer,light,trees){
@@ -230,7 +266,12 @@ export function macroLens(renderer,light,trees){
     atmosphere:{value:atmosphere.texture},world:{value:null},fov:{value:new T.Vector2()},sunDepth:light.sunDepth,sunVector:light.sunVector,sunMatrix:light.sunMatrix}
   const create=(fragmentShader,defines={})=>new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:vert,fragmentShader,defines})
   const coarse=matchMedia('(pointer:coarse)').matches
-  const fog=create(shafts,{SAMPLES:coarse?15:25}),final=create(film,{AIR_STEPS:coarse?8:14})
+  const air={AIR_STEPS:coarse?8:14}
+  const fog=create(shafts,{SAMPLES:coarse?15:25}),final=create(film,air)
+  const history=motionFilter(uniforms),walking=create(film,{...air,STEADY:1})
+  const present=create(`varying vec2 v;uniform sampler2D displayMap;
+    void main(){gl_FragColor=vec4(texture2D(displayMap,v).rgb,1.);}`)
+  uniforms.displayMap={value:null}
   const plane=new T.PlaneGeometry(2,2),mesh=new T.Mesh(plane,fog),size=new T.Vector2()
   const copy=create(`varying vec2 v;uniform sampler2D photo;
     void main(){
@@ -271,9 +312,10 @@ export function macroLens(renderer,light,trees){
     render(scene,eye,{focus,amount}){
       renderer.getDrawingBufferSize(size)
       const still=focus<0
-      const time=light.time.value,dt=T.MathUtils.clamp(time-lastTime,0,.1)
+      const time=light.time.value,delta=time-lastTime,dt=T.MathUtils.clamp(delta,0,.1)
       lastTime=time
       uniforms.exposure.value=adaptExposure(uniforms.exposure.value,eye.position.x,eye.position.z,dt)
+      if(!light.steady.value)history.reset(still)
       if(still){
         const p=eye.position,r=eye.rotation
         const current=[p.x,p.y.toFixed(5),p.z,r.x,r.y,eye.fov,size.x,size.y].join(',')
@@ -293,6 +335,13 @@ export function macroLens(renderer,light,trees){
       uniforms.world.value=eye.matrixWorld
       uniforms.fov.value.set(1/eye.projectionMatrix.elements[0],1/eye.projectionMatrix.elements[5])
       mesh.material=fog;renderer.setRenderTarget(atmosphere);renderer.render(quad,camera)
+      if(light.steady.value){
+        const output=history.next(eye,size,delta,light.windStrength.value)
+        mesh.material=walking;renderer.setRenderTarget(output);renderer.render(quad,camera)
+        uniforms.displayMap.value=output.texture
+        mesh.material=present;renderer.setRenderTarget(null);renderer.render(quad,camera)
+        return
+      }
       mesh.material=final
       uniforms.weight.value=still?1/(samples+1):1
       final.transparent=still
@@ -307,6 +356,6 @@ export function macroLens(renderer,light,trees){
         renderer.setRenderTarget(null);renderer.render(quad,camera)
       }
     },
-    dispose(){uniforms.airMap.value.dispose();check.dispose();pixel.dispose();album.dispose();copy.dispose();target.dispose();atmosphere.dispose();fog.dispose();final.dispose();plane.dispose()}
+    dispose(){history.dispose();walking.dispose();present.dispose();uniforms.airMap.value.dispose();check.dispose();pixel.dispose();album.dispose();copy.dispose();target.dispose();atmosphere.dispose();fog.dispose();final.dispose();plane.dispose()}
   }
 }

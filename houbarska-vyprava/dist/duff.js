@@ -396,7 +396,7 @@ function material(uniforms,low=0){
       varying vec3 wp,col;
       varying vec2 st;
       void main(){
-        maskLeaf(wp,${split}.0,${limit}.0);
+        float coverage=maskLeaf(wp,${split}.0,${limit}.0);
         vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));
         if(n.y<0.)n=-n;
         vec3 base=col;
@@ -417,7 +417,7 @@ function material(uniforms,low=0){
         }else base*=.79+.31*speck;
         float ao=texture2D(shade,wp.xz*(1./144.)+.5).r;
         vec3 c=lambert(base,n,.70*sunAt(wp,n),.28+.65*sqrt(ao),.11);
-        gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),1.);
+        gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),coverage);
         #include <colorspace_fragment>
       }`
   })

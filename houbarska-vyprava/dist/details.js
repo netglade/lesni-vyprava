@@ -6,6 +6,7 @@ import {random,moisture,pathDist,clearing,opening,elevation,distance,glen,radius
 import {lighting,mossCover} from './light.js'
 import {rainReflection} from './rain.js'
 import {woodAge,weathering} from './deadwood.js'
+import {lodCoverage} from './vegetation-lod.js'
 const {cos,sin,floor,max}=Math
 const TAU=Math.PI*2
 const living=['fern','sprigs','grass','sorrel']
@@ -164,7 +165,7 @@ export function material(key,uniforms,maps,localWetness=false){
       #endif
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
     }`,
-    fragmentShader:lighting+rainReflection+`
+    fragmentShader:lighting+rainReflection+lodCoverage+`
     varying vec3 wp,N,variation;
     varying vec2 tex;
     varying float h,humidity;
@@ -302,6 +303,9 @@ export function material(key,uniforms,maps,localWetness=false){
       #if defined(GRASS) && !defined(MODEL_STUDIO)
         coverage=smoothstep(.37,.88,a)*(1.-.78*smoothstep(.7,3.8,distance(wp,cameraPosition)));
       #endif
+      #ifdef DETAIL_LOD
+        coverage=min(coverage,transitionCoverage(fadeLOD));
+      #endif
       gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),coverage);
       #include <colorspace_fragment>
     }`})
@@ -357,7 +361,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
     const solid=!living.includes(key)
     const y=(solid?ground(x,z):elevation(x,z))+dy
     const mat=new T.Matrix4().compose(V(x,y,z),q,V(s,s*gain,s))
-    return {x,z,mat,c:new T.Color().setRGB(t,warm,moisture(x,z))}
+    return {x,z,mat,scale:s*max(1,gain),c:new T.Color().setRGB(t,warm,moisture(x,z))}
   }
   function free(x,z,r){
     return x*x+z*z<edge*edge&&pathDist(x,z)>=.69+r&&distance({x,z},sign)>=r+1&&
@@ -483,7 +487,9 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
       o.instanceMatrix.setUsage(T.DynamicDrawUsage)
       o.setColorAt(0,new T.Color());o.frustumCulled=false
       o.userData.shared=true;scene.add(o)
-      meshes.push({o,list,low:low*low,high:high*high,hasFar:!!src.far})
+      const bound=geo.boundingSphere
+      const extent=living.includes(key)?bound.center.length()+bound.radius:0
+      meshes.push({o,list,low:low*low,high:high*high,hasFar:!!src.far,extent})
     }
     // Keep both levels resident over the blend plus the .33 m update margin.
     const overlap=src.far?1.3:0
@@ -578,13 +584,14 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
   let last=null
   return {
     obstacles,hosts,closeTo,plantFerns,occupied:placed,
-    move(p,all=false){
+    move(p,all=false,visible=null,picking=false){
       lodEye.value.set(p.x,p.z,p.photo?1:0)
       const yaw=p.yaw??0,dx=sin(yaw),dz=-cos(yaw)
-      if(!all&&last&&distance(p,last)<.33&&Math.abs(last.yaw-yaw)<.21)return
-      if(!all)closeTo(p)
-      last=all?null:{x:p.x,z:p.z,yaw}
-      for(const {o,list,low,high,hasFar} of meshes){
+      if(!all&&last&&last.visible===visible&&distance(p,last)<.33&&Math.abs(last.yaw-yaw)<.21)return
+      // beginPick already included the moss around both the player and the mushroom.
+      if(!all&&!picking)closeTo(p)
+      last=all?null:{x:p.x,z:p.z,yaw,visible}
+      for(const {o,list,low,high,hasFar,extent} of meshes){
         let n=0
         if(all&&!o.material.userData.sunCaster){o.count=0;continue}
         for(const v of list){
@@ -592,6 +599,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
           if(all?(hasFar&&low===0):(d<low||d>=high))continue
           // Close specimens may still enter the macro lens when crouching.
           if(!all&&d>9&&(v.x-p.x)*dx+(v.z-p.z)*dz<-.12*Math.sqrt(d)-1.4)continue
+          if(!all&&visible&&extent&&!visible(v.x,v.mat.elements[13],v.z,v.scale*extent+.35))continue
           o.setMatrixAt(n,v.mat);o.setColorAt(n++,v.c)
         }
         o.visible=n>0;o.count=n

@@ -1,0 +1,138 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {adaptiveResolution} from '../dist/resolution.js'
+import {motionFilter} from '../dist/motion-filter.js'
+import {shoots} from '../dist/thicket.js'
+import {plantView,sprigVisibility} from '../dist/plant-visibility.js'
+import {Sprigs} from '../dist/conifers.js'
+import {PerspectiveCamera,Scene,Vector2,Vector3} from '../dist/vendor/three.module.min.js'
+
+function run(control,fps,seconds){
+  const steps=[]
+  for(let i=0;i<fps*seconds;i++){
+    const value=control.frame(1/fps)
+    if(value!==steps.at(-1))steps.push(value)
+  }
+  return steps
+}
+
+test('Po delším zpomalení se rozlišení vrací po stupních, i při limitu 30 snímků',()=>{
+  const control=adaptiveResolution()
+  assert.deepEqual(run(control,18,14),[1,.91,.83,.76,.69])
+  assert.deepEqual(run(control,60,36),[.69,.76,.83,.91,1])
+  assert.deepEqual(run(control,22,4),[1,.91])
+  assert.deepEqual(run(control,30,18),[.91,1])
+})
+
+test('Krátké zadrhnutí, pauza a kolísání kolem prahu nevyvolají přeskakování kvality',()=>{
+  const control=adaptiveResolution()
+  run(control,60,2)
+  control.frame(.23)
+  assert.deepEqual(run(control,60,4),[1])
+  run(control,22,1.5)
+  assert.equal(control.frame(5),1)
+  assert.deepEqual(run(control,22,1.5),[1])
+  run(control,50,5)
+  for(let i=0;i<6;i++)assert.deepEqual(run(control,i%2?28:27,2),[1])
+  run(control,18,3)
+  assert.deepEqual(run(control,60,4),[.91])
+  control.reset()
+  assert.equal(control.frame(1/60),1)
+})
+
+test('Předchozí obraz sleduje kameru a po střihu, změně rozlišení nebo focení se zahodí',()=>{
+  const uniforms={},history=motionFilter(uniforms)
+  const eye=new PerspectiveCamera(67,16/9,.028,96),size=new Vector2(1024,576)
+  const next=(dt=1/60)=>{
+    eye.updateMatrixWorld()
+    history.next(eye,size,dt,0)
+    return uniforms.persistence.value
+  }
+  assert.equal(next(),0)
+  const point=new Vector3(1,.7,-6),original=point.clone().project(eye)
+  eye.position.set(.1,.04,.05)
+  eye.rotation.set(-.05,.11,0,'YXZ')
+  assert.ok(next()>.5)
+  const previous=point.applyMatrix4(eye.matrixWorldInverse).applyMatrix4(uniforms.toPrevious.value)
+  assert.ok(previous.distanceTo(original)<1e-8)
+  size.set(800,450)
+  assert.equal(next(),0)
+  assert.ok(next()>.5)
+  eye.position.x+=10
+  assert.equal(next(),0)
+  eye.rotation.y+=1
+  assert.equal(next(),0)
+  assert.equal(next(-1),0)
+  assert.equal(next(.5),0)
+  history.reset(true)
+  assert.equal(next(),0)
+  history.dispose()
+})
+
+test('Přechod stébla zachová krajní body a vynechaný pár vrcholů leží na vzdáleném modelu',()=>{
+  const near=shoots('grass',46),far=shoots('grass',46,true)
+  const p=near.attributes.position.array,d=near.attributes.collapse.array,q=far.attributes.position.array
+  for(let i=0;i<p.length/21;i++)for(let j=0;j<21;j++){
+    const k=21*i+j,m=15*i+j
+    const expected=j<6?q[m]:j<12?(q[m-6]+q[m])*.5:q[m-6]
+    assert.ok(Math.abs(p[k]+d[k]-expected)<1e-6)
+  }
+  near.dispose();far.dispose()
+})
+
+test('Výběr rostlin pokryje i okraje obrazu po malém kroku a otočení kamery',()=>{
+  const select=plantView(),eye=new PerspectiveCamera(67,16/9,.028,96)
+  eye.updateMatrixWorld()
+  const initial=select(eye)
+  assert.ok(initial(0,0,-12,.2))
+  assert.ok(!initial(0,0,12,.2))
+  assert.ok(!initial(-40,0,-12,.2))
+  for(const sign of [-1,1]){
+    eye.position.x=.29*sign
+    eye.rotation.y=.089*sign
+    eye.updateMatrixWorld()
+    assert.equal(select(eye),initial)
+    for(const x of [-1,0,1])for(const y of [-1,0,1])for(const z of [-1,.98,.9999]){
+      const p=new Vector3(x,y,z).unproject(eye)
+      assert.ok(initial(p.x,p.y,p.z,0))
+    }
+  }
+  eye.position.x=.32
+  eye.updateMatrixWorld()
+  const moved=select(eye)
+  assert.notEqual(moved,initial)
+  eye.rotation.y=Math.PI
+  eye.updateMatrixWorld()
+  const reversed=select(eye)
+  assert.notEqual(reversed,moved)
+  assert.ok(reversed(0,0,12,.2))
+  eye.fov=35
+  eye.updateProjectionMatrix()
+  assert.notEqual(select(eye),reversed)
+})
+
+test('Výběr jehličí zachová pořadí, barvy a vítr a pro focení vrátí všechny větvičky',()=>{
+  const batch=new Sprigs(false),meshes=[]
+  for(const [i,x] of [-10,10,-10,10].entries()){
+    batch.add('lower',new Vector3(x,1+i,-2),.2,.7,.1,.4,-.02,.16,[.6,.7,.8],.05,.37+i)
+  }
+  batch.flush(undefined,new Scene(),meshes)
+  const g=meshes[0].geometry,b=g.attributes.sprigRoot.data,full=b.array.slice()
+  const select=sprigVisibility(g),right=x=>x>0
+  select(right)
+  assert.equal(g.instanceCount,2)
+  assert.deepEqual(b.array.slice(0,16),full.slice(16,32))
+  assert.deepEqual(b.array.slice(16,32),full.slice(48,64))
+  const version=b.version
+  select(right)
+  select(x=>x>1)
+  assert.equal(b.version,version)
+  for(let i=0;i<2;i++){
+    select(()=>false)
+    assert.equal(g.instanceCount,0)
+    select(null)
+    assert.equal(g.instanceCount,4)
+    assert.deepEqual(b.array,full)
+  }
+  g.dispose();meshes[0].material.dispose()
+})

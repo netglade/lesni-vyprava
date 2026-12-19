@@ -4,6 +4,7 @@ import {reach} from './aim.js'
 import {walkPath,obstacles,relativeBearing} from './walk.js'
 import {icon,setupIcons} from './icons.js'
 import {windAt} from './wind.js'
+import {adaptiveResolution} from './resolution.js'
 import {sound,isPlaying,step,chime,slice,setWind,quietInsects} from './audio.js'
 const $=q=>document.querySelector(q)
 setupIcons()
@@ -19,6 +20,8 @@ function clearBasket(){releaseBasket?.();releaseBasket=null}
 let page='',updateViewer=()=>{},actionTime=null
 let route=null, barriers=[],scoreUntil=0
 let previous=0,clock=0,quality=1,frames=0,frameTime=0,stepDistance=0,noticeTimer,saveDelay=0
+const resolution=adaptiveResolution()
+const showStats=new URLSearchParams(location.search).has('statistika')
 let keys=new Set(),stick={x:0,y:0},drag,movingTouch,duck=false
 let activeUntil=0
 function activity(){activeUntil=performance.now()+60000}
@@ -115,6 +118,7 @@ async function begin(resume,month=9){
     forest.classList.remove('photo')
     duck=false;$('#duck').classList.remove('active')
     guide=null;focus=null;resetInputs();clock=0;frames=0;frameTime=0;quality=1
+    resolution.reset()
     scoreUntil=0
     forest.hidden=false
     updateScore()
@@ -252,18 +256,16 @@ function animate(now){
     drawForest(clock+t*actionTime.duration/1000,quality,t)
     if(t>=1)completePick()
   }else if(running){
-    if(dt<.3&&dt>.001){frameTime+=dt;frames++}
+    if(!player.photo)quality=resolution.frame(dt)
+    if(showStats&&dt<.3&&dt>.001){frameTime+=dt;frames++}
     if(frames>=60){
-      if(new URLSearchParams(location.search).has('statistika')){
-        let output=document.getElementById('mereni')
-        if(!output){
-          output=document.createElement('output');output.id='mereni'
-          output.style.cssText='position:fixed;top:15%;left:2%;background:#000c;color:white;padding:6px;z-index:20;pointer-events:none'
-          document.body.append(output)
-        }
-        output.textContent=Math.round(frames/frameTime)+' sn./s · '+Math.round(quality*100)+' %'
+      let output=document.getElementById('mereni')
+      if(!output){
+        output=document.createElement('output');output.id='mereni'
+        output.style.cssText='position:fixed;top:15%;left:2%;background:#000c;color:white;padding:6px;z-index:20;pointer-events:none'
+        document.body.append(output)
       }
-      if(frameTime>2.25&&quality>.69)quality*=.83
+      output.textContent=Math.round(frames/frameTime)+' sn./s · '+Math.round((player.photo?1:quality)*100)+' %'
       frames=0;frameTime=0
     }
     render(clamp(dt,0,.09))
@@ -303,6 +305,7 @@ function guideToFind(){
   }
 }
 function photoMode(on){
+  resolution.clear()
   if(on)record('feature_used',{feature:'photo'})
   if(page==='pause')close()
   resetInputs()
@@ -460,7 +463,7 @@ function show(name,content,size='',canClose=true){
   objective.hidden=true
   clearBasket()
   if(running)save()
-  running=false;resetInputs();page=name;updateViewer=()=>{}
+  running=false;resetInputs();resolution.clear();page=name;updateViewer=()=>{}
   $('#notice').hidden=true
   modal.className=journalPages.has(name)?'journal '+size:'trail '+size
   modal.dataset.page=name

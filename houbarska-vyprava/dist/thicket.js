@@ -123,6 +123,14 @@ export function shoots(kind,seed,far=false){
     }
   }
   const geo=new T.BufferGeometry()
+  if(kind==='grass'&&!far){
+    // The distant blade omits the second pair of vertices. Ease just that
+    // pair onto the chord between its neighbours before the LOD handover.
+    const collapse=new Float32Array(pos.length)
+    for(let i=6;i<pos.length;i+=7*3)for(let k=i;k<i+6;k++)
+      collapse[k]=(pos[k-6]+pos[k+6])*.5-pos[k]
+    geo.setAttribute('collapse',new T.BufferAttribute(collapse,3))
+  }
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   geo.setAttribute('tone',new T.Float32BufferAttribute(color,3))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
@@ -139,13 +147,21 @@ export function material(uniforms,near,far,kind,low=false){
     ${partGrass}
     uniform float time,windStrength;
     attribute vec3 tone;
+    #if defined(GRASS) && LOW_DETAIL == 0
+      uniform bool steady;
+      attribute vec3 collapse;
+    #endif
     varying vec3 wp,albedo;
     varying vec2 tex;
     void main(){
       vec3 root=instanceMatrix[3].xyz;
       float dist=distance(root.xz,focusEye.xz);
       fadeLOD=vec2(smoothstep(range.x-1.5,range.x+1.5,dist),smoothstep(.76*range.y,range.y,dist));
-      vec3 tip=mat3(instanceMatrix)*position;
+      vec3 blade=position;
+      #if defined(GRASS) && LOW_DETAIL == 0
+        if(steady)blade+=collapse*smoothstep(range.x-1.5,range.x+.2,dist);
+      #endif
+      vec3 tip=mat3(instanceMatrix)*blade;
       float phase=time*1.43+root.x*.94+root.z*.49;
       #ifdef SAPLING
         // Every attachment on the single-segment stem must undergo the
@@ -176,7 +192,7 @@ export function material(uniforms,near,far,kind,low=false){
     varying vec3 wp,albedo;
     varying vec2 tex;
     void main(){
-      maskLOD(fadeLOD);
+      float coverage=maskLOD(fadeLOD);
       vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));
       if(n.y<0.)n=-n;
       float ambient=texture2D(shade,wp.xz*(1./144.)+.5).r;
@@ -190,9 +206,8 @@ export function material(uniforms,near,far,kind,low=false){
         if(v>.94+.065*mottling)discard;
       }
       vec3 c=lambert(pigment,n,sunAt(wp,n)*.73,.54+.46*sqrt(ambient),.68);
-      float coverage=1.;
       #if defined(GRASS) && !defined(MODEL_STUDIO)
-        coverage=1.-smoothstep(.65,3.,distance(wp,cameraPosition));
+        coverage=min(coverage,1.-smoothstep(.65,3.,distance(wp,cameraPosition)));
       #endif
       gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),coverage);
       #include <colorspace_fragment>
@@ -264,7 +279,7 @@ function plant({az,aspect,c},{x,z,s}){
   const base=new T.Matrix4().makeRotationY(az)
   base.scale(new T.Vector3(s,s*aspect,s))
   base.setPosition(x,elevation(x,z)-.009,z)
-  return {x,z,base,c}
+  return {x,z,base,c,scale:s*Math.max(1,aspect)}
 }
 
 export function thicket(scene,world,shade,uniforms,bands=thicketSeeds(world),plan=regrowth(world,[],[])){
@@ -283,21 +298,24 @@ export function thicket(scene,world,shade,uniforms,bands=thicketSeeds(world),pla
         mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
         mesh.frustumCulled=false;scene.add(mesh)
         // Cover the full blend and the half-metre CPU update margin.
-        sections.push({mesh,plants,min2:far?(low-2.1)**2:0,max2:(far?high+.6:low+2.1)**2})
+        const bound=mesh.geometry.boundingSphere,extent=1.15*(bound.center.length()+bound.radius)
+        sections.push({mesh,plants,extent,min2:far?(low-2.1)**2:0,max2:(far?high+.6:low+2.1)**2})
       }
     }
   }
-  let x=Infinity,z=Infinity,yaw=Infinity
+  let x=Infinity,z=Infinity,yaw=Infinity,lastView
   return {
-    move(p,all=false){
-      if(!all&&(x-p.x)**2+(z-p.z)**2<.24&&Math.abs(yaw-p.yaw)<.19)return
+    move(p,all=false,visible=null){
+      if(!all&&lastView===visible&&(x-p.x)**2+(z-p.z)**2<.24&&Math.abs(yaw-p.yaw)<.19)return
+      lastView=visible
       x=p.x;z=p.z;yaw=p.yaw??0
       const dx=sin(yaw),dz=-cos(yaw)
-      for(const {mesh,plants,min2,max2} of sections){
+      for(const {mesh,plants,extent,min2,max2} of sections){
         let n=0
         for(const f of plants){
           const a=f.x-x,b=f.z-z,d2=a*a+b*b
           if(!all&&(d2<min2||d2>max2||a*dx+b*dz< -3.2-.22*Math.sqrt(d2)))continue
+          if(!all&&visible&&d2>4&&!visible(f.x,f.base.elements[13],f.z,f.scale*extent+.15))continue
           mesh.setMatrixAt(n,f.base);mesh.setColorAt(n++,f.c)
         }
         mesh.count=n;mesh.visible=n>0

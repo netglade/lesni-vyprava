@@ -10,6 +10,7 @@ export function forestFinish(light){
     const m=source.clone()
     m.onBeforeCompile=shader=>{
       source.onBeforeCompile(shader)
+      shader.uniforms.steady=light.steady??{value:false}
       const varying='varying vec3 surfacePoint; varying vec4 soilMask;\n'
       shader.vertexShader=varying+'attribute vec4 stemSoil;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
@@ -17,11 +18,16 @@ export function forestFinish(light){
         soilMask=stemSoil*vec4(.0001,.1217,.001,.001);
       `)
       shader.fragmentShader=varying+`
+        uniform bool steady;
         float soilNoise(vec3 pos){
           vec2 xy=pos.xy+vec2(23.,73.)*floor(pos.z);
           return mix(noise2(xy),noise2(xy+vec2(23.,73.)),smoothstep(0.,1.,fract(pos.z)));
         }
         `+shader.fragmentShader
+        // Reserve one alpha code in the opaque forest buffer. Even a single
+        // pixel of a distant cap must use this frame's colour and detail.
+        .replace('#include <opaque_fragment>',`#include <opaque_fragment>
+          if(steady)gl_FragColor.a=254./255.;`)
         .replace('#include <color_fragment>',`
           #include <color_fragment>
           // Local space keeps individual grains on the foot during picking.
