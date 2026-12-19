@@ -1,3 +1,4 @@
+import {windAt} from './wind.js'
 import {Sprigs} from './conifers.js'
 import {forestFloor} from './litter-field.js'
 import {spray} from './foliage.js'
@@ -17,6 +18,7 @@ import {thicket} from './thicket.js'
 import {direction,sunlight} from './sunlight.js'
 import {scans,landscape,barkScans} from './details.js'
 import {localCover,grass} from './groundcover.js'
+import {selectLeaves} from './vegetation-lod.js'
 import {environment} from './reflection.js'
 import {equipment,picking,closeShadows,holdKnife} from './harvest.js'
 import {macroLens} from './lens.js'
@@ -253,6 +255,7 @@ export async function makeForest(canvas,world){
   const uniforms={fibreMap:{value:fibreMap},bark:{value:bark},barkN:{value:barkN},ground:{value:ground},groundN:{value:groundN},shade:{value:shade.map},noiseMap:{value:grain()},moss:{value:moss},surface:{value:surface},time:{value:0},autumn:{value:Math.max(0,(world.month-8)/3)}}
   for(const name of ['trail','trail-n','needles','needles-n','oak',...barkScans.flatMap(k=>[k,k+'-n']),'litter'])uniforms[name.replace('-n','N')]={value:maps[name]}
   Object.assign(uniforms,{crownDepth:{value:null},crownMatrix:{value:new T.Matrix4()},sunMatrix:{value:new T.Matrix4()},sunDepth:{value:null},sunVector:{value:direction},sunPixel:{value:0}})
+  uniforms.windStrength={value:0}
   uniforms.focusEye={value:new T.Vector3()}
   uniforms.reach={value:new T.Vector4(0,0,0,0)}
   uniforms.pressLeft={value:new T.Vector3(0,-100,0)}
@@ -320,7 +323,7 @@ export async function makeForest(canvas,world){
   for(const m of groves){
     if(!m.geometry.boundingBox)m.geometry.computeBoundingBox()
     // Leave room for swaying tips and the subpixel offsets of the photo lens.
-    m.geometry.boundingBox.expandByScalar(.13)
+    m.geometry.boundingBox.expandByScalar(.26)
   }
   const frustum=new T.Frustum(),viewProjection=new T.Matrix4()
   function cull(){
@@ -328,7 +331,7 @@ export async function makeForest(canvas,world){
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     for(const m of groves){
       const box=m.geometry.boundingBox
-      m.visible=frustum.intersectsBox(box)&&box.distanceToPoint(camera.position)<68
+      m.visible=frustum.intersectsBox(box)&&box.distanceToPoint(camera.position)<80
     }
   }
   const animals=wildlife(scene,world,uniforms,objects.obstacles)
@@ -337,17 +340,23 @@ export async function makeForest(canvas,world){
   scene.add(new T.HemisphereLight(0xf3f7ff,0x857754,.95))
   const sun=new T.DirectionalLight(0xffe5bf,1.81);sun.position.copy(direction);scene.add(sun)
   const spores=pollen(scene,rnd)
-  const shadowCanvas=document.createElement('canvas')
-  shadowCanvas.width=shadowCanvas.height=96
-  const ctx=shadowCanvas.getContext('2d'),g=ctx.createRadialGradient(48,48,1,48,48,48)
-  g.addColorStop(0,'#160f0ad0');g.addColorStop(.42,'#160f0a54');g.addColorStop(1,'#160f0a00')
-  ctx.fillStyle=g;ctx.fillRect(0,0,96,96)
-  const shadowMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false})
+  // Zero colour only attenuates the floor, even in the darkest shade.
+  // Fade before the plane meets a slope so it cannot leave a clipped decal.
+  const shadowMat=new T.ShaderMaterial({transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 offset;
+      void main(){
+        offset=uv*2.-1.;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`varying vec2 offset;
+      void main(){
+        gl_FragColor=vec4(0.,0.,0.,.61*(1.-smoothstep(.0,.82,length(offset))));
+      }`})
   const plane=new T.PlaneGeometry(.156,.18).rotateX(-PI*.5)
   const fruit=orchard(scene,world,random(world.seed^941328),plane,shadowMat,uniforms)
   const cover=localCover(scene,world,uniforms,true)
   grass(scene,world,uniforms)
-  const grassChunks=scene.children.filter(m=>m.userData.vegetation)
+  const groundChunks=scene.children.filter(m=>m.userData.drawDistance)
   const gear=equipment(scene,gloves,glovesN,hands,uniforms),lens=macroLens(renderer,uniforms,world.trees),shadows=closeShadows(scene,sun,renderer)
   // Pay the cost of the shadow/deformation programs while the loading
   // screen is up. The first reach must not pause to compile a glove shader.
@@ -380,17 +389,21 @@ export async function makeForest(canvas,world){
     endPick(){if(harvest){objects.closeTo(camera.position);harvest.end();
       thumbPad.set(0,-100,0);thumbJoint.copy(thumbPad)
       uniforms.reach.value.w=0;uniforms.pressRight.value.set(0,-100,0);uniforms.pressLeft.value.set(0,-100,0);shadows.off();harvest=null;camera.fov=w<h?74:67;camera.updateProjectionMatrix()}},
-    render(player,time,quality,progress=0){
+    render(player,time,quality,progress=0,wind=windAt(time)){
       resize(player.photo?Math.max(1,quality):quality)
       const {x,y,z,yaw,pitch}=player
       camera.position.set(x,y,z)
       uniforms.focusEye.value.copy(camera.position)
       for(const m of shelves)m.visible=m.geometry.boundingBox.distanceToPoint(camera.position)<21.5
       cover.move(player);objects.move(player);scrub.move(player);matsMoss.move(player);duff.move(player);cones.move(player)
-      for(const m of grassChunks)m.visible=m.geometry.boundingSphere.center.distanceToSquared(camera.position)<530
+      for(const m of groundChunks){
+        const {leafSplit,drawDistance}=m.userData
+        m.visible=leafSplit?selectLeaves(m.geometry,player,leafSplit,drawDistance):m.geometry.boundingBox.distanceToPoint(camera.position)<drawDistance
+      }
       camera.rotation.set(pitch,-yaw,0,'YXZ')
       if(player.photo){photoTime??=time;time=photoTime}else photoTime=undefined
       uniforms.time.value=time
+      uniforms.windStrength.value=player.photo?windAt(time):wind
       spores.position.set(.66*sin(time*.27),.42*sin(time*.53),.36*cos(time*.46))
       animals.move(player,time,!!harvest)
       fruit.move(player)
@@ -433,7 +446,7 @@ export async function makeForest(canvas,world){
       scene.traverse(m=>{if(!m.userData.shared)m.geometry?.dispose();if(m.material)for(const mat of [m.material].flat())mats.add(mat)})
       mats.forEach(m=>{if(m.map!==gloves)m.map?.dispose();m.dispose()})
       objects.dispose();scrub.dispose();canopyTarget.dispose();lens.dispose();shadows.dispose();shade.map.dispose();uniforms.noiseMap.value.dispose()
-      shadowMat.map.dispose();shadowMat.dispose();plane.dispose()
+      shadowMat.dispose();plane.dispose()
       scene.clear()
     }
   }

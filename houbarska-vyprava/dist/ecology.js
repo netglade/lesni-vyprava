@@ -67,21 +67,6 @@ function topography(x,z) {
 // uses the broader terrain to preserve generated expeditions across upgrades.
 export function elevation(x,z){
   const d=pathDist(x,z),base=topography(x,z)
-  // Low interlocking ridges rather than isolated domes. Sample them in
-  // the terrain itself so roots, fruit, debris and the camera agree.
-  const wet=blend(.23,.77,water(x,z,base))
-  const fold=Math.sin(6.32*x+2.03*z+1.24*Math.sin(z*3.86))
-  const lobe=Math.cos(7.15*z-3.54*x+.83*fold)
-  const pad=blend(-.68,1.56,fold+.87*lobe+.44*Math.sin(4.47*x-5.31*z))
-  const reliefFine=(.021+.048*wet)*(pad-.38)+.009*fold*lobe
-  return bankHeight(x,z,base,d)+blend(.76,1.3,d)*reliefFine
-}
-// Use the original large-scale profile to accept or reject a fallen log.
-// Changing that decision advances the random stream for the whole stand.
-export function layoutHeight(x,z){
-  return bankHeight(x,z,topography(x,z),pathDist(x,z))
-}
-function bankHeight(x,z,base,d){
   const u=Math.min(1,d*1.32),m=u*u*(3-2*u)
   const hummock=Math.sin(x*3.2+Math.cos(z*2.7))*.033+Math.cos(z*4.18-x*.85)*.021+
       .012*Math.sin(6.7*x+1.35*z)*Math.cos(5.3*z)+.045*Math.sin(x*1.53-z*1.61)

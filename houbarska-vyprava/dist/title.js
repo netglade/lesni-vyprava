@@ -27,18 +27,18 @@ function readCrowns(file){
 }
 
 const wind=`
-  uniform float seconds;
+  uniform float seconds,windStrength;
   attribute vec3 tone;
   varying vec2 tex;
   varying vec3 pos,tint;
   varying float distanceZ;
   void main(){
     float t=seconds, wave=position.x*.71+position.z*.46;
-    float gust=.69+.26*sin(t*.61-wave*.33)+.12*sin(t*.37+position.z);
+    float gust=.18+windStrength*(1.14+.24*sin(t*.61-wave*.33));
     float sway=sin(1.34*t+wave)+.49*sin(2.07*t+wave*.85+position.y);
     float flutter=sin(3.83*t+position.y*4.4+position.z*2.7);
     float flex=.009+.092*smoothstep(.35,6.8,position.y);
-    pos=position+flex*gust*vec3(sway+.19*flutter,.28*sway+.12*flutter,.49*sway);
+    pos=position+flex*gust*vec3(sway+.19*flutter+.72*windStrength,.28*sway+.12*flutter,.49*sway+.34*windStrength);
     tex=uv;tint=tone;
     vec4 p=viewMatrix*vec4(pos,1.);
     distanceZ=-p.z;
@@ -246,7 +246,7 @@ async function loadTitle(canvas){
   function prepare({shot,camera,meshes,depthMap,plate,leaves,fir,alpha}){
     const scene=new T.Scene()
     const uniforms={
-      seconds:{value:0},depthMap:{value:depthMap},size:{value:new T.Vector2()},
+      seconds:{value:0},windStrength:{value:0},depthMap:{value:depthMap},size:{value:new T.Vector2()},
       shadowPass:{value:false},sun:{value:new T.Vector2(...shot.sun)},strength:{value:shot.light},
       crowns:{value:crowns.texture},haze:{value:haze.texture},
       plate:{value:plate},overlay:{value:overlay.texture},weight:{value:1},
@@ -266,7 +266,8 @@ async function loadTitle(canvas){
     }))
     const rays=quad(scattering,false),light=quad(sunlight,true),finish=quad(composite,true)
     const dust=pollen(uniforms,camera)
-    function draw(seconds,weight){
+    function draw(seconds,weight,gust=0){
+      uniforms.windStrength.value=gust
       uniforms.seconds.value=seconds
       uniforms.shadowPass.value=true
       uniforms.size.value.set(crowns.width,crowns.height)
@@ -358,7 +359,7 @@ export function livingTitle(layer,load,store){
     showPoster()
     console.warn('Úvodní obrazovka použije snímek lesa.',error)
   }
-  function frame(now,visible,paused){
+  function frame(now,visible,paused,gust){
     if(!visible||reduce.matches){
       if(canvas){
         stop()
@@ -375,13 +376,13 @@ export function livingTitle(layer,load,store){
     previous=now
     try{
       live.resize()
-      current.draw(age,1)
+      current.draw(age,1,gust)
       layer.classList.add('ready')
       if(elapsed<hold)return
       incoming??=nextScene(state)
       const t=Math.min(1,(elapsed-hold)/fade)
       const next=live.views.get(incoming.last)
-      next.draw(elapsed-hold,t*t*(3-2*t))
+      next.draw(elapsed-hold,t*t*(3-2*t),gust)
       if(t>=.5&&state!==incoming)select(incoming)
       if(t===1){
         current=next

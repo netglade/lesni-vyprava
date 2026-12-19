@@ -202,23 +202,28 @@ export function grass(scene,world,light,sample=false){
     vertexShader:`
       attribute vec4 root,slope;
       attribute vec3 tone;
-      varying vec3 col;
+      varying vec3 col; varying float coverage;
       ${sample?'uniform sampler2D shade;':lighting}
       void main(){
         float co=cos(slope.z),si=sin(slope.z);
         vec2 axis=mat2(co,si,-si,co)*position.xz;
         vec2 foot=axis*.038;
-        vec3 p=root.xyz;
-        p.xz+=foot+vec2(-axis.y,axis.x)*uv.x+axis*uv.y*root.w;
-        p.y+=dot(foot,slope.xy)+position.y*root.w;
         float d=distance(root.xyz,cameraPosition);
+        float fine=smoothstep(.7,3.8,d);
+        coverage=${sample?'1.':'1.-fine'};
+        vec3 p=root.xyz;
+        p.xz+=foot+vec2(-axis.y,axis.x)*uv.x*(1.+.32*fine)+axis*uv.y*root.w;
+        p.y+=dot(foot,slope.xy)+position.y*root.w;
+        ${sample?'':`float sway=sin(1.72*time+root.z*1.31+root.x);
+        p.xz+=vec2(.17,.07)*windStrength*(1.3+.82*sway)*position.y*position.y*root.w;`}
         p.y-=smoothstep(8.,16.,d)*.2;
         float occ=texture2D(shade,root.xz*(1./144.)+.5).r;
-        col=tone*mix(vec3(1.),vec3(slope.w,slope.w,1.),step(.01,position.y))*(.74+.26*occ)*occ;
+        vec3 blade=mix(tone,vec3(.29,.375,.125),fine*.55);
+        col=blade*mix(vec3(1.),vec3(slope.w,slope.w,1.),step(.01,position.y))*(.74+.26*occ)*occ;
         ${sample?'':'col*=.72+.65*sunAt(root.xyz,vec3(0.,1.,0.));'}
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }`,
-    fragmentShader:`varying vec3 col;void main(){gl_FragColor=vec4(pow(col,vec3(2.2)),1.);
+    fragmentShader:`varying vec3 col; varying float coverage;void main(){gl_FragColor=vec4(pow(col,vec3(2.2)),coverage);
       #include <colorspace_fragment>
     }`})
   const p=[],col=[],uv=[],idx=[]
@@ -259,6 +264,6 @@ export function grass(scene,world,light,sample=false){
     geo.boundingBox=new T.Box3().setFromBufferAttribute(geo.attributes.root).expandByScalar(sample?.076:.20)
     geo.boundingSphere=geo.boundingBox.getBoundingSphere(new T.Sphere())
     const m=new T.Mesh(geo,mat)
-    m.userData.vegetation=true;scene.add(m)
+    m.userData.drawDistance=16;scene.add(m)
   }
 }

@@ -4,6 +4,7 @@ import {Scene} from '../dist/vendor/three.module.min.js'
 import {random,elevation,generate,litterAt,terrainSurface} from '../dist/ecology.js'
 import {footRadius} from '../dist/mushrooms.js'
 import {forestDuff} from '../dist/duff.js'
+import {selectLeaves} from '../dist/vegetation-lod.js'
 import {addTree} from '../dist/trees.js'
 
 const player={x:-16,z:-25}
@@ -123,4 +124,22 @@ test('Opad pod korunami kopíruje svah a nezávisí na poloze ani sběru hub',()
       if(radius(a.position)>.23)assert.equal(radius(a.position),radius(b.position))
     }
   }
+})
+
+test('Vzdálený opad používá stejné listy s menším počtem trojúhelníků',()=>{
+  const {scene,duff}=load(10)
+  const mesh=scene.children.find(m=>m.geometry.groups.length===2)
+  const g=mesh.geometry,[near,far]=g.groups
+  const {min,max}=g.boundingBox
+  assert.ok(far.count>0&&far.count<near.count/3)
+  const originals=new Set(g.index.array.slice(0,near.count))
+  for(const i of g.index.array.slice(far.start)){
+    assert.ok(originals.has(i))
+    assert.ok(g.attributes.uv.getY(i)>=0)
+  }
+  for(const d of [0,5,8,12,8,5,0]){
+    assert.equal(selectLeaves(g,{x:min.x-d,z:max.z},5,11),d<11)
+    assert.equal(g.drawRange.start,d>6?near.count:0)
+  }
+  duff.dispose()
 })

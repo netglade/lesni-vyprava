@@ -17,7 +17,7 @@ export function sunlight(renderer,scene,uniforms){
   uniforms.sunDepth.value=depth;uniforms.sunPixel.value=1/n
   const swaps=[],mats=new Map(),skip=[],tall={value:false}
   for(const o of scene.children){
-    const tag=o.material?.userData.sunCaster
+    const tag=o.material?.userData?.sunCaster
     if(!tag){skip.push([o,o.visible]);o.visible=false;continue}
     const original=o.material
     swaps.push([o,original,o.visible])

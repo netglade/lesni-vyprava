@@ -3,7 +3,8 @@ import {reach} from './aim.js'
 import {mountBasket} from './basket.js'
 import {walkPath,obstacles,relativeBearing} from './walk.js'
 import {icon,setupIcons} from './icons.js'
-import {sound,isPlaying,step,chime,slice} from './audio.js'
+import {windAt} from './wind.js'
+import {sound,isPlaying,step,chime,slice,setWind} from './audio.js'
 const $=q=>document.querySelector(q)
 setupIcons()
 import {conditions,collectible,byId,generate,start,sign,distance,elevation,GOAL,radius,district,months,under} from './ecology.js'
@@ -138,6 +139,11 @@ function updateNav(){
   }
   waypoint.firstElementChild.style.transform='rotate('+relativeBearing(player,guide)+'rad)'
 }
+function drawForest(time,resolution,progress=0){
+  const wind=windAt(time)
+  setWind(player.photo?0:wind)
+  view.render(player,time,resolution,progress,wind)
+}
 function render(dt){
   const held=code=>keys.has(code)?1:0
   let forward=held('KeyW')-held('KeyS')-stick.y,side=held('KeyD')-held('KeyA')+stick.x
@@ -191,20 +197,23 @@ function render(dt){
   }
   player.y+=(elevation(player.x,player.z)+(duck?.55:1.32)-player.y)*Math.min(1,dt*12)
   trip.elapsed+=dt;clock+=dt
-  view.render(player,clock,quality)
+  drawForest(clock,quality)
   projectAction();updateNav()
   if((saveDelay+=dt)>2){saveDelay=0;save()}
 }
 const title=livingTitle($('#living'),load,store)
 function animate(now){
   requestAnimationFrame(animate)
-  title.frame(now,!home.hidden&&loading.hidden,modal.open)
+  const menu=!home.hidden&&loading.hidden
+  const gust=menu&&!modal.open?windAt(now*.001):0
+  title.frame(now,menu,modal.open,gust)
+  if(!actionTime&&!running)setWind(gust)
   if(actionTime){
     actionTime.elapsed+=Math.max(0,Math.min(58,now-actionTime.last))*actionTime.rate
     actionTime.last=now
     const t=Math.min(1,actionTime.elapsed/actionTime.duration)
     if(t>=.483&&!actionTime.cut){slice();actionTime.cut=true}
-    view.render(player,clock+t*actionTime.duration/1000,quality,t)
+    drawForest(clock+t*actionTime.duration/1000,quality,t)
     if(t>=1)completePick()
   }else if(running){
     const dt=(now-previous)/1000;previous=now
@@ -266,7 +275,7 @@ canvas.addEventListener('wheel',e=>{
 },{passive:false})
 function snapshot(){
   // Copy immediately after drawing, before WebGL invalidates the back buffer.
-  view.render(player,clock,1)
+  drawForest(clock,1)
   canvas.toBlob(blob=>{
     if(!blob){tell('Snímek se nepodařilo uložit.');return}
     const link=document.createElement('a'),url=URL.createObjectURL(blob)

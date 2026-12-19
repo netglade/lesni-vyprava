@@ -34,7 +34,7 @@ export function orchard(scene,world,random,plane,shadowMat,light){
       root.add(item.model)
     }
     const foot=new T.Mesh(plane,shadowMat)
-    foot.position.y=.0103
+    foot.position.y=(ground(x,z)-root.position.y+.0025)/(f.scale*1.085)
     normal.set(ground(x-.04,z)-ground(x+.04,z),.08,ground(x,z-.04)-ground(x,z+.04)).normalize()
     foot.quaternion.setFromUnitVectors(up,normal)
     root.add(foot);item.foot=foot

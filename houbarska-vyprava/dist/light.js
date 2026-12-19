@@ -93,6 +93,7 @@ export function grain(){
 // Evaluate the same wind at the branch and at the point where a sun ray
 // crosses the upper canopy. The solid trunk shadows stay registered.
 const breeze=`
+uniform float windStrength;
 vec2 breeze(vec3 p,float t){
   float wave=sin(t*1.03+dot(p.xz,vec2(.38,.47))+.17*p.y);
   float gust=.69+.31*sin(.47*t+.18*p.x-.27*p.z);
@@ -155,7 +156,7 @@ vec3 lambert(vec3 base, vec3 norm, float direct,float ao,float scatter){
 // The standard Three materials share these uniform objects with the forest,
 // including the frozen clock used for all eight samples of a photograph.
 export function forestLight(shader,light){
-  for(const name of ['sunMatrix','sunDepth','sunPixel','sunVector','shade','noiseMap','time'])
+  for(const name of ['sunMatrix','sunDepth','sunPixel','sunVector','shade','noiseMap','time','windStrength'])
     shader.uniforms[name]=light[name]
   shader.fragmentShader=lighting+shader.fragmentShader
 }
@@ -253,7 +254,10 @@ void main(){
     vec2 soil=vec2(q.x,-q.y);
     vec2 bedUV=soil*.452;
     vec3 rich=texture2D(ground,bedUV).rgb;
-    vec3 green=texture2D(moss,q*.46+.02*rich.rg).rgb;
+    // A broad, fixed warp keeps individual moss fibres still as the ground
+    // texture changes mip levels at grazing angles.
+    vec2 mossUV=q*.46+.02*textureLod(ground,bedUV,4.).rg;
+    vec3 green=textureGrad(moss,mossUV,dFdx(q)*.55,dFdy(q)*.55).rgb;
     vec3 fall=texture2D(litter,soil*.72).rgb;
 
     // The green and blue vertex channels carry wind-blown deposits from

@@ -1,7 +1,7 @@
 import {footRadius} from './mushrooms.js'
 import {partGrass,footprints,coverCells} from './groundcover.js'
 import * as T from './vendor/three.module.min.js'
-import {random,moisture,pathDist,clearing,elevation,distance,glen,radius,sign,terrainSurface,layoutHeight} from './ecology.js'
+import {random,moisture,pathDist,clearing,elevation,distance,glen,radius,sign,terrainSurface} from './ecology.js'
 import {lighting,mossCover} from './light.js'
 import {rainReflection} from './rain.js'
 const {cos,sin,floor,max}=Math
@@ -63,7 +63,7 @@ export function material(key,uniforms,maps,localWetness=false){
     varying vec2 tex;
     varying vec3 variation;
     varying float h,humidity;
-    uniform float time;
+    uniform float time,windStrength;
     uniform vec3 pressLeft,pressRight;
     uniform vec3 focusEye;
     #ifdef DETAIL_LOD
@@ -105,7 +105,7 @@ export function material(key,uniforms,maps,localWetness=false){
         #ifdef MOSS
           float fade=smoothstep(1.12,1.81,viewDist);
         #elif defined(SORREL)
-          float fade=smoothstep(2.42,3.55,viewDist);
+          float fade=smoothstep(5.4,8.2,viewDist);
         #elif defined(GRASS)
           float fade=smoothstep(8.5,11.4,viewDist);
         #else
@@ -116,7 +116,8 @@ export function material(key,uniforms,maps,localWetness=false){
         #else
           wp.y-=fade*(max(.0,wp.y-instanceMatrix[3].y)+.063);
         #endif
-        wp.x+=sin(time*1.72+wp.z*1.31+wp.x)*h*h*.106;
+        float sway=sin(time*1.72+wp.z*1.31+wp.x);
+        wp.xz+=vec2(.106,.044)*h*h*(.16*sway+windStrength*(1.37+1.13*sway));
         #if defined(GRASS) || defined(FERN)
           partGrass(wp,instanceMatrix[3].xyz);
         #endif
@@ -216,7 +217,7 @@ export function material(key,uniforms,maps,localWetness=false){
           float stain=.14*wet;
           float sheen=.17+.66*film;
           #ifdef GRASS
-            sheen*=.48;
+            sheen*=.42-.30*smoothstep(1.,5.,distance(wp,cameraPosition));
           #endif
         #else
           #ifdef LOG
@@ -233,7 +234,11 @@ export function material(key,uniforms,maps,localWetness=false){
         float rim=pow(max(0.,dot(n,normalize(sunVector+eye))),19.);
         c+=vec3(.041,.045,.028)*rim;
       #endif
-      gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),1.);
+      float coverage=1.;
+      #if defined(GRASS) && !defined(MODEL_STUDIO)
+        coverage=smoothstep(.37,.88,a)*(1.-.78*smoothstep(.7,3.8,distance(wp,cameraPosition)));
+      #endif
+      gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),coverage);
       #include <colorspace_fragment>
     }`})
   if(!plant||key==='fern'){
@@ -289,8 +294,8 @@ export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
       if(!free(X,Z,big?.38:.23))return
       pts.push({x:X,z:Z,r:(big?.34:.145)*s})
     }
-    const mid=layoutHeight(x,z),rise=layoutHeight(pts[8].x,pts[8].z)-layoutHeight(pts[0].x,pts[0].z)
-    if(pts.some((pt,i)=>Math.abs(layoutHeight(pt.x,pt.z)-mid-(i-4)/8*rise)>.135))return
+    const mid=elevation(x,z),rise=elevation(pts[8].x,pts[8].z)-elevation(pts[0].x,pts[0].z)
+    if(pts.some((pt,i)=>Math.abs(elevation(pt.x,pt.z)-mid-(i-4)/8*rise)>.135))return
     put(big?'timber':'fallen',x,z,s,a,big?-.077:-.036,0,1)
     for(const p of pts){shade.shadow(p.x,p.z,p.r*2.7,.50);placed.add(p.x,p.z,p.r);if(big)obstacles.push(p)}
   }
@@ -378,7 +383,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
     }
   }
   mats.sprigs=material('sprigs',uniforms,maps,true)
-  const limits={block:[13,31],oldoak:[14,30],stump:[14,30],fallen:[14,31],timber:[15,34],twig:[9.5,9.5],grass:[12,12],fern:[18,18],sorrel:[4.1,4.1]}
+  const limits={block:[13,31],oldoak:[14,30],stump:[14,30],fallen:[14,31],timber:[15,34],twig:[9.5,9.5],grass:[12,12],fern:[18,18],sorrel:[8.8,8.8]}
   const lodEye={value:new T.Vector3()}
   for(const {key,index,list} of groups.values()){
     const src=models[key][index],mat=mats[key]??=material(key,uniforms,maps,true)

@@ -3,22 +3,28 @@ let ctx,master,wind,buf,timer,enabled=false
 export function isPlaying(){
   return enabled&&ctx?.state==='running'
 }
-function modulate(param,rate,depth){
-  const wave=ctx.createOscillator(),gain=ctx.createGain()
-  wave.frequency.value=rate
-  gain.gain.value=depth
-  wave.connect(gain);gain.connect(param);wave.start()
-}
 function breeze(){
-  // Low wind in the distance. Slower, overlapping swells keep the breeze
-  // independent of the interval between title shots.
   const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter()
   source.buffer=buf;source.loop=true
-  filter.type='lowpass';filter.frequency.value=540
-  modulate(filter.frequency,.093,138)
-  modulate(filter.frequency,.157,73)
-  wind=ctx.createGain();wind.gain.value=0
-  source.connect(filter);filter.connect(wind);wind.connect(master);source.start()
+  filter.type='lowpass';filter.frequency.value=270
+  const air=ctx.createGain(),leaves=ctx.createGain(),rustle=ctx.createBiquadFilter()
+  rustle.type='bandpass';rustle.frequency.value=2150;rustle.Q.value=.85
+  air.gain.value=.006;leaves.gain.value=0
+  source.connect(filter).connect(air).connect(master)
+  source.connect(rustle).connect(leaves).connect(master)
+  source.start()
+  wind={air,filter,leaves,last:0}
+}
+
+// Follow the rendered gust even during slow picking or a frame-rate drop.
+// Smooth the audio between frames, and leave the birds and footsteps alone.
+export function setWind(strength){
+  if(!wind||!isPlaying()||strength===wind.last)return
+  wind.last=strength
+  const t=ctx.currentTime
+  wind.air.gain.setTargetAtTime(.006+.091*strength,t,.075)
+  wind.filter.frequency.setTargetAtTime(270+760*strength,t,.085)
+  wind.leaves.gain.setTargetAtTime(.024*strength*strength,t,.06)
 }
 function mix(){
   clearTimeout(timer)
@@ -35,7 +41,6 @@ function mix(){
   }
   const t=ctx.currentTime
   master.gain.setTargetAtTime(enabled ? .55 : 0,t,enabled ? .35 : .035)
-  wind.gain.setTargetAtTime(.175,t,.55)
   if(enabled)timer=setTimeout(birds,1500)
 }
 export function sound(on,changed,gesture=false){

@@ -1,26 +1,26 @@
 import {lighting} from './light.js'
 import * as T from './vendor/three.module.min.js'
-import {random,area,elevation,pathDist,clearing,radius} from './ecology.js'
+import {random,area,elevation,terrainSurface,pathDist,clearing,radius} from './ecology.js'
 import {footprints} from './groundcover.js'
+import {leafIndices,leafMask} from './vegetation-lod.js'
 
 // Fallen leaves lie along the local slope. They curl slightly around the midrib.
 export function litter(scene,world,uniforms,single=false){
-  const rnd=random(world.seed+333)
+  const rnd=random(world.seed+333),ground=terrainSurface()
   const tones=[0x9a4f20,0xc57827,0xd19631,0xb47c36,0x806025,0xd8ad52,0xab6d32,0xc48e38]
-  const mat=new T.ShaderMaterial({
-    side:T.DoubleSide,uniforms,
+  const mats=(single?[0]:[0,1]).map(low=>new T.ShaderMaterial({
+    side:T.DoubleSide,uniforms,defines:{LOW_DETAIL:low},
     vertexShader:`
       attribute vec3 tone;
       varying vec3 col,wp; varying vec2 st;
       void main(){
-        float d=distance(position,cameraPosition);
         st=uv;col=tone;wp=position;
-        wp.y-=.065*smoothstep(3.2,8.5,d);
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
-    fragmentShader:lighting+`
+    fragmentShader:lighting+leafMask+`
       varying vec3 col,wp; varying vec2 st;
       void main(){
+        maskLeaf(wp,8.,20.);
         float x=abs(st.x),y=st.y;
         float age=texture2D(noiseMap,st*.059).r;
         float rough=texture2D(noiseMap,st*.27).r;
@@ -34,7 +34,7 @@ export function litter(scene,world,uniforms,single=false){
         gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),1.);
         #include <colorspace_fragment>
       }`
-  })
+  }))
   const leaf=[[0,-.8,0],[-.81,-.42,.03],[-1,.2,.11],[0,1,.21],[1,.2,.11],[.78,-.42,.02],[0,0,.03]]
   const n=world.month<9?12000:world.month===9?22000:35500
   const edge=radius+5,tile=14,extent=single?1:Math.ceil(edge/tile)
@@ -42,7 +42,7 @@ export function litter(scene,world,uniforms,single=false){
   // Finish a tile before starting the next. The temporary arrays never
   // contain a whole autumn's worth of curled leaves.
   for(let i=-extent;i<extent;i++)for(let j=-extent;j<extent;j++){
-    const pos=[],color=[],faces=[],uv=[]
+    const pos=[],color=[],faces=[],far=[],uv=[]
     for(let k=0;k<count&&(!single||!faces.length);k++){
       const x=(i+rnd())*tile,z=(j+rnd())*tile
       if(x*x+z*z>edge*edge||clearing(x,z)<7.8||pathDist(x,z)<.31&&rnd()<.7)continue
@@ -54,10 +54,11 @@ export function litter(scene,world,uniforms,single=false){
       for(const [u,v,h] of leaf){
         const X=x+dx*w*u+dz*l*v,Z=z+dz*w*u-dx*l*v
         uv.push(Math.round(u*127),Math.round(v*127))
-        pos.push(X,elevation(X,Z)+.0035+h*l,Z)
+        pos.push(X,ground(X,Z)+.0035+h*l,Z)
         const value=.73+.26*rnd()+u*.17
         color.push((hue>>16)*value,((hue>>8)&255)*value,(hue&255)*value)
       }
+      far.push(base,base+2,base+4,base+2,base+3,base+4)
       for(let v=0;v<6;v++)faces.push(base+v,base+(v+1)%6,base+6)
     }
     if(!pos.length)continue
@@ -65,9 +66,9 @@ export function litter(scene,world,uniforms,single=false){
     g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
     g.setAttribute('tone',new T.Uint8BufferAttribute(color,3,true))
     g.setAttribute('uv',new T.Int8BufferAttribute(uv,2,true))
-    g.setIndex(faces);g.computeBoundingSphere()
-    const m=new T.Mesh(g,mat)
-    m.userData.vegetation=true;scene.add(m)
+    leafIndices(g,faces,single?[]:far)
+    const m=new T.Mesh(g,single?mats[0]:mats)
+    m.userData.leafSplit=8;m.userData.drawDistance=20;scene.add(m)
     if(single)return
   }
 }

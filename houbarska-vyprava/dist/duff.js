@@ -4,6 +4,7 @@ import {footRadius} from './mushrooms.js'
 import {footprints} from './groundcover.js'
 import {cellSize as span,litterCells,litterAtPoint} from './litter-field.js'
 import {lighting,noise} from './light.js'
+import {leafIndices,leafMask,selectLeaves} from './vegetation-lod.js'
 
 const {sin,cos,PI,floor,min,max}=Math,tau=2*PI
 const fallen=[0x865436,0x765034,0x673f27,0x975e36,0xa57444,0xb18448,0xb57d39]
@@ -20,7 +21,7 @@ function grow(buffer){
   return next
 }
 function build(pockets,avoid,month,buffers){
-  const ground=terrainSurface(),faces=[]
+  const ground=terrainSurface(),faces=[],far=[]
   let {pos,uv,tone,soil}=buffers,verts=0
   const autumn=max(0,min(1,(month-8)*.5))
   function vertex(x,z,h,col,k,u=0,v=-1){
@@ -45,6 +46,7 @@ function build(pockets,avoid,month,buffers){
     const hue=(age>.56?humus:fallen)[floor(rnd()*(4+3*autumn))],light=.87+.31*rnd()
     const roll=rnd()-.5,curl=(.064+(loose?.53:.32)*rnd()**2)*(1-.83*age)
     const lift=.00086+(.00044+.004*rnd()**2)*(1-.81*age)
+    const start=verts
     let prev
     for(let i=0;i<8;i++){
       const v=i/7,arch=sin(PI*v),width=w*arch**.71*(1.17-.43*v)*(1-.19*age)
@@ -69,6 +71,9 @@ function build(pockets,avoid,month,buffers){
       }
       prev=k
     }
+    // Keep the tip, heel and two pairs of curled edges, omitting the stalk.
+    const left=start+4,right=start+6,end=verts-1
+    far.push(start,left,right,left,left+9,right,right,left+9,right+9,left+9,end,right+9)
     const s=verts
     for(const t of [0,1])for(const side of [-1,1]){
       const d=-l*(.47+.159*t),w=side*.00083
@@ -274,12 +279,13 @@ function build(pockets,avoid,month,buffers){
   g.setAttribute('soil',new T.BufferAttribute(soil.slice(0,verts),1))
   g.setAttribute('tone',new T.BufferAttribute(tone.slice(0,verts*3),3,true))
   g.setAttribute('uv',new T.BufferAttribute(uv.slice(0,verts*2),2))
-  g.setIndex(faces);g.computeBoundingSphere()
+  leafIndices(g,faces,far)
   return g
 }
 
-function material(uniforms){
-  return new T.ShaderMaterial({side:T.DoubleSide,uniforms,
+const split=5,limit=11
+function material(uniforms,low=0){
+  return new T.ShaderMaterial({side:T.DoubleSide,uniforms,defines:{LOW_DETAIL:low},
     vertexShader:`
       uniform vec4 reach;
       attribute float soil;
@@ -290,14 +296,13 @@ function material(uniforms){
         st=uv;col=tone;wp=position;
         float press=reach.w*(1.-smoothstep(.055,.175,distance(wp.xz,reach.xz)));
         wp.y=mix(wp.y,soil+.13*(wp.y-soil),press);
-        float fall=smoothstep(3.2,5.25,distance(position.xz,cameraPosition.xz));
-        wp.y=mix(wp.y,soil-.024,fall);
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
-    fragmentShader:lighting+`
+    fragmentShader:lighting+leafMask+`
       varying vec3 wp,col;
       varying vec2 st;
       void main(){
+        maskLeaf(wp,${split}.0,${limit}.0);
         vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));
         if(n.y<0.)n=-n;
         vec3 base=col;
@@ -333,11 +338,12 @@ function staging(){
 }
 export function duffStudy(sample,seed,pine,uniforms){
   const geo=build([{sample,seed,pine}],footprints(),10,staging())
+  geo.setDrawRange(0,geo.groups[0].count)
   return new T.Mesh(geo,material(uniforms))
 }
 export function forestDuff(scene,world,uniforms){
   const buffers=staging()
-  const avoid=footprints(),tiles=new Map(),active=new Map(),mat=material(uniforms)
+  const avoid=footprints(),tiles=new Map(),active=new Map(),mats=[material(uniforms),material(uniforms,1)]
   for(const f of world.finds)avoid.add(f.x,f.z,f.id?footRadius(f)+.027:.158+.098*f.scale)
   for(const t of world.trees)avoid.add(t.x,t.z,1.08*t.r)
   for(const r of world.rocks)avoid.add(r.x,r.z,r.r)
@@ -382,32 +388,34 @@ export function forestDuff(scene,world,uniforms){
         addPocket(x,z,{x,z,a,wet,conifer,pine:t.type==='borovice',birch:t.type==='briza',seed:floor(rnd()*4294967296)})
       }
     },
-    move({x,z}){
+    move(eye){
+      const {x,z}=eye
       if(prev&&(prev.x-x)**2+(prev.z-z)**2<.35**2)return
       prev={x,z}
       const i=floor(x/span),j=floor(z/span),near=new Set()
-      for(let a=i-3;a<=i+3;a++)for(let b=j-3;b<=j+3;b++){
+      const reach=Math.ceil((limit+3)/span)
+      for(let a=i-reach;a<=i+reach;a++)for(let b=j-reach;b<=j+reach;b++){
         const k=key(a,b)
         if(!tiles.has(k))continue
         const dx=max(0,a*span-x,x-(a+1)*span),dz=max(0,b*span-z,z-(b+1)*span)
         const d=dx*dx+dz*dz
-        if(d>7.8**2)continue
+        if(d>(limit+3)**2)continue
         near.add(k)
-        if(d>5.95**2&&!active.has(k))continue
+        if(d>(limit+1.2)**2&&!active.has(k))continue
         if(!active.has(k)){
           const geometry=build(tiles.get(k),avoid,world.month,buffers)
-          const mesh=geometry?new T.Mesh(geometry,mat):null
+          const mesh=geometry?new T.Mesh(geometry,mats):null
           if(mesh){mesh.matrixAutoUpdate=false;scene.add(mesh)}
           active.set(k,mesh)
         }
         const mesh=active.get(k)
-        if(mesh)mesh.visible=d<5.95**2
+        if(mesh)mesh.visible=selectLeaves(mesh.geometry,eye,split+.4,limit+.4)
       }
       for(const [k,m] of active)if(!near.has(k))remove(k,m)
     },
     dispose(){
       for(const [k,m] of active)remove(k,m)
-      tiles.clear();mat.dispose()
+      tiles.clear();mats.forEach(m=>m.dispose())
     }
   }
 }

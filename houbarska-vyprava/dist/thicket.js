@@ -2,6 +2,7 @@ import {partGrass,footprints} from './groundcover.js'
 import * as T from './vendor/three.module.min.js'
 import {random,moisture,pathDist,clearing,elevation,area,start,sign,nursery,radius} from './ecology.js'
 import {lighting} from './light.js'
+import {lodMask} from './vegetation-lod.js'
 
 const {cos,sin,PI,floor}=Math,TAU=2*PI
 const at=(p,a,r,h)=>[p[0]+r*cos(a),p[1]+h,p[2]+r*sin(a)]
@@ -10,12 +11,13 @@ const scale=(c,k)=>c.map(x=>x*k)
 
 // Template sizes are in metres. Blueberry twigs, young deciduous leaders and
 // arching tufts all have a dark base, a ridge and a distinct tip silhouette.
-export function shoots(kind,seed){
+export function shoots(kind,seed,far=false){
   const rnd=random(seed),pos=[],color=[],uv=[],faces=[]
   function point(p,c,u=-1,v=0){
     pos.push(...p);color.push(...c);uv.push(u,v);return pos.length/3-1
   }
   function twig(p,q,r,s){
+    if(far&&r<.002)return
     const base=pos.length/3
     const axis=new T.Vector3(q[0]-p[0],q[1]-p[1],q[2]-p[2]).normalize()
     const turn=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),axis)
@@ -30,6 +32,17 @@ export function shoots(kind,seed){
   }
   function leaf(p,a,len,slope,c){
     const w=len*(.235+.118*rnd()),roll=(rnd()-.5)*1.21
+    if(far){
+      // Consume the same two random draws as the full leaf. The kite shares
+      // its stalk, tip, direction and roll with the folded blade.
+      const k=point(p,scale(c,.64),0,0)
+      const mid=at(p,a,len*.46,len*(slope*.46+.096))
+      for(const side of [-1,1])
+        point(at(mid,a+side*PI*.5,w*1.14*cos(roll),w*(side*sin(roll)-.15)),scale(c,.89+side*.08),.46,side)
+      point(at(p,a,len,len*slope),scale(c,1.04),1,0)
+      faces.push(k,k+1,k+2,k+1,k+3,k+2)
+      return
+    }
     if(kind==='sapling'){
       let prev
       for(let j=0;j<=5;j++){
@@ -68,12 +81,13 @@ export function shoots(kind,seed){
       const tone=rnd()>.81?[.55,.455,.254]:[.276+.13*rnd(),.38+.14*rnd(),.116]
       const k=pos.length/3
       for(let j=0;j<=3;j++){
+        if(far&&j===1)continue
         const t=j/3,h=l*t*(1.18-bend*.86*t)
         const p=at(at(origin,dir+.13*t,l*(.14*t+lean*t*t),h),a,l*.16*t*t,0)
         const c=scale(tone,.64+.63*t)
         point(at(p,dir+1.57,w*(1-t),0),c)
         if(j<3)point(at(p,dir-1.57,w*(1-t),w*.46),scale(c,.71))
-        if(j){const b=k+j*2;faces.push(b-2,b-1,b);if(j<3)faces.push(b-1,b+1,b)}
+        if(j){const b=k+(far?j-1:j)*2;faces.push(b-2,b-1,b);if(j<3)faces.push(b-1,b+1,b)}
       }
     }
   }else{
@@ -115,19 +129,21 @@ export function shoots(kind,seed){
   return geo
 }
 
-export function material(uniforms,near,far,kind){
-  return new T.ShaderMaterial({side:T.DoubleSide,defines:kind==='sapling'?{SAPLING:1}:{},uniforms:{...uniforms,range:{value:new T.Vector2(near,far)}},
+export function material(uniforms,near,far,kind,low=false){
+  return new T.ShaderMaterial({side:T.DoubleSide,defines:{[kind.toUpperCase()]:1,LOW_DETAIL:low?1:0},uniforms:{...uniforms,range:{value:new T.Vector2(near,far)}},
     vertexShader:`
     uniform vec3 focusEye,pressLeft,pressRight;
     uniform vec2 range;
+    flat varying vec2 fadeLOD;
     ${partGrass}
-    uniform float time;
+    uniform float time,windStrength;
     attribute vec3 tone;
     varying vec3 wp,albedo;
     varying vec2 tex;
     void main(){
       vec3 root=instanceMatrix[3].xyz;
-      float size=1.-smoothstep(range.x,range.y,distance(root.xz,focusEye.xz));
+      float dist=distance(root.xz,focusEye.xz);
+      fadeLOD=vec2(smoothstep(range.x-1.5,range.x+1.5,dist),smoothstep(.76*range.y,range.y,dist));
       vec3 tip=mat3(instanceMatrix)*position;
       float phase=time*1.43+root.x*.94+root.z*.49;
       #ifdef SAPLING
@@ -135,7 +151,7 @@ export function material(uniforms,near,far,kind){
         // same shear as its endpoints. Varying the phase or clipping the
         // amplitude by vertex height would pull branches off the stem.
         float gust=sin(phase)+.31*cos(3.1*time+root.z*2.);
-        vec2 lean=vec2(.033,.014)*gust;
+        vec2 lean=vec2(.033,.014)*(.16*gust+windStrength*(1.55+1.16*gust));
         vec2 away=root.xz-focusEye.xz;
         float d=length(away);
         float extent=length(instanceMatrix[0].xyz);
@@ -144,9 +160,9 @@ export function material(uniforms,near,far,kind){
         tip.xz+=lean*(tip.y+.022*length(instanceMatrix[1].xyz));
       #else
         float gust=sin(phase)+.31*cos(3.1*time+tip.y*5.+root.z*2.);
-        tip.xz+=vec2(.036,.015)*clamp(tip.y,0.,1.4)*gust;
+        tip.xz+=vec2(.036,.015)*clamp(tip.y,0.,1.4)*(.16*gust+windStrength*(1.87+1.24*gust));
       #endif
-      wp=root+vec3(tip.x*sqrt(size),tip.y*size,tip.z*sqrt(size));
+      wp=root+tip;
       partGrass(wp,root);
       float distanceToGlove=min(distance(wp,pressLeft),distance(wp,pressRight));
       wp.y-=max(.0,wp.y-root.y)*.87*(1.-smoothstep(.046,.145,distanceToGlove));
@@ -154,10 +170,12 @@ export function material(uniforms,near,far,kind){
       tex=uv;
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
     }`,
-    fragmentShader:lighting+`
+    fragmentShader:lighting+lodMask+`
+    flat varying vec2 fadeLOD;
     varying vec3 wp,albedo;
     varying vec2 tex;
     void main(){
+      maskLOD(fadeLOD);
       vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));
       if(n.y<0.)n=-n;
       float ambient=texture2D(shade,wp.xz*(1./144.)+.5).r;
@@ -171,7 +189,11 @@ export function material(uniforms,near,far,kind){
         if(v>.94+.065*mottling)discard;
       }
       vec3 c=lambert(pigment,n,sunAt(wp,n)*.73,.54+.46*sqrt(ambient),.68);
-      gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),1.);
+      float coverage=1.;
+      #if defined(GRASS) && !defined(MODEL_STUDIO)
+        coverage=1.-smoothstep(.65,3.,distance(wp,cameraPosition));
+      #endif
+      gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),coverage);
       #include <colorspace_fragment>
     }`})
 }
@@ -184,7 +206,7 @@ export function thicket(scene,world,shade,uniforms){
   for(const p of world.rocks)add(p.x,p.z,p.r)
   for(const f of world.finds)add(f.x,f.z,.14+f.scale*.088)
   function band(kind,low,high){
-    const mat=material(uniforms,low,high,kind)
+    const mats=[false,true].map(far=>material(uniforms,low,high,kind,far))
     const entries=Array.from({length:3},()=>[])
     function add(x,z,size,warm){
       const base=new T.Matrix4().makeRotationY(rnd()*TAU)
@@ -193,10 +215,10 @@ export function thicket(scene,world,shade,uniforms){
       const c=new T.Color(1+warm*.72,1-warm*.21,.98-warm*.25).multiplyScalar(.84+.42*rnd())
       entries[floor(rnd()*entries.length)].push({x,z,base,c})
     }
-    bands.push({kind,mat,entries,high})
+    bands.push({kind,mats,entries,low,high})
     return add
   }
-  const tree=band('sapling',21,30),bush=band('bilberry',11,17),tuft=band('grass',8,13)
+  const tree=band('sapling',14,54),bush=band('bilberry',9,23),tuft=band('grass',7,17)
   function patch(X,Z,n,r,s,isGrass){
     const warm=autumn*rnd()**3+(rnd()-.5)*.24
     for(let i=0;i<n;i++){
@@ -235,12 +257,15 @@ export function thicket(scene,world,shade,uniforms){
     patch(x,z,17,r,s,false);patch(x,z,12,r*1.45,s*1.18,true)
   }
   const sections=[]
-  for(const {kind,entries,mat,high} of bands)for(const plants of entries){
-    const mesh=new T.InstancedMesh(shoots(kind,floor(rnd()*999999)),mat,plants.length)
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    // Bounds are recomputed by the same view test as the instance list.
-    mesh.frustumCulled=false;scene.add(mesh)
-    sections.push({mesh,plants,high})
+  for(const {kind,entries,mats,low,high} of bands)for(const plants of entries){
+    const seed=floor(rnd()*999999)
+    for(const far of [false,true]){
+      const mesh=new T.InstancedMesh(shoots(kind,seed,far),mats[+far],plants.length)
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      mesh.frustumCulled=false;scene.add(mesh)
+      // Cover the full blend and the half-metre CPU update margin.
+      sections.push({mesh,plants,min2:far?(low-2.1)**2:0,max2:(far?high+.6:low+2.1)**2})
+    }
   }
   let x=Infinity,z=Infinity,yaw=Infinity
   return {
@@ -248,11 +273,11 @@ export function thicket(scene,world,shade,uniforms){
       if(!all&&(x-p.x)**2+(z-p.z)**2<.24&&Math.abs(yaw-p.yaw)<.19)return
       x=p.x;z=p.z;yaw=p.yaw??0
       const dx=sin(yaw),dz=-cos(yaw)
-      for(const {mesh,plants,high} of sections){
+      for(const {mesh,plants,min2,max2} of sections){
         let n=0
         for(const f of plants){
-          const a=f.x-x,b=f.z-z
-          if(!all&&(a*a+b*b>(high+1.5)**2||a*dx+b*dz< -3.2-.22*Math.sqrt(a*a+b*b)))continue
+          const a=f.x-x,b=f.z-z,d2=a*a+b*b
+          if(!all&&(d2<min2||d2>max2||a*dx+b*dz< -3.2-.22*Math.sqrt(d2)))continue
           mesh.setMatrixAt(n,f.base);mesh.setColorAt(n++,f.c)
         }
         mesh.count=n;mesh.visible=n>0

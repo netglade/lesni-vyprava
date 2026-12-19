@@ -111,7 +111,14 @@ test('Podrost je opakovatelný a při pohybu zůstává v mezích připravených
   const scrub=thicket(scene,world,{shadow(){}},{})
   for(const [x,z,yaw] of [[0,25,-.06],[15,11,.52],[-14,-10,-1.2],[15,11,3.14]]){
     scrub.move({x,z,yaw})
-    assert.equal(scene.children.length,9)
+    assert.equal(scene.children.length,18)
+    for(let i=0;i<scene.children.length;i+=2){
+      const near=scene.children[i],far=scene.children[i+1]
+      assert.equal(near.material.defines.LOW_DETAIL,0)
+      assert.equal(far.material.defines.LOW_DETAIL,1)
+      assert.ok(far.geometry.index.count<near.geometry.index.count)
+      assert.ok(far.geometry.index.array.every(v=>v<far.geometry.attributes.position.count))
+    }
     for(const mesh of scene.children){
       assert.ok(mesh.count>=0&&mesh.count<=mesh.instanceMatrix.count)
       assert.ok(mesh.instanceMatrix.array.every(Number.isFinite))
@@ -140,4 +147,27 @@ test('Na suchém podkladu nepřibude kolem houby mech, na vlhkém se trsy obnov�
   assert.deepEqual(sprouts(dry),[])
   assert.deepEqual(sprouts(wet),before)
   detail.dispose()
+})
+
+test('Stromek přechází do dálky a zpět se stejnou polohou, velikostí a barvou',()=>{
+  const scene=new Scene(),scrub=thicket(scene,generate(123,10),{shadow(){}},{})
+  scrub.move({x:0,z:25,yaw:0})
+  const near=scene.children.find(m=>m.material.defines.SAPLING&&!m.material.defines.LOW_DETAIL&&m.count)
+  const far=scene.children[scene.children.indexOf(near)+1]
+  const matrix=near.instanceMatrix.array.slice(0,16),colour=near.instanceColor.array.slice(0,3)
+  function present(m){
+    for(let i=0;i<m.count;i++){
+      if(!matrix.every((v,j)=>m.instanceMatrix.array[i*16+j]===v))continue
+      assert.deepEqual(m.instanceColor.array.slice(i*3,i*3+3),colour)
+      return true
+    }
+    return false
+  }
+  const split=near.material.uniforms.range.value.x
+  for(const d of [6,split,38,split,6]){
+    scrub.move({x:matrix[12],z:matrix[14]+d,yaw:0})
+    assert.equal(present(near),d<=split)
+    assert.equal(present(far),d>=split)
+  }
+  scrub.dispose()
 })
