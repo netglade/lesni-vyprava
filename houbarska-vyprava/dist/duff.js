@@ -7,6 +7,7 @@ import {lighting,noise} from './light.js'
 
 const {sin,cos,PI,floor,min,max}=Math,tau=2*PI
 const fallen=[0x865436,0x765034,0x673f27,0x975e36,0xa57444,0xb18448,0xb57d39]
+const humus=[0x4d3924,0x68462a,0x523d2b,0x755737,0x795b39,0x594631,0x755435]
 const spruceNeedles=[0x412f1e,0x6a4628,0x725335,0x8c6b3f,0x945631,0x7d613d,0xaf8147,0x6f6036]
 const pineNeedles=[0x694229,0x835634,0x755332,0x94613c,0xa97042,0xb38652,0xc49961]
 const straw=[0x718036,0x727c37,0x566628,0x515e23,0x796431]
@@ -38,14 +39,15 @@ function build(pockets,avoid,month,buffers){
 
   // Two cupped sides of one leaf meet along its bent midrib. Curl the
   // margins independently and leave the petiole just above the humus.
-  function leaf(x,z,a,l,rnd,loose=false){
+  function leaf(x,z,a,l,rnd,loose=false,age=0){
     if(!loose&&!free(x,z,l*.79))return
     const X=cos(a),Z=sin(a),w=l*(.237+.111*rnd()),bend=(rnd()-.5)*.24
-    const hue=fallen[floor(rnd()*(4+3*autumn))],light=.87+.31*rnd()
-    const roll=rnd()-.5,curl=.064+(loose?.53:.32)*rnd()**2,lift=.0013+.004*rnd()**2
+    const hue=(age>.56?humus:fallen)[floor(rnd()*(4+3*autumn))],light=.87+.31*rnd()
+    const roll=rnd()-.5,curl=(.064+(loose?.53:.32)*rnd()**2)*(1-.83*age)
+    const lift=.00086+(.00044+.004*rnd()**2)*(1-.81*age)
     let prev
     for(let i=0;i<8;i++){
-      const v=i/7,arch=sin(PI*v),width=w*arch**.71*(1.17-.43*v)
+      const v=i/7,arch=sin(PI*v),width=w*arch**.71*(1.17-.43*v)*(1-.19*age)
       const along=l*(v-.47),mid=l*arch*bend
       const h=lift+l*(.026*arch+curl*.69*v**4+.051*(1-v)**4)
       const k=verts
@@ -56,8 +58,8 @@ function build(pockets,avoid,month,buffers){
         continue
       }
       for(let j=-1;j<=1;j++){
-        const side=j*width*(.87+.19*rnd()),d=mid+side
-        const rise=h+Math.abs(side)*(curl+.18+roll*j*.39)+l*.018*arch*rnd()
+        const side=j*width*(1.06-(.19+.44*age)*rnd()),d=mid+side
+        const rise=h+Math.abs(side)*(curl+(.18+roll*j*.34)*(1-.7*age))+l*.018*arch*rnd()
         vertex(x+X*along-Z*d,z+Z*along+X*d,rise,hue,light*(j?.88+.17*rnd():1.06),j,v)
       }
       if(i===1)faces.push(prev,k+1,k,prev,k+2,k+1)
@@ -79,11 +81,12 @@ function build(pockets,avoid,month,buffers){
   function twig(x,z,a,l,w,rnd,branch=false){
     if(!free(x,z,l+w))return
     const first=verts,bend=(rnd()-.5)*.55
-    const hue=rnd()<.48?0x684a35:0x544033
+    const wet=moisture(x,z)
+    const hue=rnd()<.74-.55*wet?0x795237:0x493828
     let elbow
     for(let i=0;i<=3;i++){
       const t=i/3,b=a+bend*t,X=cos(b),Z=sin(b)
-      const u=x+l*t*X,v=z+l*t*Z,r=w*(1-.67*t),h=r*.67+.006*sin(PI*t)
+      const u=x+l*t*X,v=z+l*t*Z,r=w*(1-.67*t),h=r*.67+(.011-.008*wet)*sin(PI*t)
       if(i===1)elbow=[u,v]
       for(let j=0;j<4;j++){
         const phi=j*PI*.5+.32,d=cos(phi)*r
@@ -208,12 +211,15 @@ function build(pockets,avoid,month,buffers){
       const hollow=ground(x-.19,z-.08)+ground(x+.19,z+.08)-2*ground(x,z)
       const wind=noise(x*.81,z*.81)
       const folds=noise(x*2.7-z*1.6+wind*2,z*1.19+x*.74)
-      const drift=T.MathUtils.smoothstep(.35*wind+.65*folds+4*hollow,.25,.83)
+      const drift=T.MathUtils.smoothstep(.35*wind+.65*folds+6*hollow,.27,.87)
       const density=(.23+1.17*drift)*T.MathUtils.smoothstep(trail,.28,.84)
       const angle=wind*3+(rnd()-.5)*(rnd()<.6?2.16:tau)
-      if(trail>.49&&rnd()<density*(.013*canopy+.47*broad)*(.46+.83*autumn)){
+      if(trail>.49&&rnd()<density*(.018*canopy+.47*broad)*(.46+.83*autumn)){
         const first=verts,l=.05+.08*rnd()
-        leaf(x,z,angle,l,rnd,true)
+        // Dark, ragged leaves settle into moist hollows while young
+        // leaves stay curled above them. Age varies within each drift.
+        const age=T.MathUtils.smoothstep(.44*moisture(x,z)+.23*drift+.53*flakes()-.16*autumn,.24,.89)
+        leaf(x,z,angle,l,rnd,true,age)
         rest(first,x,z,l)
       }else if(rnd()<density*conifer*.86){
         needles(x,z,angle,rnd,rnd()*(fir+pine)<pine,drift)
@@ -239,7 +245,7 @@ function build(pockets,avoid,month,buffers){
     for(let i=0;i<amount;i++){
       const t=tau*rnd(),r=rnd()**.69*(i===0?1.64:1)
       const u=reach*r*cos(t),v=width*r*sin(t),l=(.05+.064*rnd())*(birch?.73:1)
-      leaf(x+u*X-v*Z,z+u*Z+v*X,a+t+rnd()*3,l,rnd)
+      leaf(x+u*X-v*Z,z+u*Z+v*X,a+t+rnd()*3,l,rnd,false,min(1,wet*r))
     }
     if(conifer){
       const count=14+floor(23*rnd())
@@ -332,7 +338,7 @@ export function duffStudy(sample,seed,pine,uniforms){
 export function forestDuff(scene,world,uniforms){
   const buffers=staging()
   const avoid=footprints(),tiles=new Map(),active=new Map(),mat=material(uniforms)
-  for(const f of world.finds)avoid.add(f.x,f.z,.158+.098*f.scale)
+  for(const f of world.finds)avoid.add(f.x,f.z,f.id?footRadius(f)+.027:.158+.098*f.scale)
   for(const t of world.trees)avoid.add(t.x,t.z,1.08*t.r)
   for(const r of world.rocks)avoid.add(r.x,r.z,r.r)
   const key=(i,j)=>i+256*j

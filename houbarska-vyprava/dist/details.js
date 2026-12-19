@@ -1,6 +1,7 @@
-import {partGrass,footprints} from './groundcover.js'
+import {footRadius} from './mushrooms.js'
+import {partGrass,footprints,coverCells} from './groundcover.js'
 import * as T from './vendor/three.module.min.js'
-import {random,moisture,pathDist,clearing,elevation,distance,glen,radius,sign} from './ecology.js'
+import {random,moisture,pathDist,clearing,elevation,distance,glen,radius,sign,terrainSurface,layoutHeight} from './ecology.js'
 import {lighting,mossCover} from './light.js'
 import {rainReflection} from './rain.js'
 const {cos,sin,floor,max}=Math
@@ -90,7 +91,7 @@ export function material(key,uniforms,maps,localWetness=false){
         // inside that margin, not when the CPU next refreshes the instance list.
         float viewDist=distance(instanceMatrix[3].xz,focusEye.xz);
         #ifdef MOSS
-          float fade=smoothstep(1.46,3.04,viewDist);
+          float fade=smoothstep(1.12,1.81,viewDist);
         #elif defined(SORREL)
           float fade=smoothstep(2.42,3.55,viewDist);
         #elif defined(GRASS)
@@ -267,8 +268,8 @@ export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
       if(!free(X,Z,big?.38:.23))return
       pts.push({x:X,z:Z,r:(big?.34:.145)*s})
     }
-    const mid=elevation(x,z)
-    if(pts.some((pt,i)=>Math.abs(elevation(pt.x,pt.z)-mid-(i-4)/8*(elevation(pts[8].x,pts[8].z)-elevation(pts[0].x,pts[0].z)))>.135))return
+    const mid=layoutHeight(x,z),rise=layoutHeight(pts[8].x,pts[8].z)-layoutHeight(pts[0].x,pts[0].z)
+    if(pts.some((pt,i)=>Math.abs(layoutHeight(pt.x,pt.z)-mid-(i-4)/8*rise)>.135))return
     put(big?'timber':'fallen',x,z,s,a,big?-.077:-.036,0,1)
     for(const p of pts){shade.shadow(p.x,p.z,p.r*2.7,.50);placed.add(p.x,p.z,p.r);if(big)obstacles.push(p)}
   }
@@ -344,10 +345,15 @@ export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
   for(const [x,z,r] of [[-.83,23.53,.81],[-1.69,23.4,1.05],[-1.26,22.17,.77],[-.42,22.78,1.05],[.16,22.39,.88],[.64,21.81,1.19],[2.65,22.8,1.21],[.06,23.7,.82],[1.82,23.44,1.31]]){
     sward(x,z,r,14)
   }
-  for(const f of world.finds){
-    for(let j=0;j<5;j++){
-      const a=rnd()*TAU,d=.03+.39*rnd(),x=f.x+cos(a)*d,z=f.z+sin(a)*d
-      if(d>.13&&mossCover(x,z,world.month,world.trees)>.32)put('sorrel',x,z,.41+rnd()*.64,rnd()*TAU,0,cycle('sorrel'),1.16)
+  // Sorrel spreads across wet stands, including those without a find.
+  const sorrel=random(world.seed^0x1556d)
+  for(let i=0;i<7800;i++){
+    const x=(sorrel()*2-1)*edge,z=(sorrel()*2-1)*edge
+    if(x*x+z*z>edge*edge||mossCover(x,z,world.month,world.trees)<.48)continue
+    for(let j=0;j<3;j++){
+      const X=x+(sorrel()-.5)*.49,Z=z+(sorrel()-.5)*.49
+      const scale=.41+sorrel()*.64,angle=sorrel()*TAU,index=floor(sorrel()*models.sorrel.length)
+      if(!nearFind(X,Z,.104)&&pathDist(X,Z)>.61)put('sorrel',X,Z,scale,angle,0,index,1.16)
     }
   }
   mats.sprigs=material('sprigs',uniforms,maps,true)
@@ -365,47 +371,80 @@ export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
     instantiate(src.near,0,range)
     if(src.far)instantiate(src.far,range,far)
   }
-  // Test each clump against the terrain, not just the soil under the stem.
-  // Feather the detail into the ground texture well before its draw limit.
-  const beds=new Map()
-  function bed(f){
-    const r=random(f.variant^47621),slots=[]
-    const mat=new T.Matrix4(),col=new T.Color(),q=new T.Quaternion(),pt=new T.Vector3(),scale=new T.Vector3()
-    const bounds=new T.Sphere(V(f.x,elevation(f.x,f.z),f.z),1.25)
-    const phase=r()*TAU
-    for(let i=0;i<190;i++){
-      const a=phase+i*2.399963,d=.84*Math.sqrt((i+r())/190)
-      const x=f.x+d*cos(a),z=f.z+d*sin(a)
-      const density=mossCover(x,z,world.month,world.trees)*(1-T.MathUtils.smoothstep(d,.29,.84))
-      if(density<=r()*.85)continue
-      if(!slots.length)for(const k of [0,5,8,11]){
-        const o=new T.InstancedMesh(models.sprigs[k].near,mats.sprigs,1250)
-        o.userData.shared=true;o.boundingSphere=bounds;o.count=0;scene.add(o)
-        slots.push(o)
-      }
-      const h=(.46+.76*r())*(.63+.37*density),tone=.79+.35*r(),warm=.93+.27*r()
-      for(let j=0;j<28+57*density;j++){
-        const X=x+(r()+r()-1)*.085,Z=z+(r()+r()-1)*.085
-        if(nearFind(X,Z,.042)||pathDist(X,Z)<.7)continue
-        const mesh=slots[floor(r()*4)]
-        if(mesh.count>=mesh.instanceMatrix.count)continue
-        const s=(.54+.81*r())*h,lum=tone*(.71+.38*r())
-        q.setFromAxisAngle(up,r()*TAU)
-        pt.set(X,elevation(X,Z)-.003,Z);scale.set(s*1.24,s,s*1.21)
-        mesh.setMatrixAt(mesh.count,mat.compose(pt,q,scale))
-        mesh.setColorAt(mesh.count++,col.setRGB(lum,warm,moisture(X,Z)))
+  // Cache only the cells within reach of the macro lens. Pack their
+  // matrices into four shared draws, even where several beds meet.
+  const beds=new Map(),slots=[],variants=[0,5,8,11],feet=footprints()
+  for(const f of world.finds)feet.add(f.x,f.z,f.id?footRadius(f):.029)
+  // 16 floats for the transform followed by brightness, warmth and moisture. Include the longest
+  // sprig offset in the cell query and a walking step in the draw radius.
+  const stride=19,drawRadius=2.21,cellRadius=drawRadius+.18
+  const mat=new T.Matrix4(),col=new T.Color(),q=new T.Quaternion(),pt=new T.Vector3(),scale=new T.Vector3()
+  const tiltQ=new T.Quaternion(),normal=new T.Vector3()
+  function bed({x,z,size,variant}){
+    const r=random(variant^47621),ground=terrainSurface(),parts=variants.map(()=>[])
+    for(let i=0;i<30*size*size;i++){
+      const u=x+(r()-.5)*size,v=z+(r()-.5)*size
+      const density=mossCover(u,v,world.month,world.trees)
+      if(density<.32||density<r())continue
+      const a=r()*TAU,dx=cos(a),dz=sin(a)
+      // Broad, taller crests break into shorter, narrower fringes. Use
+      // opposite samples to cancel the underlying incline of the hillside.
+      const crest=2*ground(u,v)-ground(u-dx*.17,v-dz*.17)-ground(u+dx*.17,v+dz*.17)
+      const h=(.61+.62*r())*(.63+.37*density)*(.82+.79*T.MathUtils.smoothstep(crest,-.012,.045))
+      const tone=.79+.35*r(),warm=.93+.27*r()
+      normal.set(ground(u-.04,v)-ground(u+.04,v),.08,ground(u,v-.04)-ground(u,v+.04)).normalize()
+      tiltQ.setFromUnitVectors(up,normal)
+      for(let j=0;j<10+17*density;j++){
+        const along=(r()+r()-1)*.142,side=(r()+r()-1)*.077
+        const X=u+dx*along-dz*side,Z=v+dz*along+dx*side
+        const bucket=parts[floor(r()*4)],s=(.69+.66*r())*h*(1-2.7*Math.abs(along)),lum=tone*(.71+.38*r())
+        q.setFromAxisAngle(up,r()*TAU).premultiply(tiltQ)
+        if(feet.near(X,Z,0)||pathDist(X,Z)<.66)continue
+        pt.set(X,ground(X,Z)-.002,Z);scale.set(s*1.82,s,s*1.75)
+        mat.compose(pt,q,scale).toArray(bucket,bucket.length)
+        col.setRGB(lum,warm,moisture(X,Z)).toArray(bucket,bucket.length)
       }
     }
-    return slots
+    return parts.map(a=>new Float32Array(a))
   }
-  function dropBed(f){
-    for(const o of beds.get(f)){scene.remove(o);o.dispose()}
-    beds.delete(f)
-  }
+  let lastBed=null
   function closeTo(p,picked){
-    const nearest=world.finds.filter(f=>f===picked||distance(p,f)<3.94)
-    for(const f of beds.keys())if(!nearest.includes(f))dropBed(f)
-    for(const f of nearest)if(!beds.has(f))beds.set(f,bed(f))
+    if(!picked&&lastBed&&p.x===lastBed.x&&p.z===lastBed.z)return
+    lastBed=picked?null:{x:p.x,z:p.z}
+    const cells=coverCells(p,world.seed,1.25,cellRadius)
+    if(picked)for(const [key,cell] of coverCells(picked,world.seed,1.25,cellRadius))cells.set(key,cell)
+    for(const key of beds.keys())if(!cells.has(key))beds.delete(key)
+    for(const [key,cell] of cells)if(!beds.has(key))beds.set(key,bed(cell))
+    for(let i=0;i<variants.length;i++){
+      let total=0
+      for(const parts of beds.values())total+=parts[i].length/stride
+      let o=slots[i]
+      if(!total){if(o)scene.remove(o);continue}
+      if(!o||o.instanceMatrix.count<total){
+        if(o){scene.remove(o);o.dispose()}
+        o=slots[i]=new T.InstancedMesh(models.sprigs[variants[i]].near,mats.sprigs,Math.ceil(total*1.4))
+        o.userData.shared=true;o.frustumCulled=false
+        o.setColorAt(0,col)
+        o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.instanceColor.setUsage(T.DynamicDrawUsage)
+      }
+      let n=0
+      for(const key of cells.keys()){
+        const a=beds.get(key)[i]
+        for(let j=0;j<a.length;j+=stride){
+          const x=a[j+12],z=a[j+14]
+          if((x-p.x)**2+(z-p.z)**2>drawRadius**2&&(!picked||(x-picked.x)**2+(z-picked.z)**2>drawRadius**2))continue
+          for(let k=0;k<16;k++)o.instanceMatrix.array[n*16+k]=a[j+k]
+          for(let k=0;k<3;k++)o.instanceColor.array[n*3+k]=a[j+16+k]
+          n++
+        }
+      }
+      o.count=n
+      if(!n){scene.remove(o);continue}
+      if(!o.parent)scene.add(o)
+      for(const attr of [o.instanceMatrix,o.instanceColor]){
+        attr.clearUpdateRanges();attr.addUpdateRange(0,n*attr.itemSize);attr.needsUpdate=true
+      }
+    }
   }
   let last=null
   return {
@@ -433,6 +472,11 @@ export function landscape(scene,world,shade,uniforms,{models,maps},posts=[]){
         }
       }
     },
-    dispose(){for(const f of beds.keys())dropBed(f);for(const {o} of meshes)o.dispose();mats.sprigs.dispose()}
+    dispose(){
+      beds.clear()
+      for(const o of slots)if(o){scene.remove(o);o.dispose()}
+      for(const {o} of meshes)o.dispose()
+      mats.sprigs.dispose()
+    }
   }
 }

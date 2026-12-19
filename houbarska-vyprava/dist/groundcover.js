@@ -44,11 +44,21 @@ void partGrass(inout vec3 p,vec3 root){
 }
 `
 
-// Close-range ground cover is real geometry. The metre-scale forest and
-// centimetre-scale carpet share the same ground height and patch seed.
-function patch(f,mat,month,trees){
-  const rand=random(f.variant^93031),p=[],idx=[],col=[],soil=[],tone=new T.Color()
-  const wet=moisture(f.x,f.z),conifer=['smrk','borovice'].includes(f.host)
+// Both the scanned shoots and the fine blades grow in fixed world cells.
+// The camera selects cells, never their seed, density or centre of growth.
+export function coverCells(player,seed,size,range){
+  const cells=new Map(),{x,z}=player
+  for(let i=Math.floor((x-range)/size);i<=Math.floor((x+range)/size);i++){
+    for(let j=Math.floor((z-range)/size);j<=Math.floor((z+range)/size);j++){
+      const X=(i+.5)*size,Z=(j+.5)*size,key=i+256*j
+      const dx=Math.max(0,Math.abs(X-x)-size*.5),dz=Math.max(0,Math.abs(Z-z)-size*.5)
+      if(dx*dx+dz*dz<=range*range)cells.set(key,{x:X,z:Z,size,variant:seed^Math.imul(key,0x63d83595)})
+    }
+  }
+  return cells
+}
+function patch(cell,mat,month,trees,stems){
+  const rand=random(cell.variant^93031),p=[],idx=[],col=[],soil=[],tone=new T.Color()
   let baseHeight=0
   const vert=(x,y,z,k)=>{
     p.push(x,y,z);soil.push(baseHeight-.009);col.push(tone.r*k,tone.g*k,tone.b*k)
@@ -70,8 +80,8 @@ function patch(f,mat,month,trees){
     }
   }
   const veins=[]
-  function leaflet(x,y,z,l,a,t,k){
-    const dx=cos(a),dz=sin(a),base=p.length/3,notch=.16+rand()*.16
+  function leaflet(x,y,z,l,a,t,k,herb){
+    const dx=cos(a),dz=sin(a),base=p.length/3,notch=.16+herb()*.16
     baseHeight=ground(x,z)
     for(let i=0;i<=7;i++){
       const u=i/7,W=Math.pow(Math.max(.004,sin(PI*u)),.56)*l*.56*(.7+u*.65)
@@ -85,36 +95,38 @@ function patch(f,mat,month,trees){
     }
   }
   const cover=[0x64882b,0x405e25,0x719126,0x455b13,0x526c1f,0x52692a,0x89992e]
-  const surface=terrainSurface(),floor=surface(f.x,f.z),ground=(x,z)=>surface(x+f.x,z+f.z)-floor
-  const clear=.061*f.scale
-  const green=(x,z,r)=>{
-    const X=f.x+x,Z=f.z+z
-    return mossCover(X,Z,month,trees)*(1-T.MathUtils.smoothstep(r,.24,.61))
-  }
-  for(let i=0;i<1240;i++){
-    const a=rand()*TAU,r=clear*.57+rand()**1.25*.57,x=r*cos(a),z=r*sin(a)
+  const surface=terrainSurface(),floor=surface(cell.x,cell.z),ground=(x,z)=>surface(x+cell.x,z+cell.z)-floor
+  const size=cell.size,area=size*size
+  for(let i=0;i<area*25;i++){
+    const x=(rand()-.5)*size,z=(rand()-.5)*size,X=cell.x+x,Z=cell.z+z
+    const green=mossCover(X,Z,month,trees)
+    if(rand()>=green)continue
+    const wet=moisture(X,Z),a=rand()*TAU
+    const count=3+Math.floor(rand()*6),length=.007+.013*wet+.008*rand()
+    for(let j=0;j<count;j++){
+      const b=j*2.4+a,r=rand()*.082,dx=x+r*cos(b),dz=z+r*sin(b)
+      const l=length*(1-r*6)*(.62+.51*rand())
+      tone.setHex(cover[Math.floor(rand()*cover.length)])
+      const heightScale=stems.near(cell.x+dx,cell.z+dz,0)?.27:1
+      stem(dx,ground(dx,dz)-.002,dz,l*heightScale,b,.002+rand()*.006,.00067+l*.029,.71+.54*rand())
+    }
+    // A taller tuft or a wood sorrel plant can reach into the cut. Only
+    // suppress that shoot, keeping all other plants on their own seed.
+    const herb=random(cell.variant^Math.imul(i+1,0x2d531))
+    if(herb()>.22||stems.near(X,Z,.062))continue
     const y=ground(x,z)-.003
-    if(i<1140){
-      if(rand()>=green(x,z,r))continue
-      const size=.003+rand()**1.5*.013
-      tone.setHex(cover[Math.floor(rand()*cover.length)])
-      const k=.69+rand()*.51
-      for(let j=0;j<3;j++)stem(x,y,z,size*(.75+rand()*.57),a+j*2,.002+rand()*.008,.00048+size*.025,k)
-    }else if(r>clear+.055&&rand()<.08+.76*green(x,z,r)){
-      tone.setHex(cover[Math.floor(rand()*cover.length)])
-      const l=.012+rand()**2*.103
-      for(let j=0;j<5;j++)stem(x+.006*cos(j),y,z+sin(j)*.006,l*(.4+rand()*.63),rand()*TAU,l*(.24+rand()*.46),.0014+rand()*.0012,.65+rand()*.48)
+    if(herb()<.69){
+      const l=.027+herb()**2*.076
+      for(let j=0;j<5;j++)stem(x+.006*cos(j),y,z+sin(j)*.006,l*(.4+herb()*.63),herb()*TAU,l*(.24+herb()*.46),.0014+herb()*.0012,.65+herb()*.48)
+    }else{
+      const l=.034+herb()*.064,s=.011+herb()*.017
+      tone.setHex(0x648237)
+      stem(x,y,z,l,a,.002,.001,1)
+      tone.setHex(herb()<.5?0x527721:0x6f9429)
+      for(let j=0;j<3;j++)leaflet(x,y+l*.78,z,s,a+j*TAU/3,herb()*.014-.009,.72+.26*herb(),herb)
     }
   }
-  for(let i=0;i<(conifer?12:19)+wet*15;i++){
-    const a=rand()*TAU,r=.13+rand()*.4,x=r*cos(a),z=r*sin(a),y=ground(x,z)-.003
-    if(rand()>=green(x,z,r))continue
-    const l=.034+rand()*.064,s=.011+rand()*.017,b=rand()*TAU
-    tone.setHex(0x648237)
-    stem(x,y,z,l,b,.002,.001,1)
-    tone.setHex(rand()<.5?0x527721:0x6f9429)
-    for(let j=0;j<3;j++)leaflet(x,y+l*.78,z,s,b+j*TAU/3,rand()*.014-.009,.72+.26*rand())
-  }
+  if(!p.length)return null
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(p,3))
   geo.setAttribute('color',new T.Float32BufferAttribute(col,3))
@@ -124,7 +136,7 @@ function patch(f,mat,month,trees){
   geo.setAttribute('sorrel',new T.BufferAttribute(uv,2))
   geo.setIndex(idx);geo.computeVertexNormals()
   const mesh=new T.Mesh(geo,mat)
-  mesh.position.set(f.x,floor,f.z)
+  mesh.position.set(cell.x,floor,cell.z)
   mesh.receiveShadow=true
   return mesh
 }
@@ -138,7 +150,7 @@ export function localCover(scene,world,light,inForest=false){
       veinUV=sorrel;
       patchPoint=(modelMatrix*vec4(transformed,1.)).xyz;
       float pressure=1.-smoothstep(.056,.116,min(distance(patchPoint,pressLeft),distance(patchPoint,pressRight)));
-      transformed.y=mix(transformed.y-pressure*.041,sod,smoothstep(1.45,3.31,distance(cameraPosition.xz,patchPoint.xz)));
+      transformed.y=mix(transformed.y-pressure*.041,sod,smoothstep(1.28,2.52,distance(cameraPosition.xz,patchPoint.xz)));
     `)
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       if(veinUV.x>.5){
@@ -160,17 +172,23 @@ export function localCover(scene,world,light,inForest=false){
         #include <opaque_fragment>
       `)
   }
-  const details=new Map()
+  const details=new Map(),stems=footprints()
+  for(const f of world.finds)stems.add(f.x,f.z,.041*f.scale)
   let prev=null
   return {
     move(player){
       if(prev&&distance(player,prev)<.32)return
       prev={x:player.x,z:player.z}
-      for(const [f,m] of details)if(distance(f,player)>5.9){
-        scene.remove(m);m.geometry.dispose();details.delete(f)
+      // The standalone model catalogue requests a single specimen.
+      const cells=world.seed===undefined?new Map([[0,{...player,size:1}]]):coverCells(player,world.seed,1.5,3.15)
+      for(const [key,m] of details)if(!cells.has(key)){
+        if(m){scene.remove(m);m.geometry.dispose()}
+        details.delete(key)
       }
-      for(const f of world.finds)if(distance(f,player)<4.4&&!details.has(f)){
-        const mesh=patch(f,mat,world.month,world.trees);details.set(f,mesh);scene.add(mesh)
+      for(const [key,cell] of cells)if(!details.has(key)){
+        const mesh=patch(cell,mat,world.month,world.trees,stems)
+        details.set(key,mesh)
+        if(mesh)scene.add(mesh)
       }
     }
   }

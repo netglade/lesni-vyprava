@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js'
-import {random,terrainSurface,pathDist} from './ecology.js'
+import {random,terrainSurface,pathDist,moisture} from './ecology.js'
+import {footRadius} from './mushrooms.js'
 import {footprints} from './groundcover.js'
 import {litterAtPoint,litterCells,cellSize} from './litter-field.js'
 import {lighting,noise} from './light.js'
@@ -15,12 +16,13 @@ function layouts(world){
   const blocks=footprints(),cells=litterCells(world.trees),plans=new Map()
   for(const t of world.trees)blocks.add(t.x,t.z,1.16*t.r+.014)
   for(const r of world.rocks)blocks.add(r.x,r.z,r.r+.009)
-  for(const f of world.finds)blocks.add(f.x,f.z,.21+.087*(f.scale??1))
+  for(const f of world.finds)blocks.add(f.x,f.z,f.id?footRadius(f)+.045:.21+.087*(f.scale??1))
   const overlaps=(p,q)=>(p.x-q.x)**2+(p.z-q.z)**2<(p.r+q.r)**2
   function plan(key){
     if(plans.has(key))return plans.get(key)
     const cell=cells.get(key),list=[]
     if(!cell)return list
+    const ground=terrainSurface()
     const draw=random(world.seed^Math.imul(key,0x93a895d)^0xb7e6),load=[0,0,0]
     for(let i=0;i<cellSize*cellSize*5;i++){
       const x=cell.x+cellSize*draw(),z=cell.z+cellSize*draw(),a=tau*draw(),v=draw()
@@ -34,7 +36,12 @@ function layouts(world){
       const u=random(seed)(),l=kind===0?.12+.25*u:kind===1?.027+.063*u:pine?.04+.02*u:.09+.04*u
       const room=kind===0?l+(pine?.046:.023):.76*l
       if(pathDist(x,z)<.68+1.38*room||blocks.near(x,z,room))continue
-      const p={kind,x,z,a,pine,seed,l,r:l*.48}
+      // Fallen sprays lodge across the slope. The wettest ones settle
+      // deeper into the litter and lose most of their remaining needles.
+      const wet=moisture(x,z),axis=kind===0?Math.atan2(
+        ground(x+.13,z)-ground(x-.13,z),ground(x,z-.13)-ground(x,z+.13)):a
+      const angle=kind===0&&u>.34?axis+.39*Math.sin(a*2)+(a>PI?PI:0):a
+      const p={kind,x,z,a:angle,pine,seed,l,r:l*.48,wet}
       if(!list.some(q=>overlaps(p,q)))list.push(p)
     }
     // Keep only nearby plans, including the neighbours used for clearances.
@@ -150,12 +157,12 @@ function build(items,body,shadow){
       }
     }
   }
-  function spray(x,z,a,l,pine){
+  function spray(x,z,a,l,pine,wet=.45){
     const hue=pick(wood),olive=pick(needles)
     function sprig(x,z,h,a,l,w,depth){
       const n=depth===0?8:depth===1?5:3,N=depth?4:6
-      const curl=(rnd()-.5)*1.31,rise=l*(.027+.1*rnd()),end=w*.54+rnd()**3*l*.137
-      const stub=depth&&rnd()<.34,dry=rnd()<.35
+      const curl=(rnd()-.5)*1.31,rise=l*(.027+.12*rnd())*(1.15-.61*wet),end=w*.54+rnd()**3*l*.137
+      const stub=depth&&rnd()<.34,dry=rnd()<.18+.45*wet
       const forks=[]
       let prev,prevY,prevR
       for(let i=0;i<=n;i++){
@@ -211,10 +218,10 @@ function build(items,body,shadow){
       if(i&&j)quad(k-8,k-7,k,k-1)
     }
   }
-  for(const {kind,x,z,a,pine,seed,l} of items){
+  for(const {kind,x,z,a,pine,seed,l,wet} of items){
     rnd=random(seed)
     rnd() // length, already used for clearances
-    if(kind===0)spray(x,z,a,l,pine)
+    if(kind===0)spray(x,z,a,l,pine,wet)
     else if(kind===1)flake(x,z,a,l)
     else cone(x,z,a,l,pine)
   }
