@@ -2,7 +2,7 @@ import {distribute} from './regrowth.js'
 import {footRadius} from './mushrooms.js'
 import {partGrass,footprints,coverCells} from './groundcover.js'
 import * as T from './vendor/three.module.min.js'
-import {random,moisture,pathDist,clearing,elevation,distance,glen,radius,sign,terrainSurface} from './ecology.js'
+import {random,moisture,pathDist,clearing,opening,elevation,distance,glen,radius,sign,terrainSurface} from './ecology.js'
 import {lighting,mossCover} from './light.js'
 import {rainReflection} from './rain.js'
 const {cos,sin,floor,max}=Math
@@ -306,7 +306,10 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
   const obstacles=[],hosts=[],fernVariants=new Map()
   const cycle=(key)=>floor(rnd()*models[key].length)
   function put(key,x,z,s,az=rnd()*TAU,dy=0,index=cycle(key),tone=1,gain=1){
-    if(key==='grass')cover?.plant(x,z,s*.079)
+    if(key==='grass'){
+      cover?.plant(x,z,s*.079)
+      if(nearFind(x,z,.83))gain*=1-.67*opening(x,z)
+    }
     if(key==='fern'){
       // Sample the original cover for insects without building a second set
       // of transforms. Preserve all draws shared with the grass below.

@@ -1,5 +1,11 @@
 # Novinky v Lesní výpravě
 
+## v1.0.61
+
+- Na pasece se ve větru vlní trsy trávy a luční květy. Kolem bedel je tráva nižší.
+- Pod světlými břízami najdeš drobné zlatavé listy, pod duby na podzim žaludy.
+- Ve vlhkém žlebu rostou hustší skupiny kapradin.
+
 ## v1.0.60
 
 - Kameny, pařezy a větve lépe přiléhají ke svahu. U jejich okrajů se zachytává listí a jehličí a místy roste mech.

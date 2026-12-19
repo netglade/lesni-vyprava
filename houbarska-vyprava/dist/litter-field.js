@@ -1,3 +1,5 @@
+import {opening,glen} from './ecology.js'
+
 // Litter sources in world coordinates. Light leaves drift a little east
 // of their parent. Needles accumulate under evergreen crowns year-round,
 // with a wider, diffuse skirt where adjoining trees share the same floor.
@@ -5,7 +7,7 @@ const {min,max,sin,cos,floor,ceil}=Math
 const sources=new WeakMap(),radius=6.5,invRadius2=1/(radius*radius)
 export function litterSources(trees){
   if(sources.has(trees))return sources.get(trees)
-  const list=trees.map(({x,z,r,h,type})=>{
+  const list=trees.map(({x,z,r,h,type},index)=>{
     const slot=type==='smrk'?1:type==='borovice'?2:0
     const age=min(1,(h??14)/14),a=.39*sin(.55*x-.38*z)+.92
     const drift=slot?.42+.52*age:.87
@@ -15,7 +17,8 @@ export function litterSources(trees){
     // Nearby crowns count independently, unlike the saturating litter mask.
     const influence=.24*(.52+.28*age+.2*min(1,r/.29))
     const bounds=max(radius,reach+r*drift)
-    return {tx:x,tz:z,influence,bounds,x:x+drift*r*cos(a),z:z+drift*r*sin(a),reach,slot,
+    const species=type==='briza'?0:type==='dub'?1:-1
+    return {tx:x,tz:z,type,index,species,influence,bounds,x:x+drift*r*cos(a),z:z+drift*r*sin(a),reach,slot,
       dx:cos(a)/reach,dz:sin(a)/reach,stretch:1/(breadth*breadth),
       strength:slot?.63+.37*age:type==='briza'?.71:1}
   })
@@ -40,7 +43,7 @@ export function litterAtPoint(list,x,z,out){
   return out
 }
 
-function canopyContribution(s,x,z){
+export function canopyContribution(s,x,z){
   const u=x-s.tx,v=z-s.tz
   const w=max(0,1-(u*u+v*v)*invRadius2)
   return s.influence*w*w
@@ -50,7 +53,7 @@ function canopyContribution(s,x,z){
 // 6.5 m footprint crosses both crown and mesh boundaries.
 export function forestFloor(trees,X,Z,n){
   const stride=n+1,step=20/n,field=new Float32Array(3*stride*stride)
-  const density=new Float32Array(stride*stride)
+  const density=new Float32Array(stride*stride),mix=new Float32Array(density.length*2)
   for(const s of litterSources(trees)){
     const x=s.tx-X,z=s.tz-Z,r=s.bounds
     if(x< -r||z< -r||x>20+r||z>20+r)continue
@@ -59,13 +62,25 @@ export function forestFloor(trees,X,Z,n){
     for(let j=c;j<=d;j++)for(let i=a;i<=b;i++){
       const k=j*stride+i,index=3*k+s.slot
       const u=X+i*step,v=Z+j*step
-      density[k]+=canopyContribution(s,u,v)
+      const crown=canopyContribution(s,u,v)
+      density[k]+=crown
+      if(s.species>=0)mix[2*k+s.species]+=crown
       field[index]+=(1-field[index])*deposit(s,u,v)
     }
   }
   const bedding=k=>[field[3*k],field[3*k+1],field[3*k+2]]
   const stand=bedding.stand=new Uint8Array(density.length)
-  for(let i=0;i<density.length;i++)stand[i]=min(255,Math.round(density[i]*255))
+  // Two crown weights and two topographic gradients share one byte per
+  // channel. Fade isolated crowns into open ground as density drops.
+  const grove=bedding.grove=new Uint8Array(4*density.length)
+  for(let i=0;i<density.length;i++){
+    const scale=255/max(.28,density[i]),x=X+i%stride*step,z=Z+floor(i/stride)*step
+    stand[i]=min(255,Math.round(density[i]*255))
+    grove[4*i]=Math.round(scale*mix[2*i])
+    grove[4*i+1]=Math.round(scale*mix[2*i+1])
+    grove[4*i+2]=Math.round(255*opening(x,z))
+    grove[4*i+3]=Math.round(255*glen(x,z))
+  }
   return bedding
 }
 

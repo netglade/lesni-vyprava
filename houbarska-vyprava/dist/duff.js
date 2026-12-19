@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js'
 import {random,terrainSurface,moisture,pathDist,treadAt} from './ecology.js'
 import {footRadius} from './mushrooms.js'
 import {footprints} from './groundcover.js'
-import {cellSize as span,litterCells,litterAtPoint,floorSample} from './litter-field.js'
+import {cellSize as span,litterCells,litterAtPoint,floorSample,canopyContribution} from './litter-field.js'
 import {lighting,noise,mossCover} from './light.js'
 import {contactMap,contactTrace} from './ground-contact.js'
 import {leafIndices,leafMask,selectLeaves} from './vegetation-lod.js'
@@ -10,6 +10,7 @@ import {leafIndices,leafMask,selectLeaves} from './vegetation-lod.js'
 const {sin,cos,PI,floor,min,max}=Math,tau=2*PI
 const fallen=[0x865436,0x765034,0x673f27,0x975e36,0xa57444,0xb18448,0xb57d39]
 const humus=[0x4d3924,0x68462a,0x523d2b,0x755737,0x795b39,0x594631,0x755435]
+const honey=[0xb48538,0xc6a349,0xd8b855,0xb59943,0xe7be50,0xd69b36,0xd7b34b]
 const spruceNeedles=[0x412f1e,0x6a4628,0x725335,0x8c6b3f,0x945631,0x7d613d,0xaf8147,0x6f6036]
 const pineNeedles=[0x694229,0x835634,0x755332,0x94613c,0xa97042,0xb38652,0xc49961]
 const straw=[0x718036,0x727c37,0x566628,0x515e23,0x796431]
@@ -33,7 +34,7 @@ function build(pockets,avoid,month,buffers,trees,feet){
     const y=ground(x,z),i=verts++,j=i*3
     pos[j]=x;pos[j+1]=y+h;pos[j+2]=z
     soil[i]=y;uv[i*2]=u;uv[i*2+1]=v
-    tone[j]=(col>>16)*k;tone[j+1]=((col>>8)&255)*k;tone[j+2]=(col&255)*k
+    tone[j]=min(255,(col>>16)*k);tone[j+1]=min(255,((col>>8)&255)*k);tone[j+2]=min(255,(col&255)*k)
     return i
   }
   function strip(a,b,c,d){faces.push(a,b,d,b,c,d)}
@@ -41,16 +42,16 @@ function build(pockets,avoid,month,buffers,trees,feet){
 
   // Two cupped sides of one leaf meet along its bent midrib. Curl the
   // margins independently and leave the petiole just above the humus.
-  function leaf(x,z,a,l,rnd,loose=false,age=0,layer=0){
+  function leaf(x,z,a,l,rnd,loose=false,age=0,layer=0,birch=false){
     if(!loose&&!free(x,z,l*.79))return
     const X=cos(a),Z=sin(a),w=l*(.237+.111*rnd()),bend=(rnd()-.5)*.24
-    const hue=(age>.56?humus:fallen)[floor(rnd()*(4+3*autumn))],light=.87+.31*rnd()
+    const hue=(age>.56?humus:birch?honey:fallen)[floor(rnd()*(4+3*autumn))],light=.87+.31*rnd()
     const roll=rnd()-.5,curl=(.064+(loose?.53:.32)*rnd()**2)*(1-.83*age)
     const lift=.00086+(.00044+.004*rnd()**2)*(1-.81*age)+layer
     const start=verts
     let prev
     for(let i=0;i<8;i++){
-      const v=i/7,arch=sin(PI*v),width=w*arch**.71*(1.17-.43*v)*(1-.19*age)
+      const v=i/7,arch=sin(PI*v),width=w*arch**.71*(birch?1.54-v:1.17-.43*v)*(1-.19*age)
       const along=l*(v-.47),mid=l*arch*bend
       const h=lift+l*(.026*arch+curl*.69*v**4+.051*(1-v)**4)
       const k=verts
@@ -185,7 +186,7 @@ function build(pockets,avoid,month,buffers,trees,feet){
   // Sample a continuous wind-blown layer, including empty stretches between
   // finds. The cells only stream the geometry. Tree influence, furrows and
   // the prevailing wind are evaluated in world coordinates across their rims.
-  function scatter({x:x0,z:z0,trees,seed,stems}){
+  function scatter({x:x0,z:z0,trees,overstory,seed,stems}){
     // Slide only a blade that actually overlaps the stem. Its inner edge
     // curls up against the foot. The same leaf stays put after harvesting.
     function rest(first,x,z,l){
@@ -207,7 +208,7 @@ function build(pockets,avoid,month,buffers,trees,feet){
       }
     }
     const rnd=random(seed),flakes=random(seed^0x79b56),load=[0,0,0]
-    for(let i=0;i<span*span*232;i++){
+    for(let i=0;trees.length&&i<span*span*232;i++){
       const x=x0+span*rnd(),z=z0+span*rnd()
       const trail=pathDist(x,z)
       if(trail<.28+rnd()*.36)continue
@@ -232,9 +233,25 @@ function build(pockets,avoid,month,buffers,trees,feet){
         if(flakes()<.028)fragment(x,z,angle+.66*flakes(),flakes)
       }
     }
+    // Small birch leaves drift further than fresh litter around the trunk.
+    // Use their own stream so needles and the banks of paths stay fixed.
+    const sources=overstory.filter(s=>s.type==='briza')
+    const fall=random(seed^0xb29c3)
+    for(let i=0;sources.length&&i<span*span*74;i++){
+      const x=x0+span*fall(),z=z0+span*fall()
+      if(pathDist(x,z)<.52)continue
+      let birch=0
+      for(const s of sources)birch+=canopyContribution(s,x,z)
+      const eddy=noise(.81*x,.81*z),bank=noise(2.1*x-.84*z+eddy,.93*z+.63*x)
+      const drift=.08+.92*T.MathUtils.smoothstep(.57*bank+.43*eddy,.28,.67)
+      if(fall()>=birch*drift*(.43+.9*autumn))continue
+      const l=.041*(1+.69*fall()),first=verts
+      leaf(x,z,eddy*4+fall()*3.6,l,fall,true,fall()*(.56+.26*moisture(x,z)),0,true)
+      rest(first,x,z,l)
+    }
     // Independent deposits collect on alternating banks. Keep the original
     // canopy scatter stable when a drift crosses a streaming cell boundary.
-    if(pathDist(x0+span/2,z0+span/2)>1.1+span)return
+    if(!trees.length||pathDist(x0+span/2,z0+span/2)>1.1+span)return
     const bank=random(seed^0x936a72)
     for(let i=0;i<span*span*34;i++){
       const x=x0+span*bank(),z=z0+span*bank(),d=pathDist(x,z)
@@ -434,7 +451,7 @@ export function forestDuff(scene,world,uniforms){
   }
   // Index trees, never mushrooms. Removing a find cannot change this layer.
   for(const [k,cell] of litterCells(world.trees)){
-    if(!cell.trees.length)continue
+    if(!cell.trees.length&&!cell.overstory.some(s=>s.type==='briza'))continue
     tiles.set(k,[{...cell,stems:[],seed:world.seed^Math.imul(k,0x6ab49f13)}])
   }
   for(const f of world.finds){

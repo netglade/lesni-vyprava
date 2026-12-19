@@ -44,6 +44,25 @@ function layouts(world){
       const p={kind,x,z,a:angle,pine,seed,l,r:l*.48,wet}
       if(!list.some(q=>overlaps(p,q)))list.push(p)
     }
+    // Let each mature oak drop small groups, most of them close to its
+    // trunk. A fall spanning two cells still originates at the same crown.
+    if(world.month>=9)for(const source of cell.overstory){
+      if(source.type!=='dub')continue
+      const t=world.trees[source.index]
+      if(t.h<8)continue
+      const drop=random(world.seed^Math.imul(source.index+1,0x24bd93))
+      for(let i=0;i<(12+70*t.r)*(world.month===9?.82:1);i++){
+        const az=drop()*tau,r=t.r*1.52+.22+drop()**1.4*2.35
+        const X=t.x+r*cos(az),Z=t.z+r*sin(az)
+        for(let j=0,n=1+floor(3*drop()**2);j<n;j++){
+          const x=X+.31*(drop()-.5),z=Z+.31*(drop()-.5),a=tau*drop(),seed=floor(drop()*4294967296)
+          if(floor(x/cellSize)+256*floor(z/cellSize)!==key)continue
+          if(pathDist(x,z)<.73||blocks.near(x,z,.039))continue
+          const nut={kind:3,x,z,a,seed,r:.021}
+          if(!list.some(q=>overlaps(nut,q)))list.push(nut)
+        }
+      }
+    }
     // Keep only nearby plans, including the neighbours used for clearances.
     // A long hike must not retain an object for every chip in the forest.
     if(plans.size>=96)plans.delete(plans.keys().next().value)
@@ -126,6 +145,26 @@ function build(items,body,shadow){
       }
     }
   }
+  // A tapered nut and a slightly flared, scaly cup. Each section
+  // follows the local slope. Reuse the soft footprint of the cones.
+  function acorn(x,z,a){
+    const dx=cos(a),dz=sin(a),r=.0092+.0036*rnd(),tilt=.12*(rnd()-.5)
+    const shell=rnd()<.42?0xc3863c:0x9d6028,cup=rnd()<.5?0x735230:0x816542
+    const rings=[[-2,.09],[-1.6,.15],[-1.51,.49],[-1.24,.86],[-.81,1.04],[-.63,1.08],
+      [-.63,.93],[-.15,.96],[.58,.87],[1.08,.67],[1.41,.4],[1.56,.12],[1.69,0]]
+    shade(x,z,a,r*4.85,r*1.72,.79)
+    for(let i=0;i<rings.length;i++){
+      const [u,w]=rings[i],base=body.count
+      for(let j=0;j<=10;j++){
+        const phi=tau*j/10,d=u*r,side=cos(phi)*r*w
+        const h=r*(1.09+tilt*u+sin(phi)*w)
+        const k=(.81+.24*sin(phi))*(i<6?.77+.36*rnd():.95+.06*cos(phi*7))
+        point(x+dx*d-dz*side,z+dz*d+dx*side,h,i<6?cup:i>10?0xd4a45e:shell,k)
+        if(i&&j){const n=base+j;quad(n-12,n-11,n,n-1)}
+      }
+    }
+  }
+
   function cone(x,z,a,l,pine,wet=.45){
     const r=pine?l*(.3+.06*rnd()):l*(.143+.027*rnd())
     const dx=cos(a),dz=sin(a),hue=pick(bracts),roll=tau*rnd(),bend=r*(rnd()-.5)*.51
@@ -235,6 +274,7 @@ function build(items,body,shadow){
   }
   for(const {kind,x,z,a,pine,seed,l,wet} of items){
     rnd=random(seed)
+    if(kind===3){acorn(x,z,a);continue}
     rnd() // length, already used for clearances
     if(kind===0)spray(x,z,a,l,pine,wet)
     else if(kind===1)flake(x,z,a,l)

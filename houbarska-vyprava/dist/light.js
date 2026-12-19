@@ -6,7 +6,7 @@ import {woodLighting} from './bark.js'
 import {contact} from './sunlight.js'
 import {projectedFruit} from './fruit-shadow.js'
 import * as T from './vendor/three.module.min.js'
-import {random,moisture,pathDist,clearing} from './ecology.js'
+import {random,moisture,pathDist,opening} from './ecology.js'
 
 // Bake soft ground contact and bounce occlusion once per expedition.
 export function makeShade(world){
@@ -49,13 +49,13 @@ export function litterWeights(x,z,wet,stand,pine,gust=noise(x*.68,z*.68),trough=
 }
 
 export function mossCover(x,z,month,trees){
-  const wet=moisture(x,z)
-  if(wet<.26||pathDist(x,z)<.76||clearing(x,z)<8.7)return 0
+  const wet=moisture(x,z),woodland=1-opening(x,z)
+  if(wet<.26||pathDist(x,z)<.76||!woodland)return 0
   const autumn=Math.max(0,month-8)/3
   const tufts=noise(x*.76,z*.76)*.52+wet*.43+noise(x*3.8,z*3.8)*.16
   const damp=noise(x*.53,z*.53)*.56+noise(x*1.45,z*1.45)*.26+noise(x*4,z*4)*.12+
     wet*.4-.15-autumn*.09
-  const general=smoothstep(wet,.36,.63)*smoothstep(tufts,.49,.69)*smoothstep(damp,.32,.54)
+  const general=woodland*smoothstep(wet,.36,.63)*smoothstep(tufts,.49,.69)*smoothstep(damp,.32,.54)
   if(!trees)return general
   const [leaves,fir,needles,stand]=floorSample(trees,x,z)
   const cover=fir+needles-fir*needles
@@ -82,7 +82,7 @@ export function mossCover(x,z,month,trees){
     const level=sponge+.023+.16*(wet-.41)-.068*pine
     cushions=moss*smoothstep(level+.12*(fleck-.5)-.007,.335,.518)
   }
-  return lerp(general,(base+cushions)*smoothstep(wet,.26,.53),settled)
+  return lerp(general,woodland*(base+cushions)*smoothstep(wet,.26,.53),settled)
 }
 
 export function grain(){
@@ -183,6 +183,8 @@ attribute vec3 tone;
 #ifdef GROUND
   attribute float stand;
   attribute vec2 wear;
+  attribute vec4 grove;
+  varying vec4 habitat;
   varying vec2 tread;
   varying float standDensity;
 #endif
@@ -201,6 +203,11 @@ void main(){
   #ifdef GROUND
     standDensity=stand;
     tread=wear;
+    #ifdef MODEL_STUDIO
+      habitat=vec4(0.);
+    #else
+      habitat=grove;
+    #endif
   #endif
   #ifdef WOOD
     foot=barkInfo;
@@ -270,6 +277,7 @@ uniform sampler2D fibreMap;
 #endif
 varying float standDensity;
 varying vec2 tread;
+varying vec4 habitat;
 
 // Two rotated copies of the needle scan. The alpha channel represents
 // loose needles above the compacted layers and determines their overlap.
@@ -313,6 +321,8 @@ void main(){
     vec3 green=textureGrad(moss,mossUV,dFdx(q)*.55,dFdy(q)*.55).rgb;
     vec3 fall=texture2D(litter,soil*.72).rgb;
 
+    float meadow=habitat.z*(1.-.67*standDensity),dell=habitat.w;
+    float birch=habitat.x*(1.-dell),oak=habitat.y;
     // The green and blue vertex channels carry wind-blown deposits from
     // individual spruces and pines. Both can contribute in a mixed stand.
     float cover=tint.g+tint.b-tint.g*tint.b;
@@ -334,7 +344,7 @@ void main(){
     vec3 pineNeedles=textureGrad(needles,pineUV,px,py).rgb;
     vec3 fresh=mix(firNeedles,pineNeedles,pine);
     float tufts=noise2(q*.76)*.52+tex.y*.43+noise2(q*3.8)*.16+green.g*.18;
-    float mossFactor=smoothstep(.43,.75,tufts);
+    float mossFactor=smoothstep(.43,.75,tufts+.12*dell)*(1.-.92*meadow);
     float n=noise2(q*.53)*.56+noise2(q*1.45)*.26+noise2(q*4.)*.12+rich.g*.18;
     // Break the verge into tongues of humus. Even the faintest stretches
     // retain a narrow, legible core where feet keep the litter moving.
@@ -352,6 +362,14 @@ void main(){
     float leafBed=smoothstep(.33,.86,tint.r*.78+.32*noise2(q*3.48)+.17*fleck-.14);
     float leafLayer=leafBed*(.59+.32*autumn);
     c=mix(c,fall*vec3(1.11,.987,.87),leafLayer);
+
+    // Let old leaves extend beyond the current-year deposit.
+    float bank=smoothstep(.16,.76,.53*gust+.25*trough+.22*fleck+.18*autumn);
+    float broadBed=(.55+.45*bank)*.54*oak;
+    vec3 oldLeaves=mix(fall*vec3(1.17,.92,.72),rich*vec3(1.09,.92,.78),.39-.3*bank);
+    c=mix(c,oldLeaves,broadBed);
+    leafLayer=mix(leafLayer,1.,broadBed);
+    c=mix(c,mix(green*vec3(1.21,1.08,.89),rich*vec3(1.19,1.11,.78),.32+.36*bank),birch*.65);
 
     // Damp moss islands interrupt the mat. At their fringes, individual
     // needles and the tips of the moss break through the neighbouring layer.
@@ -460,6 +478,14 @@ void main(){
       bed*=1.-blend*(.035+.052*tint.r);
     }
     c=mix(c,duff,bed);
+    // Blend short turf and dry straw into the woodland before applying the trail.
+    c*=mix(vec3(1.),vec3(.85,.96,1.07),dell);
+    float straw=smoothstep(.25,.78,.42*gust+.39*trough+.19*grain+.36*(.49-tex.y)+.24*autumn);
+    vec3 stubble=mix(rich*.83,green.g*vec3(.65,.92,.35),.63+.27*grain);
+    stubble=mix(stubble,fresh*vec3(.86,.95,.62),.56*straw);
+    c=mix(c,stubble*(.62+.31*trough+.17*fleck),meadow);
+    leafLayer*=1.-meadow;
+    autumnLeaves*=1.-meadow;
     vec2 road=soil*.585+vec2(.009,-.017)*noise2(q*1.48);
     vec3 dirt=texture2D(trail,road).rgb;
     float scuff=smoothstep(.29,.7,.49*trough+.31*grain+.2*clods);

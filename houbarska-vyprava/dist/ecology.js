@@ -41,6 +41,8 @@ export function district(x,z){
   return NAMES[area(x,z)]
 }
 export const clearing = (x,z) => Math.hypot(x*.88,z+8)+Math.sin(z*.7+x*.18)*.72+Math.cos(x*.66)*.6
+// Soft verge for the ground cover only. Keep the fixed habitat boundary for saved finds.
+export const opening=(x,z)=>1-blend(5.85,10.45,clearing(x,z))
 export function area(x,z){
   if(clearing(x,z)<8.7) return 'okraj'
   if(x*x+z*z>35*35){

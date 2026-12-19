@@ -1,6 +1,8 @@
 import {area,clearing,elevation,glen,moisture,nursery,pathDist,radius,random,sign,start} from './ecology.js'
 import {footprints} from './groundcover.js'
 import {antPath} from './insect-habitats.js'
+import {noise} from './light.js'
+import {MathUtils} from './vendor/three.module.min.js'
 
 const {cos,sin,hypot,floor,PI}=Math,tau=2*PI
 
@@ -120,6 +122,23 @@ export function regrowth(world,hosts,sites){
     const dx=elevation(x+1,z)-elevation(x-1,z),dz=elevation(x,z+1)-elevation(x,z-1)
     const a=Math.atan2(dx,-dz)+(rand()<.5?PI:0)+(rand()-.5)*1.3
     colony(x,z,a,3+floor(5*rand()+2*glen(x,z)))
+  }
+  // Fill the damp floor of the ravine last, respecting existing colonies,
+  // windfalls and ant trails. Rosettes taper off at the edges of a clump.
+  const frond=random(world.seed^0x7d3af)
+  for(let i=0;i<470;i++){
+    const X=-50+24*frond(),Z=-40+54*frond()
+    const dew=glen(X,Z)*MathUtils.smoothstep(moisture(X,Z),.35,.76)
+    if(frond()>dew*(.36+1.23*noise(X*.6,Z*.6)))continue
+    const heading=tau*frond()
+    for(let j=0;j<6;j++){
+      const a=heading+j*2.4,d=j*.21*frond(),x=X+d*cos(a),z=Z+d*sin(a)
+      const s=(.85+.65*frond())*(1-.38*d)*(.7+.5*dew),r=.39*s
+      if(moisture(x,z)<.30||x*x+z*z>(radius+9)**2)continue
+      if(!free(x,z,r,.7+.68*r)||shoots.near(x,z,r*.49))continue
+      ferns.push({x,z,s})
+      shoots.add(x,z,r*.49)
+    }
   }
   return {conifers,saplings,ferns,bilberries}
 }

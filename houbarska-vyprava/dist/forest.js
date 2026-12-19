@@ -22,6 +22,7 @@ import {thicket,thicketSeeds} from './thicket.js'
 import {regrowth} from './regrowth.js'
 import {direction,sunlight} from './sunlight.js'
 import {scans,landscape,barkScans} from './details.js'
+import {meadow} from './meadow.js'
 import {localCover,grass} from './groundcover.js'
 import {selectLeaves} from './vegetation-lod.js'
 import {environment} from './reflection.js'
@@ -170,16 +171,16 @@ function terrain(scene,mat,trees,heights){
         const {edge,fade,hollow}=treadAt(x,z,d)
         margin=edge*.5
         wear[index*2]=Math.round(255*fade)
-        // Keep the extra green on the clearing independent of trail mud.
         wear[index*2+1]=Math.round(255*(.26+.74*hollow)*T.MathUtils.smoothstep(wet,.49,.79))
       }
       if(fine)heights[(6*Z+j+360)*721+6*X+i+360]=y
       b.point(x,y,z,H[k-1]-H[k+1],2*step,H[k-stride]-H[k+stride],
-        margin,wet+(clearing(x,z)<8?.36:0),bedding(index))
+        margin,wet,bedding(index))
       if(i&&j){const q=j*(n+1)+i;b.quad(q,q-1,q-n-2,q-n-1)}
     }
     const mesh=b.mesh(mat,scene)
     mesh.geometry.setAttribute('stand',new T.BufferAttribute(bedding.stand,1,true))
+    mesh.geometry.setAttribute('grove',new T.BufferAttribute(bedding.grove,4,true))
     mesh.geometry.setAttribute('wear',new T.BufferAttribute(wear,2,true))
     meshes.push(mesh)
   }
@@ -391,6 +392,7 @@ export async function makeForest(canvas,world){
   for(const {x,z,s} of plan.conifers)sapling(group(x,z),x,z,s,shape()*TAU,shape,shade)
   flush()
   objects.move(start,true);cones.move(start)
+  meadow(scene,world,uniforms,objects.occupied,shade)
   const canopyTarget=sunlight(renderer,scene,uniforms)
   horizon(group,world,random(world.seed^3789))
   flush()

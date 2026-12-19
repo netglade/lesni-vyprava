@@ -113,7 +113,7 @@ vec3 treeColour(vec3 norm,float ao){
       float edge=min(min(tile.x,1.-tile.x),min(tile.y,1.-tile.y));
       silver=mix(alt,silver,smoothstep(.002,.063,edge));
       float jacket=smoothstep(.09,.48,foot.z+.71*(ragged-.48)+.22*(scale-.5));
-      c=mix(c*vec3(.72,.74,.77),silver*.958,jacket);
+      c=mix(c*vec3(.72,.74,.77),silver*vec3(1.18,1.15,1.11),jacket);
       float twig=limb*(1.-smoothstep(.0,.84,foot.z))*(1.-dry);
       c=mix(c,vec3(.249,.172,.12)*(.76+.52*ragged),twig);
       bump*=1.-max(.79*jacket,.67*twig);
