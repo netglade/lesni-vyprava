@@ -37,7 +37,7 @@ export async function serve(request,env,send=fetch){
   }
   try{
     const response=await send('https://eu.i.posthog.com/i/v0/e/',{
-      method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+      method:'POST',redirect:'manual',signal:AbortSignal.timeout(8000),
       headers:{'Content-Type':'application/json','CF-Connecting-IP':'0.0.0.0'},
       body:JSON.stringify({
         api_key:env.POSTHOG_PROJECT_TOKEN,event,distinct_id:'lesni-vyprava-hosting',

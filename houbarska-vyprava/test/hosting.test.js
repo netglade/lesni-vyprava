@@ -78,6 +78,7 @@ test('Produkční hra posílá jen povolené údaje na /events a Worker počká 
     const result=await serve(req,env,async(target,init)=>{
       assert.equal(target,'https://eu.i.posthog.com/i/v0/e/')
       assert.equal(init.method,'POST')
+      assert.equal(init.redirect,'manual')
       assert.deepEqual(init.headers,{'Content-Type':'application/json','CF-Connecting-IP':'0.0.0.0'})
       sent.push(JSON.parse(init.body))
       return Response.json({status:'Ok'})
