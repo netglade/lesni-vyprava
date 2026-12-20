@@ -16,6 +16,7 @@ export function footprints(){
       if(!cells.has(key))cells.set(key,[])
       cells.get(key).push(p)
     }
+    return p
   }
   function near(x,z,r){
     for(let i=cell(x-r);i<=cell(x+r);i++)for(let j=cell(z-r);j<=cell(z+r);j++){
@@ -24,7 +25,8 @@ export function footprints(){
     }
     return false
   }
-  return {add,near}
+  // Point queries need just one cell because add indexes the entire radius.
+  return {add,near,cellAt:(x,z)=>cells.get(cell(x)+256*cell(z))}
 }
 
 // Behind the stem only the actual gloves and blade can displace foliage.

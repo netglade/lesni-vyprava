@@ -1,5 +1,15 @@
 # Novinky v Lesní výpravě
 
+## v1.0.118
+
+- Listnáče i jehličnany mají po čtyřech zvucích. Záleží na velikosti stromku a na tom, jak blízko projdeš kolem kmínku.
+
+## v1.0.115
+
+- Když zavadíš o mladý listnáč, uslyšíš, jak se ti listy otřou o rukáv.
+- Šumění větru v korunách jsme ztišili na polovinu.
+- Větvičky pod nohama praskají v listí a jehličí desetkrát méně často.
+
 ## v1.0.114
 
 - Vzdálené stromy při chůzi méně problikávají. Větvičky smrků a borovic se při přibližování a vzdalování mění postupně.

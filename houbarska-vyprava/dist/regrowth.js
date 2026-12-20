@@ -6,6 +6,12 @@ import {MathUtils} from './vendor/three.module.min.js'
 
 const {cos,sin,hypot,floor,PI}=Math,tau=2*PI
 
+// Radius of the lower whorl, shared by the branches and sleeve contact.
+export function coniferRadius(x,z,h,pine=area(x,z)==='borovice'){
+  if(pine)return (.22+h*.286)*(.94+.2*sin(x*2+z))
+  return Math.min(.39*h,.215+h*.28)*(.97+.095*sin(x*2+z))
+}
+
 // Follow the local X axis of each scan. A pocket of disturbed ground runs
 // along one flank, with a second, smaller opening near the broken end.
 export function windfalls(hosts,seed){
