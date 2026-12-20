@@ -15,9 +15,10 @@ Tlačítkem **Hurá do lesa** začneš první výpravu v září. Pokud máš ro
 - **B** otevře a zavře košík. Košíkem můžeš otáčet tažením nebo šipkami, přibližovat ho dvěma prsty či klávesami **+** a **−**. Dvojklik nebo **Home** obnoví pohled. V košíku je vidět až dvanáct posledních úlovků. Hmotnost uvidíš jen v košíku a ve výsledcích výpravy, vždy v kilogramech na jedno desetinné místo.
 - **H** otevře a zavře atlas hub. Mezi druhy listuj klávesami **←** a **→** nebo šipkami vedle čísla stránky. Pod tlačítkem „Pod kloboukem“ přepneš podobu houby. Znaky, stanoviště a možné záměny jsou přímo na stránce.
 - **M** otevře a zavře mapu s polohou, směrem pohledu a cestou zpět. Volba **Najít houbu** nebo klávesa **R** zapne šipku k nálezu. Kliknutím na zlatou šipku spustíš automatickou chůzi k nálezu nebo zpět k rozcestníku. Ovládáním pohybu můžeš cestu přerušit.
-- Po sběru se na dvě sekundy ukáže stav košíku. Po šesté houbě se vlevo od „Zpět k rozcestníku“ otáčí šipka podle směru pohledu. Když míří nahoru, jdi rovně. U rozcestníku ukončíš výpravu klávesou **E**. Výsledky se zobrazí hned po dokončení výpravy.
+- Po sběru se na dvě sekundy ukáže stav košíku. Po šesté houbě se vlevo od „Zpět k rozcestníku“ otáčí šipka podle směru pohledu. Když míří nahoru, jdi rovně. U rozcestníku výpravu dokončíš klávesou **E**.
+- Pod výsledky zvol **Sbírat dál**. Vrátíš se do stejného lesa se všemi nálezy a můžeš sbírat, jak dlouho chceš. Další návrat k rozcestníku aktualizuje výsledky a rekordy. Výprava se započítá jen jednou.
 - **Tab** nebo **Esc** otevře pauzu s košíkem, atlasem, mapou a fotorežimem. Na telefonu klepni na pauzu vpravo nahoře. Zvuk a celou obrazovku můžeš přepnout v pravém horním rohu pauzy i hlavního menu.
-- **Nová výprava** v hlavním menu nebo v cíli otevře výběr měsíce od června do listopadu. Rozehranou výpravu nahradíš až tlačítkem **Nahradit a vyrazit**.
+- **Nová výprava** v hlavním menu nebo v cíli otevře výběr měsíce od června do listopadu. Zelená fajfka označuje každý měsíc, ve kterém máš aspoň jednu dokončenou výpravu. Zlatý rámeček ukazuje aktuální výběr. Rozehranou výpravu nahradíš až tlačítkem **Nahradit a vyrazit**.
 
 Ukládání používá místní úložiště prohlížeče. Stejné zařízení a stejná adresa umožní pokračovat v rozehrané výpravě. V soukromém okně se postup po jeho zavření může ztratit. Hra nepoužívá mikrofon, kameru ani skutečnou polohu.
 

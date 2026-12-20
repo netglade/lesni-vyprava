@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.91
+
+- Po splnění výpravy se tlačítkem „Sbírat dál“ vrátíš do stejného lesa se svým košíkem. Sbírat můžeš, jak dlouho chceš.
+- Ve výběru měsíců se odteď objeví fajfka u každého měsíce, ve kterém dokončíš výpravu.
+
 ## v1.0.90
 
 - Nové verze hry se zveřejní až po výslovném schválení změn.

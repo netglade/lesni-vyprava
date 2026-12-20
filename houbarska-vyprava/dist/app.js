@@ -2,6 +2,7 @@ import {livingTitle} from './title.js'
 import {mobile} from './mobile.js'
 import {record,checkpoint,gameOrigin,testMode} from './events.js'
 import {reach} from './aim.js'
+import {finishTrip,continueTrip} from './progress.js'
 import {walkPath,obstacles,relativeBearing} from './walk.js'
 import {icon,setupIcons} from './icons.js'
 import {windAt} from './wind.js'
@@ -60,7 +61,7 @@ function updateButtons(){
     btn.title=document.fullscreenElement?'Ukončit celou obrazovku':'Celá obrazovka'
     btn.setAttribute('aria-label',btn.title)
   }
-  $('.start span').textContent=saved?'Pokračovat':'Hurá do lesa'
+  $('.start span').textContent=saved?'Pokračovat':history.trips?'Nová výprava':'Hurá do lesa'
   home.querySelector('[data-do="month"]').hidden=!saved
 }
 syncSound()
@@ -136,27 +137,33 @@ async function begin(resume,month=9){
     tell('Les se nepodařilo načíst. Ověř připojení a podporu WebGL 2 v prohlížeči.',7500)
   }
 }
-function updateScore(){
+const returnDue=()=>!trip.continuing&&trip.basket.length>=GOAL
+function basketCount(){
   const n=trip.basket.length
-  $('#score').textContent=n<=GOAL?n+' ze '+GOAL:n+' hub'
-  if(n>=GOAL)guide=sign
+  return !trip.continuing&&n<=GOAL?n+' ze '+GOAL:n+' hub'
+}
+function updateScore(){
+  $('#score').textContent=basketCount()
+  if(returnDue())guide=sign
 }
 const action=$('#action'),reticle=$('#reticle'),waypoint=$('#waypoint'),pack=$('#loadpack')
 function projectAction(){
-  const atSign=trip.basket.length>=GOAL&&distance(sign,player)<finishRadius
+  const atSign=trip.basket.length>=GOAL&&distance(sign,player)<finishRadius&&(!trip.continuing||!guide||guide===sign)
   const selected=player.photo?null:view.target()??(atSign?sign:null)
   if(focus===selected&&action.hidden===!selected)return
   focus=selected
   reticle.classList.toggle('onFruit',!!focus&&focus!==sign)
   action.hidden=!focus
   action.classList.toggle('finish',focus===sign)
-  action.setAttribute('aria-label',focus===sign?'Dokončit výpravu':'Prozkoumat houbu')
+  const signLabel=trip.continuing?'Zobrazit výsledky':'Dokončit výpravu'
+  if(focus===sign)action.querySelector('span').textContent=signLabel
+  action.setAttribute('aria-label',focus===sign?signLabel:'Prozkoumat houbu')
 }
 function updateNav(){
   if(guide&&guide!==sign&&(guide.taken||guide.index in trip.answers&&!route))guide=null
-  if(guide===sign&&!route&&trip.basket.length<GOAL&&distance(sign,player)<finishRadius)guide=null
+  if(guide===sign&&!route&&!returnDue()&&distance(sign,player)<finishRadius)guide=null
   // A detour to another mushroom must not lose the way home.
-  if(!guide&&trip.basket.length>=GOAL)guide=sign
+  if(!guide&&returnDue())guide=sign
   const showScore=clock<scoreUntil&&focus!==sign&&!route
   const showGuide=!!guide&&!showScore&&(guide!==sign||distance(sign,player)>=finishRadius)
   // The forest clock starts after loading, however long the build took.
@@ -293,7 +300,7 @@ function walkTo(to){
 }
 function guideToFind(){
   scoreUntil=0
-  if(trip.basket.length>=GOAL){
+  if(returnDue()){
     route=null;guide=sign
     if(distance(sign,player)<finishRadius)tell('Jsi u rozcestníku. Výpravu můžeš dokončit.')
     return
@@ -423,7 +430,7 @@ document.addEventListener('visibilitychange',()=>{
 window.addEventListener('pagehide',save)
 function dispatch(action,value){
   switch(action){
-    case 'start':begin(saved);break
+    case 'start':if(!saved&&history.trips)chooseMonth();else begin(saved);break
     case 'sound':muted=isPlaying();store('muted',muted);syncSound(true);updateButtons();break
     case 'full':(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.())?.catch(()=>tell('Prohlížeč nepovolil celou obrazovku.'));break
     case 'photo':photoMode(true);break
@@ -518,7 +525,7 @@ function help(){
   origin=page
   show('help',`<div class="padded">
     ${over('Průvodce výpravou')}${heading('Jak hrát')}
-    <p>Nasbírej šest jedlých hub a vrať se k rozcestníku U Tří smrků. Čas tě netlačí.</p>
+    <p>Nasbírej aspoň šest jedlých hub a vrať se k rozcestníku U Tří smrků. I po splnění výpravy můžeš sbírat dál, jak dlouho chceš.</p>
     <div class="keys">
       <div><kbd>WASD</kbd> Chůze</div><div><kbd>E</kbd> Prozkoumat</div>
       <div><kbd>Shift</kbd> Zrychlit</div><div><kbd>C</kbd> Dřep</div>
@@ -735,10 +742,9 @@ function basket(){
   record('feature_used',{feature:'basket'})
   origin=page
   const picked=trip.basket.map(i=>world.finds[i]),n=picked.length
-  const count=n<=GOAL?n+' ze '+GOAL:n+' hub'
   show('basket',`<section class="trailText">
     ${over('Na výpravě','basket')}${heading('Můj košík')}
-    <p class="meta">${count} · ${weight(total())}</p>
+    <p class="meta">${basketCount()} · ${weight(total())}</p>
     ${n?'':'<p>První houby hledej pod smrky vlevo od cesty.</p>'}
     <div class="row decisions">${button('close',origin==='pause'?'Zpět do pauzy':'Zpět do lesa','primary')}</div>
   </section><div class="wickerView">
@@ -759,7 +765,7 @@ function map(){
     ${heading(district(player.x,player.z))}
     <div class="legend"><span>Ty</span><span>U Tří smrků</span>${searching?'<span>Nález</span>':''}</div>
     <div class="row decisions">
-      ${trip.basket.length<GOAL?button('mapguide',searching?icon('close')+'Skrýt šipku':icon('look')+'Najít houbu','textBtn'):''}
+      ${!returnDue()?button('mapguide',searching?icon('close')+'Skrýt šipku':icon('look')+'Najít houbu','textBtn'):''}
       ${button('return',icon('compass')+'Zpět k rozcestníku','textBtn')}
     </div>
   </section>`)
@@ -768,12 +774,15 @@ function map(){
 }
 function chooseMonth(){
   origin=page
+  const completed=history.completedMonths??[]
   show('month',`<div class="padded">
     ${over('Nová výprava')}${heading('Kdy vyrazíš?')}
+    ${completed.length?`<p class="monthProgress">${icon('check')} Splněné měsíce · ${completed.length} z 6</p>`:''}
     <div class="monthGrid" role="radiogroup" aria-label="Měsíc výpravy">${months.slice(6,12).map((m,i)=>{
       const month=i+6
       const count=species.filter(s=>s.months[0]<=month&&s.months[1]>=month).length
-      return `<label><input type="radio" name="month" value="${month}" ${month===9?'checked':''}>${m}<small>${count} druhů</small></label>`
+      const done=completed.includes(month)
+      return `<label><input type="radio" name="month" value="${month}" ${month===9?'checked':''}>${m}<small>${count} druhů</small>${done?`<span class="monthCheck" role="img" aria-label="Splněno">${icon('check')}</span>`:''}</label>`
     }).join('')}</div>
     ${saved?'<p class="caution">Nová výprava nahradí rozehranou.</p>':''}
     <div class="row decisions">
@@ -786,12 +795,13 @@ function finish(){
   const answers=Object.entries(trip.answers),correct=answers.filter(([id,answer])=>world.finds[id].id===answer).length
   const largest=trip.basket.map(i=>world.finds[i]).sort((a,b)=>b.weight-a.weight)[0]
   if(!trip.done){
-    record('expedition_completed',{count:trip.basket.length,weight_g:total(),...checkpoint(trip)})
-    trip.done=true;history.trips++;history.record=Math.max(history.record,total());history.biggest=Math.max(history.biggest,largest.weight)
+    if(finishTrip(trip,history,total(),largest.weight)){
+      record('expedition_completed',{count:trip.basket.length,weight_g:total(),...checkpoint(trip)})
+    }
     store('history',history);store('trip',null);saved=null
   }
   show('finish',`<section class="trailText">
-    ${over('U Tří smrků')}${heading('Výprava splněna')}
+    ${over('U Tří smrků · '+months[trip.month],'check')}${heading('Výprava splněna')}
     <p class="meta">${trip.basket.length} hub · ${weight(total())}</p>
     <div class="results">
       <span>Správně určeno <b>${correct} z ${answers.length}</b></span>
@@ -800,8 +810,10 @@ function finish(){
       <span>Nejlepší košík <b>${weight(history.record)}</b></span>
       <span>Hotové výpravy <b>${history.trips}</b></span>
     </div>
+    <p class="continueHint">Košík ti zůstává. V tomhle lese můžeš sbírat, jak dlouho chceš.</p>
     <div class="row decisions">
-      ${button('month','Nová výprava','primary')}
+      ${button('continueTrip',icon('basket')+'Sbírat dál','primary')}
+      ${button('month',icon('tree')+'Nová výprava','textBtn')}
       ${homeButton()}
     </div>
   </section>`,'single',false)
@@ -832,6 +844,11 @@ function more(action,value){
       break
     case 'guess':guess(value);break
     case 'pick':pick();break
+    case 'continueTrip':
+      continueTrip(trip)
+      guide=null;focus=null;scoreUntil=0
+      close();updateScore();save();render(0)
+      break
     case 'month':chooseMonth();break
     case 'new':begin(null,+$('.monthGrid input:checked').value);break
     case 'mapguide':close();if(guide===sign)guide=null;guideToFind();break
