@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.80
+
+- Na mobilech teď při vstupu do lesa zabírají textury a stíny méně paměti. Podrobné modely hub se načítají postupně při chůzi.
+
 ## v1.0.79
 
 - Borůvčí, mladé listnáče, trsy trávy a šťavel teď vrhají stíny ve směru ranního slunce.

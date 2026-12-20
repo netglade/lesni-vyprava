@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {mobile,mobileWidths,texturePath} from '../dist/mobile.js'
 import {Batch} from '../dist/forest.js'
+import {orchard} from '../dist/fruit.js'
+import {generate} from '../dist/ecology.js'
 import {Scene,Vector3} from '../dist/vendor/three.module.min.js'
 
 test('Touch-only devices use compact assets while hybrid desktops keep full detail',async t=>{
@@ -32,6 +34,33 @@ test('Desktop uses original textures and every mobile replacement is packaged',(
     assert.equal(actual,width,name)
   }
   assert.equal(texturePath('gloves.jpg',true),'./art/gloves.jpg')
+})
+
+test('Mobile defers distant specimens but keeps the full tap range at original scale',()=>{
+  const f=generate(661,9).finds[0]
+  const make=compact=>orchard(new Scene(),{finds:[f]},()=>.11,null,compact)
+  const phone=make(true),desktop=make(false)
+  const eye=d=>({x:f.x,z:f.z+d})
+  try{
+    for(const stand of [phone,desktop])stand.move(eye(14))
+    const item=phone.items[0]
+    assert.equal(item.model,null)
+    assert.ok(desktop.items[0].model)
+    phone.move(eye(12))
+    const model=item.model
+    assert.ok(model&&!item.root.visible)
+    for(const d of [8,3,1]){
+      phone.move(eye(d))
+      assert.equal(item.model,model)
+      assert.ok(item.root.visible)
+      assert.equal(item.root.scale.x,desktop.items[0].root.scale.x)
+    }
+    phone.move(eye(16))
+    assert.equal(item.model,null)
+  }finally{
+    phone.dispose()
+    desktop.dispose()
+  }
 })
 
 test('Mobile wood keeps full precision joins, repeating UVs and bright birch bark',()=>{

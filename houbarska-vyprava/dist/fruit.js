@@ -7,8 +7,10 @@ import {terrainSurface,litterAt,moisture} from './ecology.js'
 
 // Prepare each specimen beyond visual range and keep it through the entire
 // approach and harvest. A separate eviction radius prevents boundary churn.
-const far=19, buffer=3, release=26
-export function orchard(scene,world,random,light){
+export function orchard(scene,world,random,light,compact=false){
+  // Keep the entire eight-metre tap range at full size. Detailed specimens
+  // outside that range are expensive to build together on the first frame.
+  const far=compact?11:19,fade=compact?9:15,buffer=compact?2:3,release=compact?15:26
   const surfaces=light&&forestFinish(light)
   // Only nearby stems cast a resolvable contact shadow. Fade the last
   // slot before two finds swap order in a dense cluster.
@@ -77,7 +79,7 @@ export function orchard(scene,world,random,light){
         if(!item.model&&!item.base)load(item)
         else if(f.taken&&item.model)finish(item)
         // The last few pixels ease out only at the distant draw boundary.
-        root.scale.setScalar(f.scale*1.085*(1-T.MathUtils.smoothstep(Math.sqrt(d),15,far)))
+        root.scale.setScalar(f.scale*1.085*(1-T.MathUtils.smoothstep(Math.sqrt(d),fade,far)))
         root.visible=true
         if(d<25){item.distance=Math.sqrt(d);nearby.push(item)}
       }

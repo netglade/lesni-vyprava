@@ -355,7 +355,9 @@ export function planForest(base,models,rnd=random(base.seed+336)){
 export async function makeForest(canvas,baseWorld){
   const [[leaves,moss,surface,bark,barkN,ground,groundN,gloves,glovesN,shoots,fibreMap],library,hands]=await Promise.all([textures(),scans(),handData()])
   const {maps}=library
-  if(!renderer)renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+  // The lens draws a full-screen quad. Multisampling the phone's final
+  // framebuffer costs memory without smoothing the forest rendered offscreen.
+  if(!renderer)renderer=new T.WebGLRenderer({canvas,antialias:!mobile,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(67,1,.028,96)
   scene.environment=await environment();scene.environmentIntensity=.54
   const rnd=random(baseWorld.seed+336)
@@ -487,7 +489,7 @@ export async function makeForest(canvas,baseWorld){
   scene.add(new T.HemisphereLight(0xf3f7ff,0x857754,.95))
   const sun=new T.DirectionalLight(0xffe5bf,1.81);sun.position.copy(direction);scene.add(sun)
   const spores=pollen(scene,rnd)
-  const fruit=orchard(scene,world,random(world.seed^941328),uniforms)
+  const fruit=orchard(scene,world,random(world.seed^941328),uniforms,mobile)
   mats.ground.defines.ROOT_CONTACTS=fruit.contacts.roots.value.length
   Object.assign(mats.ground.uniforms,fruit.contacts)
   const cover=localCover(scene,world,uniforms,true)
@@ -513,10 +515,10 @@ export async function makeForest(canvas,baseWorld){
   let w,h,ratio,harvest,photoTime
   function resize(quality=1){
     const width=canvas.clientWidth||innerWidth,hh=canvas.clientHeight||innerHeight
-    const density=Math.min(Math.max(1,devicePixelRatio),1.7,Math.sqrt(2350000/(width*hh)))*quality
+    const density=Math.min(Math.max(1,devicePixelRatio),mobile?1.35:1.7,Math.sqrt((mobile?600000:2350000)/(width*hh)))*quality
     if(w===width&&h===hh&&ratio===density)return
     w=width;h=hh;ratio=density
-    renderer.setPixelRatio(density);renderer.setSize(w,h,false)
+    renderer.setDrawingBufferSize(w,h,density)
     camera.aspect=w/h;camera.fov=w<h?74:67;camera.updateProjectionMatrix()
   }
   const selector=sight(fruit.items,camera,lens.unobscured)

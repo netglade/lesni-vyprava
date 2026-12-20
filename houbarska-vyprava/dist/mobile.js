@@ -8,15 +8,17 @@ export const mobile=!!globalThis.matchMedia?.('(pointer: coarse) and (hover: non
 // so the phone never has to decode the full-size image or keep a canvas copy.
 export const mobileWidths=new Map()
 for(const name of ['bark','ground']){
-  for(const suffix of ['','-n'])mobileWidths.set(name+suffix+'.jpg',1024)
+  for(const suffix of ['','-n'])mobileWidths.set(name+suffix+'.jpg',768)
 }
-for(const name of ['block','fern','needles','trail','finebark','ridged','firskin','flakes','tramy']){
-  const width=['block','fern','needles','trail'].includes(name)?1024:768
-  for(const suffix of ['','-n'])mobileWidths.set(name+suffix+'.webp',width)
+for(const name of ['block','fern','needles','trail','finebark','ridged','firskin','flakes','tramy','stump','fallen','timber','oldoak']){
+  for(const suffix of ['','-n'])mobileWidths.set(name+suffix+'.webp',512)
 }
-for(const name of ['mech','povrchy','vrstva','letorosty','firtips','firtips-a'])mobileWidths.set(name+'.webp',1024)
-mobileWidths.set('oak.webp',512)
-mobileWidths.set('listovi.webp',1536)
+for(const name of ['sprigs','grass','sorrel']){
+  for(const suffix of ['','-a'])mobileWidths.set(name+suffix+'.webp',512)
+}
+for(const name of ['fern-a','litter','twig','oak'])mobileWidths.set(name+'.webp',512)
+for(const name of ['mech','povrchy','vrstva','letorosty'])mobileWidths.set(name+'.webp',768)
+for(const name of ['listovi','firtips','firtips-a'])mobileWidths.set(name+'.webp',1024)
 for(const {id} of scenes)for(const part of ['hloubka.webp','pruchod.jpg','poster'])
   mobileWidths.set(titleAsset(id,part),1536)
 

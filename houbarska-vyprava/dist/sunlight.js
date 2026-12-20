@@ -1,4 +1,5 @@
 import {sprigVertex} from './conifers.js'
+import {mobile} from './mobile.js'
 import * as T from './vendor/three.module.min.js'
 
 // One stationary orthographic light volume per forest. Lit pixels in the final
@@ -9,7 +10,7 @@ const near=1,far=185
 // Keep both on the same undulating cutoff as the sunlight grazes the path.
 const ceiling=(x,z)=>`5.85+1.15*sin(.59*${x}+.32*${z})+1.2*sin(.21*${x}-.15*${z})`
 export function sunlight(renderer,scene,uniforms){
-  const n=renderer.capabilities.maxTextureSize>=4096&&!matchMedia('(pointer:coarse)').matches?4096:2048
+  const n=mobile?1024:renderer.capabilities.maxTextureSize>=4096&&!matchMedia('(pointer:coarse)').matches?4096:2048
   const depth=new T.DepthTexture(n,n,T.UnsignedIntType)
   depth.minFilter=depth.magFilter=T.NearestFilter
   const target=new T.WebGLRenderTarget(n,n,{depthTexture:depth,generateMipmaps:false,format:T.RedFormat})
@@ -78,7 +79,7 @@ export function sunlight(renderer,scene,uniforms){
   // Bake a second, complete volume so high branches can shade one another.
   // The depth shades foliage, the red channel filters light on the ground.
   // Both maps are static for the expedition.
-  const side=n===4096?3072:1536
+  const side=n*3/4
   const upper=new T.DepthTexture(side,side,T.UnsignedIntType)
   upper.minFilter=upper.magFilter=T.NearestFilter
   const crown=new T.WebGLRenderTarget(side,side,{depthTexture:upper,generateMipmaps:true,minFilter:T.LinearMipMapLinearFilter,format:T.RedFormat})

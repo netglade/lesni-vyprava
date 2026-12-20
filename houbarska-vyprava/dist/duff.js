@@ -1,4 +1,5 @@
 import {soilSampling} from './soil-sampling.js'
+import {mobile} from './mobile.js'
 import * as T from './vendor/three.module.min.js'
 import {random,terrainSurface,moisture,pathDist,treadAt} from './ecology.js'
 import {footRadius} from './mushrooms.js'
@@ -419,7 +420,7 @@ function build(pockets,avoid,month,buffers,trees,feet){
   return g
 }
 
-const split=5,limit=11
+const split=mobile?4:5,limit=mobile?7:11
 function material(uniforms,low=0){
   return new T.ShaderMaterial({side:T.DoubleSide,uniforms,defines:{LOW_DETAIL:low},
     vertexShader:`
