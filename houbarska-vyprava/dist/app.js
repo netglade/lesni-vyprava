@@ -30,7 +30,7 @@ const slowPick=new URLSearchParams(location.search).has('zpomalenySber')
 const finishRadius=3.15
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
 const total=()=>trip.basket.reduce((sum,id)=>sum+world.finds[id].weight,0)
-const weight=n=>n<1000?n+' g':(n/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' kg'
+const weight=grams=>(grams/1000).toLocaleString('cs-CZ',{minimumFractionDigits:1,maximumFractionDigits:1})+' kg'
 // A production smoke test must never add play time to a real player's save.
 const savePrefix=location.origin===gameOrigin&&testMode()?'vyprava3-test-':'vyprava3-'
 function load(k,def){try{return JSON.parse(localStorage.getItem(savePrefix+k))??def}catch{return def}}
@@ -381,6 +381,11 @@ window.addEventListener('keydown',e=>{
   if(running||page==='inspect')activity()
   if(!e.repeat&&!muted&&!isPlaying()&&!e.target.closest?.('[data-do="sound"]'))syncSound(true)
   if(modal.open){
+    if(page==='atlas'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
+      e.preventDefault()
+      if(!e.repeat)dispatch(e.key==='ArrowLeft'?'prev':'next')
+      return
+    }
     if(e.repeat)return
     const shortcut=pauseShortcuts[e.code]
     if(shortcut===page||(page==='detail'&&shortcut==='atlas')||(page==='inspect'&&e.code==='KeyE')){
@@ -540,7 +545,8 @@ function atlasForms(id,condition){
   ).join('')}</div>`
 }
 function viewer({forms='',zoom=true}={}){
-  return `<div class="model"><div class="specimen" tabindex="0" role="img" aria-label="Otáčej modelem tažením nebo šipkami."></div>
+  const hint=forms?'Modelem otáčej tažením. Šipkami vlevo a vpravo přepínej druhy.':'Otáčej modelem tažením nebo šipkami.'
+  return `<div class="model"><div class="specimen" tabindex="0" role="img" aria-label="${hint}"></div>
   ${zoom?'<div class="zoom"><button data-minus aria-label="Oddálit">−</button><button data-plus aria-label="Přiblížit">+</button></div>':''}
   <button class="flip" data-flip>${icon('rotate')}<span>Pod kloboukem</span></button>${forms}</div>`
 }
@@ -607,12 +613,12 @@ window.addEventListener('resize',refitAtlas)
 document.fonts.addEventListener('loadingdone',refitAtlas)
 function detail(id,condition='normal',find=null){
   const s=byId[id]
-  const label=find?'Nález · '+weight(find.weight):'Atlas hub'
+  const label=find?'Nález':'Atlas hub'
   const variant=condition==='mold'?'<span class="badge poison">Napadená · nesbírat</span>':condition==='young'&&s.kind==='jedlá'?'<span class="badge bitter">Nechat dorůst</span>':badge(s)
   const nav=find?button('close','Zpět k nálezu','outline'):`<div class="pager">
-    <button data-do="prev" ${species.length<2?'disabled':''} aria-label="Předchozí druh">${icon('prev')}</button>
+    <button data-do="prev" ${species.length<2?'disabled':''} aria-label="Předchozí druh" aria-keyshortcuts="ArrowLeft">${icon('prev')}</button>
     <span>${atlasIndex+1} / ${species.length}</span>
-    <button data-do="next" ${species.length<2?'disabled':''} aria-label="Další druh">${icon('next')}</button>
+    <button data-do="next" ${species.length<2?'disabled':''} aria-label="Další druh" aria-keyshortcuts="ArrowRight">${icon('next')}</button>
   </div>`
   const note=conditions[condition].note
   const warning=id==='babka'&&condition==='mold'?'':s.caution
@@ -670,7 +676,7 @@ function inspect(){
       :answer==='?'?over('Podle atlasu','book'):over('Správně','check')
     const reason=chosen.condition==='mold'?'Napadená nedohubem · nesbírat'
       :young?'Nech ji ještě dorůst.'
-      :edible?'Jedlá · '+weight(chosen.weight):s.kind
+      :edible?'Jedlá':s.kind
     content=`${verdict}${heading(s.name)}
       <p class="meta ${edible?'':'stay'}">${reason}</p>
       ${wrong?`<p class="comparison">${byId[answer].name} má ${byId[answer].feature}. Tady hledej ${s.feature}.</p>`:''}

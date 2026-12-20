@@ -102,6 +102,7 @@ export function attachViewer(box,id,variant=0,condition="normal",picked=false,po
   }
   pole.onpointerup=pole.onpointercancel=pole.onlostpointercapture=()=>{drag=null}
   pole.onkeydown=e=>{
+    if(atlas&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return
     const d={ArrowLeft:[-.22,0],ArrowRight:[.22,0],ArrowDown:[0,-.17],ArrowUp:[0,.17]}[e.key]
     if(d){e.preventDefault();rotate(...d)}
   }

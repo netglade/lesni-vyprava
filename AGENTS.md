@@ -1,6 +1,6 @@
 # Git v projektu Lesní výprava
 
-- Všechna vlákna sdílejí pracovní adresář. Před úpravami zkontroluj `git status --short` a změny v dotčených souborech.
+- Všechna vlákna sdílejí pracovní adresář. Každý agent před zahájením práce zkontroluje `git status --short` a spustí `git pull --ff-only origin main`. Pokud se historie rozešly, nejdřív porovnej místní a vzdálené commity a zachovej rozpracované změny všech vláken. Před úpravami zkontroluj změny v dotčených souborech.
 - Dokončené změny ověř a ulož do lokálního commitu. Název i případný podrobnější popis každého commitu piš anglicky.
 - Do commitu zahrň jen vlastní změny. Pokud stejný soubor upravuje další vlákno, odděl vlastní části a ponech cizí úpravy i připravené změny nedotčené.
 - Po commitu rovnou spusť `git push origin main` a ověř, že GitHub commit přijal. Pokud push selže, nepřepisuj vzdálenou historii a uveď, co se nepodařilo odeslat.

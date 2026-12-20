@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.83
+
+- V atlasu můžeš mezi druhy hub listovat šipkami vlevo a vpravo na klávesnici.
+- Hmotnost se zobrazí jen v košíku a ve výsledcích výpravy, vždy v kilogramech na jedno desetinné místo.
+
 ## v1.0.82
 
 - Srnku prozradí tiché šustění listí a zajíce šelest trávy při každém skoku.
