@@ -828,7 +828,7 @@ function chooseMonth(){
   const completed=history.completedMonths??[]
   show('month',`<div class="padded">
     ${over('Nová výprava')}${heading('Kdy vyrazíš?')}
-    ${completed.length?`<p class="monthProgress">${icon('check')} Splněné měsíce · ${completed.length} z 6</p>`:''}
+    ${completed.length?`<p class="monthProgress">${icon('check')} Splněné měsíce</p>`:''}
     <div class="monthGrid" role="radiogroup" aria-label="Měsíc výpravy">${months.slice(6,12).map((m,i)=>{
       const month=i+6
       const count=species.filter(s=>s.months[0]<=month&&s.months[1]>=month).length
@@ -863,8 +863,8 @@ function finish(){
     </div>
   </section>
   <div class="tripChoices">
-    ${button('continueTrip',icon('basket')+'<span><strong>Sbírat dál</strong><small>Toulej se lesem a sbírej houby, jak dlouho chceš.</small></span>'+icon('arrow'),'primary')}
-    ${button('month',icon('tree')+'<span><strong>Nová výprava</strong><small>Zkus jiný měsíc a objev, co v lese roste.</small></span>'+icon('arrow'),'primary')}
+    ${button('continueTrip',icon('basket')+'<strong>Sbírat dál</strong>'+icon('arrow'),'primary')}
+    ${button('month',icon('tree')+'<strong>Nová výprava</strong>'+icon('arrow'),'primary')}
     ${homeButton()}
   </div>`,'single',false)
 }

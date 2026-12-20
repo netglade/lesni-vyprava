@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.93
+
+- Po dokončení výpravy můžeš zlatým tlačítkem pokračovat ve sběru nebo tmavě zeleným začít novou výpravu.
+- Ve výběru měsíců zůstaly fajfky u splněných měsíců, počítadlo jsme odstranili.
+
 ## v1.0.92
 
 - Na počítači se v lese rozhlížíš pohybem myši bez držení tlačítka. Esc uvolní kurzor a otevře pauzu.
