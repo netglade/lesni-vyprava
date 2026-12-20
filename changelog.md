@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.79
+
+- Borůvčí, mladé listnáče, trsy trávy a šťavel teď vrhají stíny ve směru ranního slunce.
+- Opravili jsme chybu, kvůli které se ptáci a další lesní zvěř mohli při setkání ztrácet z obrazu.
+
 ## v1.0.78
 
 - Po návratu z lesa do hlavního menu zůstane na mobilu obrázek bez animace, aby Safari kvůli nedostatku paměti hru znovu nenačetlo.

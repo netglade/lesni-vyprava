@@ -315,9 +315,11 @@ export function material(key,uniforms,maps,localWetness=false){
       gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),coverage);
       #include <colorspace_fragment>
     }`})
-  if(!plant||key==='fern'){
+  const groundCasterOnly=key==='grass'||key==='sorrel'
+  if(!plant||key==='fern'||groundCasterOnly){
     mat.userData.sunCaster=plant?'NEEDLE':'SOLID'
     mat.userData.shadowMask=maps[key+'-a']
+    mat.userData.groundCasterOnly=groundCasterOnly
   }
   return mat
 }

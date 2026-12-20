@@ -6,7 +6,8 @@ import {antPath} from '../dist/insect-habitats.js'
 import {mountLandscape,readModels} from '../dist/details.js'
 import {thicket} from '../dist/thicket.js'
 import {planForest} from '../dist/forest.js'
-import {Scene} from '../dist/vendor/three.module.min.js'
+import {Matrix4,Scene} from '../dist/vendor/three.module.min.js'
+import {sunlight} from '../dist/sunlight.js'
 import {regrowth,windfalls} from '../dist/regrowth.js'
 import {footprints} from '../dist/groundcover.js'
 
@@ -16,7 +17,8 @@ const models=readModels(data.buffer.slice(data.byteOffset,data.byteOffset+data.b
 function prepare(base){
   const scene=new Scene(),shade={shadow(){}}
   const {world,layout,sites,seeds,plan}=planForest(base,models)
-  const detail=mountLandscape(scene,world,shade,{},{models,maps:{}},layout)
+  const maps={'grass-a':{},'sorrel-a':{},'fern-a':{}}
+  const detail=mountLandscape(scene,world,shade,{},{models,maps},layout)
   return {scene,detail,sites,seeds,shade,plan}
 }
 
@@ -68,6 +70,48 @@ test('Borůvčí se zahustí uvnitř ostrůvků a výběžky nezakládají dalš
     stems.add(x,z,.066*s)
   }
   detail.dispose()
+})
+
+test('Podrost vrhá jediný stín na zem i mimo dohled hráče a nezatěžuje mapu korun',()=>{
+  const world=generate(5347,9),{scene,detail,plan,shade,seeds}=prepare(world)
+  detail.plantFerns(plan.ferns)
+  const shrubs=thicket(scene,world,shade,{},seeds,plan)
+  detail.move(start,true)
+  const original=scene.children.map(o=>[o,o.material,o.visible])
+  const passes=[]
+  const renderer={
+    capabilities:{maxTextureSize:2048},setRenderTarget(){},clear(){},
+    render(){
+      const counts={}
+      for(const [mesh,mat] of original){
+        if(!mesh.visible||!mesh.count)continue
+        const flags=mat.defines
+        const kind=['SAPLING','BILBERRY','GRASS','SORREL','FERN'].find(k=>flags[k])
+        if(!kind)continue
+        if(flags.PLANT){
+          assert.equal(mesh.material.defines.NEEDLE,1)
+          assert.equal(mesh.material.uniforms.opacityMap.value,mat.uniforms.alphaTex.value)
+        }else{
+          assert.equal(flags.LOW_DETAIL,1)
+          assert.equal(mesh.material.defines.SOLID,1)
+          assert.ok(mesh.instanceMatrix.array[12]||mesh.instanceMatrix.array[14])
+        }
+        counts[kind]=(counts[kind]||0)+mesh.count
+      }
+      passes.push(counts)
+    }
+  }
+  const maps=sunlight(renderer,scene,{sunMatrix:{value:new Matrix4()},crownMatrix:{value:new Matrix4()},
+    sunDepth:{},sunPixel:{},crownDepth:{},crownCover:{}})
+  assert.equal(passes[0].SAPLING,plan.saplings.length)
+  assert.equal(passes[0].BILBERRY,plan.bilberries.length)
+  assert.ok(passes[0].GRASS>0&&passes[0].SORREL>0)
+  assert.deepEqual(passes[1],{FERN:plan.ferns.length})
+  for(const [mesh,mat,visible] of original){
+    assert.equal(mesh.material,mat)
+    assert.equal(mesh.visible,visible)
+  }
+  maps.dispose();detail.dispose();shrubs.dispose()
 })
 
 test('Kapradiny, borůvčí a stromky používají polohy z jednoho plánu bez zásahu do výpravy',()=>{

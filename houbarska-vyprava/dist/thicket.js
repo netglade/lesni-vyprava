@@ -388,6 +388,9 @@ export function thicket(scene,world,shade,uniforms,bands=thicketSeeds(world),pla
   const sections=[]
   for(const {kind,entries,seeds,low,high} of bands){
     const mats=[false,true].map(far=>material(uniforms,low,high,kind,far))
+    // Bake one silhouette per plant, using the simpler leaves and blades.
+    mats[1].userData.sunCaster='SOLID'
+    mats[1].userData.groundCasterOnly=true
     const tall=kind==='sapling'
     const groups=kind==='grass'?entries:distribute(entries,tall?plan.saplings:plan.bilberries,(variant,p)=>{
       shade.shadow(p.x,p.z,p.s*(tall?.61:.29),tall?.48:.36)
@@ -397,6 +400,9 @@ export function thicket(scene,world,shade,uniforms,bands=thicketSeeds(world),pla
       const seed=seeds[index]
       for(const far of [false,true]){
         const mesh=new T.InstancedMesh(shoots(kind,seed,far,world.month),mats[+far],plants.length)
+        // The first sun pass precedes move(), which later reuses this buffer
+        // for the subset in view. No second set of shadow instances is needed.
+        if(far)for(let i=0;i<plants.length;i++)mesh.setMatrixAt(i,plants[i].base)
         mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
         mesh.frustumCulled=false;scene.add(mesh)
         // Cover the full blend and the half-metre CPU update margin.

@@ -84,6 +84,9 @@ export function sunlight(renderer,scene,uniforms){
   const crown=new T.WebGLRenderTarget(side,side,{depthTexture:upper,generateMipmaps:true,minFilter:T.LinearMipMapLinearFilter,format:T.RedFormat})
   uniforms.crownCover.value=crown.texture
   tall.value=true
+  // Low plants cannot shade the canopy. Restore their original visibility
+  // with the other casters after the second pass.
+  for(const [o,original] of swaps)if(original.userData.groundCasterOnly)o.visible=false
   for(const mat of mats.values())mat.colorWrite=true
   ctr.y=10.4
   eye.position.copy(ctr).addScaledVector(direction,92)
@@ -105,7 +108,7 @@ uniform float sunPixel;
 uniform vec3 sunVector;
 const float shadowSpan=${(far-near).toFixed(1)};
 // Fade each shadow comparison individually before filtering the silhouette.
-vec4 visibility(vec4 z,float limit,vec3 p,float depth){
+vec4 sunVisibility(vec4 z,float limit,vec3 p,float depth){
   vec4 lit=step(vec4(limit),z);
   if(all(greaterThanEqual(z,vec4(limit))))return lit;
   vec4 travel=shadowSpan*(depth-z);
@@ -136,7 +139,7 @@ vec4 shadowRow(vec2 uv,float z,vec3 p,float depth){
   vec2 h=vec2(sunPixel,0.);
   vec4 row=vec4(textureLod(sunDepth,uv-h,0.).r,textureLod(sunDepth,uv,0.).r,
                 textureLod(sunDepth,uv+h,0.).r,textureLod(sunDepth,uv+2.*h,0.).r);
-  return longShadow(row,visibility(row,z,p,depth),depth);
+  return longShadow(row,sunVisibility(row,z,p,depth),depth);
 }
 #endif
 float sunlightAt(vec3 p,vec3 n){
@@ -161,7 +164,7 @@ float sunlightAt(vec3 p,vec3 n){
   #else
     vec4 depths=vec4(texture2D(sunDepth,uv0).r,texture2D(sunDepth,uv0+h.xy).r,
                      texture2D(sunDepth,uv0+h.yx).r,texture2D(sunDepth,uv0+h.xx).r);
-    vec4 v=visibility(depths,z,p,s.z);
+    vec4 v=sunVisibility(depths,z,p,s.z);
     float base=mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
     #if defined(GROUND) && !defined(MODEL_STUDIO)
       float range=distance(p,cameraPosition);
@@ -170,7 +173,7 @@ float sunlightAt(vec3 p,vec3 n){
         vec4 middle=longShadow(depths,v,s.z);
         vec4 edges=vec4(textureLod(sunDepth,uv0-h.xy,0.).r,textureLod(sunDepth,uv0+2.*h.xy,0.).r,
                         textureLod(sunDepth,uv0-h.xy+h.yx,0.).r,textureLod(sunDepth,uv0+2.*h.xy+h.yx,0.).r);
-        vec4 sides=longShadow(edges,visibility(edges,z,p,s.z),s.z);
+        vec4 sides=longShadow(edges,sunVisibility(edges,z,p,s.z),s.z);
         vec4 top=shadowRow(uv0-h.yx,z,p,s.z);
         vec4 bottom=shadowRow(uv0+2.*h.yx,z,p,s.z);
         vec4 wx=shadowWeights(f.x),wy=shadowWeights(f.y);

@@ -32,6 +32,11 @@ test('Srnka, zajíc a pták překonají volný průsek, při focení zůstanou v
     assert.ok(duration>1&&duration<5)
     const animal=scene.children[0].children.find(node=>node.visible)
     if(kind!=='bird')assert.equal(animal.name,kind)
+    // The shared sunlight functions and the animal fade uniform share a
+    // GLSL namespace. A name collision prevents the whole coat from linking.
+    const coat=animal.getObjectByProperty('isMesh',true).material
+    assert.match(coat.fragmentShader,/uniform float visibility;/)
+    assert.doesNotMatch(coat.fragmentShader,/\bvisibility\s*\(/)
     const start=animal.position.clone()
     const frame=duration/121
     for(let i=0;i<=120;i++){
