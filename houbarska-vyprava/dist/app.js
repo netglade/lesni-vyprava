@@ -74,7 +74,6 @@ function tell(message,ms=3200){
 function resetInputs(){
   keys.clear();route=null;stick.x=stick.y=0;drag=movingTouch=null
   $('#joystick div').style.transform=''
-  canvas.classList.remove('dragging')
 }
 function close(){
   clearBasket()
@@ -339,7 +338,7 @@ function crouch(){duck=!duck;player.knife=duck;$('#duck').classList.toggle('acti
 canvas.addEventListener('pointerdown',e=>{
   if(!running||drag||e.button!==0)return
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,fromX:e.clientX,fromY:e.clientY}
-  canvas.setPointerCapture(e.pointerId);canvas.classList.add('dragging')
+  canvas.setPointerCapture(e.pointerId)
 })
 canvas.addEventListener('pointermove',e=>{
   if(!running||e.pointerId!==drag?.id)return
@@ -352,9 +351,11 @@ canvas.addEventListener('pointermove',e=>{
 canvas.addEventListener('pointerup',e=>{
   if(!running||drag?.id!==e.pointerId)return
   const tap=Math.hypot(e.clientX-drag.fromX,e.clientY-drag.fromY)<6
-  drag=null;canvas.classList.remove('dragging')
+  drag=null
   if(!tap)return
   if(player.photo){photoMode(false);return}
+  // The reticle is the only pointer visible over the forest with a mouse.
+  if(e.pointerType==='mouse'&&focus&&focus!==sign){act(focus);return}
   const bounds=canvas.getBoundingClientRect()
   const target=view.target((e.clientX-bounds.left)/bounds.width*2-1,1-(e.clientY-bounds.top)/bounds.height*2,8)
   if(!target)return

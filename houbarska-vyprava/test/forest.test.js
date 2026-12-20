@@ -10,9 +10,9 @@ import {walkPath,obstacles,clearLine} from '../dist/walk.js'
 import {sign,distance,collectible} from '../dist/ecology.js'
 import {horizon} from '../dist/horizon.js'
 import {landscape,readModels} from '../dist/details.js'
-import {Scene,PerspectiveCamera} from '../dist/vendor/three.module.min.js'
+import {Scene,PerspectiveCamera,Mesh,PlaneGeometry} from '../dist/vendor/three.module.min.js'
 
-test('Zaměřovač vyžaduje viditelný povrch houby a nevybírá blízké prázdné pixely',()=>{
+test('Zaměřovač respektuje viditelnost, dosah a okraj zvětšené oblasti houby',()=>{
   const scene=new Scene(),camera=new PerspectiveCamera(65,1,.028,96)
   const f=generate(661,9).finds[0]
   const stand=orchard(scene,{finds:[f]},random(192))
@@ -30,7 +30,7 @@ test('Zaměřovač vyžaduje viditelný povrch houby a nevybírá blízké práz
   visible=false
   assert.equal(picker.at(),null)
   visible=true
-  // Bisect the silhouette, then move one physical pixel across its edge.
+  // Bisect the expanded silhouette, then move one pixel beyond it.
   let hit=0,miss=.5
   for(let i=0;i<12;i++){
     const x=(hit+miss)*.5
@@ -48,6 +48,57 @@ test('Zaměřovač vyžaduje viditelný povrch houby a nevybírá blízké práz
   f.taken=true
   assert.equal(picker.at(0,0,8),null)
   stand.dispose()
+})
+
+test('Oblast zásahu je dvakrát širší i vyšší a kontroluje viditelnost na skutečném povrchu',()=>{
+  const camera=new PerspectiveCamera(90,2,.028,96)
+  const mesh=new Mesh(new PlaneGeometry(.4,.4))
+  mesh.geometry.computeBoundingBox()
+  const f={x:0,z:-2}
+  let visible=true,probe
+  const picker=sight([{f,root:mesh,model:{visible:true,children:[mesh]}}],camera,(u,v,d)=>{
+    probe={u,v,d}
+    return visible
+  })
+  for(const z of [-2,-3]){
+    f.z=mesh.position.z=z
+    mesh.updateMatrixWorld()
+    const height=.2/-z,width=height/camera.aspect
+    assert.equal(picker.at(1.9*width,0),f)
+    assert.ok(Math.abs(probe.u-(.5+.95*width/2))<1e-6)
+    assert.equal(probe.d,-z)
+    assert.equal(picker.at(0,1.9*height),f)
+    assert.equal(picker.at(2.1*width,0),null)
+    assert.equal(picker.at(0,2.1*height),null)
+    visible=false
+    assert.equal(picker.at(1.5*width,0),null)
+    visible=true
+  }
+  mesh.geometry.dispose()
+})
+
+test('Přímý zásah má přednost a při překryvu okrajů vyhraje bližší střed',()=>{
+  const camera=new PerspectiveCamera(90,1,.028,96)
+  const geometry=new PlaneGeometry(.4,.4)
+  geometry.computeBoundingBox()
+  function item(x){
+    const mesh=new Mesh(geometry)
+    mesh.position.set(x,0,-2);mesh.updateMatrixWorld()
+    return {f:{x,z:-2},root:mesh,model:{visible:true,children:[mesh]}}
+  }
+  const left=item(0),right=item(.5)
+  for(const items of [[left,right],[right,left]]){
+    const picker=sight(items,camera,()=>true)
+    assert.equal(picker.at(.09),left.f)
+    assert.equal(picker.at(.11),left.f)
+    assert.equal(picker.at(.14),right.f)
+    assert.equal(picker.at(.17),right.f)
+  }
+  // The left centre is closer, but the wider right cap is hit directly.
+  right.root.scale.x=1.5
+  right.root.updateMatrixWorld()
+  assert.equal(sight([left,right],camera,()=>true).at(.11),right.f)
+  geometry.dispose()
 })
 
 test('Okruh, nízké porosty a původní uložené nálezy zůstávají na svém místě',()=>{

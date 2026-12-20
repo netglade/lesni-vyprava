@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.80
+
+- V lese se kurzor myši skryje. Když se bílá tečka změní v kroužek, kliknutím si houbu prohlédneš.
+- Při míření i klepnutí máš kolem houby víc místa. Oblast zásahu je dvakrát širší i vyšší než houba na obrazovce.
+
 ## v1.0.79
 
 - Borůvčí, mladé listnáče, trsy trávy a šťavel teď vrhají stíny ve směru ranního slunce.
