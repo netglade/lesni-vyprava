@@ -57,7 +57,8 @@ test('Vítr sleduje koruny i po pauze a mezi poryvy se neopakuje',()=>{
   assert.equal(first.buffer.path,'./art/wind.mp3')
   assert.ok(Math.abs(first.offset-3.87)<1e-6)
   assert.equal(first.playbackRate.value,1)
-  assert.equal(first.next.gain.value*.55,1)
+  const fullGust=first.next.gain.value*.55
+  assert.ok(Math.abs(20*Math.log10(fullGust)+6)<1e-6)
   assert.ok(!first.loop)
   quietForest() // The title keeps the wind while silencing local sounds.
   ctx.currentTime=.1
@@ -83,7 +84,7 @@ test('Vítr sleduje koruny i po pauze a mezi poryvy se neopakuje',()=>{
   setWind(start+duration/2)
   assert.ok(Math.abs(latest().offset-4.8)<1e-6)
   assert.equal(latest().playbackRate.value,5.6/duration)
-  assert.ok(Math.abs(latest().next.gain.value*.55-peak)<1e-6)
+  assert.ok(Math.abs(latest().next.gain.value*.55-fullGust*peak)<1e-6)
   sound(false)
   assert.ok(latest().stopped)
   setWind(start+duration/2)

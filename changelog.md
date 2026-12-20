@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.107
+
+- Vítr v korunách je tišší, takže lépe uslyšíš ptáky i další zvuky lesa.
+
 ## v1.0.106
 
 - Chůze a rozhlížení po lese jsou plynulejší i v hustém porostu. Při focení a sběru hub zůstávají stromy i lesní půda v plném detailu.
