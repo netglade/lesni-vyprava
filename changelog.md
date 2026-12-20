@@ -1,5 +1,11 @@
 # Novinky v Lesní výpravě
 
+## v1.0.92
+
+- Na počítači se v lese rozhlížíš pohybem myši bez držení tlačítka. Esc uvolní kurzor a otevře pauzu.
+- Mezerníkem spustíš nebo zastavíš chůzi podle zlaté šipky.
+- Po splnění výpravy můžeš pokračovat ve sběru nebo zkusit jiný měsíc. Obě možnosti najdeš přímo u výsledků.
+
 ## v1.0.91
 
 - Po splnění výpravy se tlačítkem „Sbírat dál“ vrátíš do stejného lesa se svým košíkem. Sbírat můžeš, jak dlouho chceš.

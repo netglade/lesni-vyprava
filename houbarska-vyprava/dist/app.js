@@ -1,5 +1,6 @@
 import {livingTitle} from './title.js'
 import {mobile} from './mobile.js'
+import {mouseLock,lookAround} from './mouse.js'
 import {record,checkpoint,gameOrigin,testMode} from './events.js'
 import {reach} from './aim.js'
 import {finishTrip,continueTrip} from './progress.js'
@@ -76,13 +77,34 @@ function resetInputs(){
   keys.clear();route=null;stick.x=stick.y=0;drag=movingTouch=null
   $('#joystick div').style.transform=''
 }
-function close(){
+let usingMouse=matchMedia('(pointer:fine)').matches
+document.addEventListener('pointerdown',e=>{
+  usingMouse=e.pointerType==='mouse'
+  if(!usingMouse)mouse.release()
+},true)
+const mouse=mouseLock(canvas,()=>{
+  if(actionTime)completePick()
+  if(running)pause()
+},mouseHint)
+function mouseHint(){
+  if(running&&usingMouse&&canvas.requestPointerLock&&!mouse.locked()){
+    tell('Rozhlížej se tažením nebo šipkami. Kliknutím do lesa zkusíš myš znovu zamknout.',4500)
+  }
+}
+function lockMouse(){
+  if(usingMouse)mouse.request()
+}
+function close(relock=true){
   clearBasket()
   page='';updateViewer=()=>{}
   modal.close();sheet.replaceChildren();resetInputs()
-  if(!forest.hidden && !trip.done){running=true;previous=performance.now();activity()}
+  if(!forest.hidden && !trip.done){
+    running=true;previous=performance.now();activity()
+    if(relock)lockMouse()
+  }
 }
 function goHome(){
+  mouse.release()
   objective.hidden=true
   save();running=false;forest.hidden=true;home.hidden=false
   close();title.enter();updateButtons();$('#notice').hidden=true
@@ -101,6 +123,8 @@ async function begin(resume,month=9){
   title.showPoster(loading.querySelector('img'))
   home.hidden=forest.hidden=true
   loading.hidden=false
+  // Use the start gesture before loading the forest consumes user activation.
+  lockMouse()
   objective.hidden=!!resume
   $('#notice').hidden=true
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
@@ -125,11 +149,13 @@ async function begin(resume,month=9){
     updateScore()
     render(0)
     loading.hidden=true;running=true;previous=performance.now()
+    mouseHint()
     activity()
     if(resume)record('expedition_resumed',{source:'save'})
     else record('expedition_started',{month,repeat:!!saved||history.trips>0})
     save()
   }catch(e){
+    mouse.release()
     objective.hidden=true
     record('forest_load_failed')
     view?.dispose();view=null
@@ -146,7 +172,7 @@ function updateScore(){
   $('#score').textContent=basketCount()
   if(returnDue())guide=sign
 }
-const action=$('#action'),reticle=$('#reticle'),waypoint=$('#waypoint'),pack=$('#loadpack')
+const action=$('#action'),reticle=$('#reticle'),waypoint=$('#waypoint'),walkKey=$('#waypoint kbd'),pack=$('#loadpack')
 function projectAction(){
   const atSign=trip.basket.length>=GOAL&&distance(sign,player)<finishRadius&&(!trip.continuing||!guide||guide===sign)
   const selected=player.photo?null:view.target()??(atSign?sign:null)
@@ -171,6 +197,7 @@ function updateNav(){
   if(pack.hidden===showScore)pack.hidden=!showScore
   if(waypoint.hidden===showGuide)waypoint.hidden=!showGuide
   if(waypoint.hidden)return
+  if(walkKey.hidden===mouse.locked())walkKey.hidden=!walkKey.hidden
   const homeward=guide===sign
   const label=homeward?'Zpět k rozcestníku':'Nález · '+Math.round(distance(player,guide))+' m'
   const text=route?'Zastavit':label
@@ -342,13 +369,25 @@ function snapshot(){
   },'image/png')
 }
 function crouch(){duck=!duck;player.knife=duck;$('#duck').classList.toggle('active',duck)}
+canvas.addEventListener('mousemove',e=>{
+  if(!running||!mouse.locked()||(!e.movementX&&!e.movementY))return
+  activity()
+  route=null
+  lookAround(player,e.movementX,e.movementY)
+})
+canvas.addEventListener('click',e=>{
+  if(!running||!mouse.locked()||e.button!==0)return
+  if(player.photo){photoMode(false);return}
+  if(focus)act()
+  else approach(view.target(0,0,8))
+})
 canvas.addEventListener('pointerdown',e=>{
-  if(!running||drag||e.button!==0)return
+  if(!running||drag||e.button!==0||mouse.locked())return
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,fromX:e.clientX,fromY:e.clientY}
   canvas.setPointerCapture(e.pointerId)
 })
 canvas.addEventListener('pointermove',e=>{
-  if(!running||e.pointerId!==drag?.id)return
+  if(!running||e.pointerId!==drag?.id||mouse.locked())return
   activity()
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
   player.yaw-=dx*(e.pointerType==='touch'?.0061:.0048)/(player.zoom||1)
@@ -359,16 +398,24 @@ canvas.addEventListener('pointerup',e=>{
   if(!running||drag?.id!==e.pointerId)return
   const tap=Math.hypot(e.clientX-drag.fromX,e.clientY-drag.fromY)<6
   drag=null
-  if(!tap)return
+  if(!tap||mouse.locked())return
   if(player.photo){photoMode(false);return}
   // The reticle is the only pointer visible over the forest with a mouse.
   if(e.pointerType==='mouse'&&focus&&focus!==sign){act(focus);return}
   const bounds=canvas.getBoundingClientRect()
   const target=view.target((e.clientX-bounds.left)/bounds.width*2-1,1-(e.clientY-bounds.top)/bounds.height*2,8)
+  if(!target&&e.pointerType==='mouse'&&canvas.requestPointerLock){
+    $('#notice').hidden=true
+    lockMouse()
+    return
+  }
+  approach(target)
+})
+function approach(target){
   if(!target)return
   if(distance(target,player)>reach){guide=target;walkTo(target);return}
   act(target)
-})
+}
 canvas.addEventListener('pointercancel',resetInputs)
 const joystick=$('#joystick')
 function moveStick(e){
@@ -416,6 +463,7 @@ window.addEventListener('keydown',e=>{
     if(e.code==='KeyC')crouch()
     return
   }
+  if(e.code==='Space'&&guide){e.preventDefault();walkTo(guide);return}
   const choice=gameShortcuts[e.code]
   if(choice){e.preventDefault();dispatch(choice)}
 })
@@ -481,6 +529,7 @@ function show(name,content,size='',canClose=true){
   clearBasket()
   if(running)save()
   running=false;resetInputs();resolution.clear();page=name;updateViewer=()=>{}
+  mouse.release()
   $('#notice').hidden=true
   modal.className=journalPages.has(name)?'journal '+size:'trail '+size
   modal.dataset.page=name
@@ -526,6 +575,7 @@ function help(){
   show('help',`<div class="padded">
     ${over('Průvodce výpravou')}${heading('Jak hrát')}
     <p>Nasbírej aspoň šest jedlých hub a vrať se k rozcestníku U Tří smrků. I po splnění výpravy můžeš sbírat dál, jak dlouho chceš.</p>
+    ${mobile?'':'<p>V lese se rozhlížej pohybem myši. Namiř tečku na houbu a klikni levým tlačítkem. Esc uvolní myš a otevře pauzu. Mezerníkem spustíš nebo zastavíš chůzi podle šipky.</p>'}
     <div class="keys">
       <div><kbd>WASD</kbd> Chůze</div><div><kbd>E</kbd> Prozkoumat</div>
       <div><kbd>Shift</kbd> Zrychlit</div><div><kbd>C</kbd> Dřep</div>
@@ -721,6 +771,7 @@ function pick(){
   if(!chosen||chosen.taken||!collectible(chosen)||!(chosen.index in trip.answers))return
   if(actionTime)return
   modal.close();sheet.replaceChildren();page='';updateViewer=()=>{};resetInputs()
+  lockMouse()
   forest.classList.add('picking')
   view.beginPick(chosen,player)
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -736,7 +787,7 @@ function completePick(){
   record('mushroom_picked',{species:chosen.id,weight_g:chosen.weight,count:trip.basket.length,...checkpoint(trip)})
   if(guide===chosen)guide=null
   scoreUntil=clock+2
-  updateScore();save();close();render(0)
+  updateScore();save();close(false);mouseHint();render(0)
 }
 function basket(){
   record('feature_used',{feature:'basket'})
@@ -810,13 +861,12 @@ function finish(){
       <span>Nejlepší košík <b>${weight(history.record)}</b></span>
       <span>Hotové výpravy <b>${history.trips}</b></span>
     </div>
-    <p class="continueHint">Košík ti zůstává. V tomhle lese můžeš sbírat, jak dlouho chceš.</p>
-    <div class="row decisions">
-      ${button('continueTrip',icon('basket')+'Sbírat dál','primary')}
-      ${button('month',icon('tree')+'Nová výprava','textBtn')}
-      ${homeButton()}
-    </div>
-  </section>`,'single',false)
+  </section>
+  <div class="tripChoices">
+    ${button('continueTrip',icon('basket')+'<span><strong>Sbírat dál</strong><small>Toulej se lesem a sbírej houby, jak dlouho chceš.</small></span>'+icon('arrow'),'primary')}
+    ${button('month',icon('tree')+'<span><strong>Nová výprava</strong><small>Zkus jiný měsíc a objev, co v lese roste.</small></span>'+icon('arrow'),'primary')}
+    ${homeButton()}
+  </div>`,'single',false)
 }
 function more(action,value){
   switch(action){

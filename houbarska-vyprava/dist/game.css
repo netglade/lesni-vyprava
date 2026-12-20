@@ -257,14 +257,15 @@ dialog.trail.paired::backdrop{backdrop-filter:blur(3px);-webkit-backdrop-filter:
 .results{margin-top:1.2em}
 .results span{display:flex;align-items:center;gap:.8em;border-bottom:1px solid var(--rule);padding:.6em 0}
 .results b{margin-left:auto;white-space:nowrap}
-.continueHint{margin-top:1.35em;max-width:27em;line-height:1.42;text-wrap:balance}
-[data-page=finish] .decisions{margin-top:1em;gap:.45em 1.25em}
-[data-page=finish] .textBtn{font-size:.88em}
-[data-page=finish] .primary{padding-inline:1.15em}
-@media(max-width:600px){
-  [data-page=finish] .primary{width:100%}
-  [data-page=finish] .decisions{justify-content:space-between;column-gap:.6em}
-}
+[data-page=finish] #sheet{grid-template-columns:1.15fr 1fr;gap:7vw}
+.tripChoices{display:grid;grid-template-rows:1fr 1fr auto;gap:1em;margin-top:4em;max-width:27em}
+.tripChoices .primary{display:grid;grid-template-columns:auto 1fr auto;gap:1em;padding:1.15em;text-align:left}
+.tripChoices .primary[data-do=month]{background:#bfe2b5}
+.tripChoices .primary[data-do=month]:hover{background:#d7f3cc}
+.tripChoices .primary svg:first-child{width:1.85em;height:1.85em}
+.tripChoices strong{display:block;font:620 1.5em/1.2 Fraunces,Georgia,serif;letter-spacing:-.03em}
+.tripChoices small{display:block;font-size:.94em;font-weight:650;margin-top:.2em;text-wrap:balance}
+.tripChoices .textBtn{justify-self:center;text-shadow:0 1px 5px #08130b}
 .trail .padded{max-width:42em;padding:8dvh 0}
 .trail.medium::backdrop,.trail.narrow::backdrop{background:linear-gradient(90deg,#03170ef5,#07190feb 50%,#07190f80)}
 .padded>.primary,.padded>.textBtn{margin-top:1.2em}
@@ -327,7 +328,7 @@ dialog.journal{width:min(90vw,1230px);height:min(84dvh,760px);max-width:none;max
 .legend span:nth-child(3):before{background:#ec942e}
 @media(max-height:610px){
  [data-page=pause] .trailText,[data-page=finish] .trailText{padding-block:1.4em}
- :is([data-page=pause],[data-page=inspect]) :is(.decisions,.menuList,.menuLinks),[data-page=finish] :is(.results,.decisions){margin-top:.67em}
+ :is([data-page=pause],[data-page=inspect]) :is(.decisions,.menuList,.menuLinks),[data-page=finish] .results{margin-top:.67em}
  [data-page=pause] .menuList button{padding:.44em 0;min-height:42px}
  .results span{padding:.42em 0}
 }
@@ -349,14 +350,25 @@ dialog.journal{width:min(90vw,1230px);height:min(84dvh,760px);max-width:none;max
  .journal h2{font-size:1.7rem}
  .journal .flip{bottom:.6em}
  dialog[data-page=finish]::backdrop{background:#03180dc9}
- [data-page=finish] .trailText{display:grid;grid-template-columns:1fr 1.18fr;column-gap:5vw;width:100%;padding-block:.75em}
- [data-page=finish] .results{grid-column:2;grid-row:1/6;margin:0;align-self:center;font-size:.9em}
- [data-page=finish] .continueHint{margin-top:.7em;font-size:.9em}
- [data-page=finish] .primary{width:100%}
- [data-page=finish] .decisions{gap:0 .9em;justify-content:space-between}
+ [data-page=finish] #sheet{gap:4vw;grid-template-columns:1fr 1fr}
+ [data-page=finish] .trailText{padding-block:.65em}
+ [data-page=finish] .results{font-size:.88em}
+ [data-page=finish] .meta{margin-top:.32em}
  [data-page=month] .padded{padding-block:.75em}
  [data-page=month] .monthGrid{grid-template-columns:repeat(3,1fr);max-width:34em;margin:.65em 0}
  [data-page=month] .monthGrid label{padding:.44em}
+}
+@media(max-width:900px),(max-aspect-ratio:4/5){
+ .tripChoices{margin-top:0;gap:.65em}
+ .tripChoices .primary{padding:.8em;gap:.7em}
+ .tripChoices .primary svg:first-child{width:1.5em;height:1.5em}
+ .tripChoices strong{font-size:1.24em}
+ .tripChoices small{font-size:.86em;margin-top:.1em}
+}
+@media(max-width:650px) and (orientation:landscape){
+ [data-page=finish] h2{font-size:1.65rem}
+ .tripChoices .primary{grid-template-columns:auto 1fr}
+ .tripChoices .primary svg:last-child{display:none}
 }
 @media(max-width:900px){
  .trail.paired #sheet{grid-template-columns:49% 51%}
@@ -371,6 +383,10 @@ dialog.journal{width:min(90vw,1230px);height:min(84dvh,760px);max-width:none;max
  .trail.paired::backdrop{background:linear-gradient(0deg,#05180ffb 6%,#071e14cf 48%,#18260f30 89%)}
  .trail.single::backdrop,.trail.medium::backdrop,.trail.narrow::backdrop{background:#03180dc9}
  .trailText{padding:3.6em 0 1.6em;width:100%}
+ [data-page=finish] #sheet{gap:1.1em;padding-block:1em}
+ [data-page=finish] .trailText{padding:0}
+ [data-page=finish] .results span{padding:.46em 0}
+ .tripChoices{width:100%;max-width:none}
  .paired .trailText{padding:0;flex:none}
  .trail h2{font-size:clamp(1.95rem,7.75vw,3.2rem)}
  .trail .eyebrow{font-size:.77em;margin-bottom:.6em}
@@ -464,6 +480,10 @@ dialog.journal{width:min(90vw,1230px);height:min(84dvh,760px);max-width:none;max
  .journal:is([data-page=atlas],[data-page=detail]) .dismiss{width:32px;height:32px;min-height:32px;top:.3em;right:.25em}
 }
 @media(max-height:625px) and (orientation:portrait){
+ [data-page=finish] #sheet{gap:.7em;padding-block:.65em}
+ [data-page=finish] .results span{padding:.32em 0}
+ .tripChoices{gap:.45em}
+ .tripChoices .primary{padding-block:.65em}
  .trail[data-page=inspect] #sheet{padding-block:1em .7em}
  .trail[data-page=inspect] .model{min-height:180px}
  .trail[data-page=inspect] :is(.meta,.comparison,#clue){margin-top:.5em}
