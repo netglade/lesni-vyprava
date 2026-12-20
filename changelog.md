@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.96
+
+- Houby, listí a jehličí se při chůzi připravují na pozadí s předstihem podle směru pohybu a zvolené trasy.
+- Po návratu do uložené výpravy je okolí připravené už při prvním pohledu do lesa.
+
 ## v1.0.95
 
 - Souběžné úpravy hry teď připravujeme odděleně, aby se rozpracované změny nemíchaly.

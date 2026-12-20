@@ -11,6 +11,7 @@ import {forestFloor} from './litter-field.js'
 import {spray} from './foliage.js'
 import {debris} from './debris.js'
 import {forestDuff} from './duff.js'
+import {geometryStream} from './geometry-stream.js'
 import {mossBeds} from './epiphytes.js'
 import {rhizosphere} from './roots.js'
 import {brackets} from './brackets.js'
@@ -355,7 +356,7 @@ export function planForest(base,models,rnd=random(base.seed+336)){
   return {world:{...base,finds},layout,fungi,seeds,sites,plan,fronds}
 }
 
-export async function makeForest(canvas,baseWorld){
+export async function makeForest(canvas,baseWorld,origin=start){
   const [[leaves,moss,surface,bark,barkN,ground,groundN,gloves,glovesN,shoots,fibreMap],library,hands]=await Promise.all([textures(),scans(),handData()])
   const {maps}=library
   if(!renderer)renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
@@ -409,7 +410,7 @@ export async function makeForest(canvas,baseWorld){
     }
   }
   const matsMoss=mossBeds(scene,uniforms,library,world.seed),site=rhizosphere(world,matsMoss)
-  const duff=forestDuff(scene,world,uniforms,beds)
+  const duff=forestDuff(scene,world,uniforms,beds,true)
   Object.assign(mats.ground.uniforms,duff.contact)
   mats.ground.defines.FLOOR_CONTACT=1
   // Soil displacement and contact shadows bring the ground to 17 samplers.
@@ -449,6 +450,10 @@ export async function makeForest(canvas,baseWorld){
   const shelves=fungi.mesh(scene,uniforms)
   sticks(world,group,shade,null,duff);litter(scene,world,uniforms)
   flush()
+  // All obstacles are known now. Overlap the first neighbourhood with the
+  // remaining forest bake and wait for it before showing even a saved game.
+  const fruit=orchard(scene,world,random(world.seed^941328),uniforms,true)
+  const stream=geometryStream(fruit,duff,origin)
   beds.shelter(sites)
   for(const s of sites)if(s.kind==='nest')shade.shadow(s.x,s.z,.63,.64)
   deadwood(scene,world,objects,matsMoss,shade,uniforms,maps,plan,sites)
@@ -491,7 +496,6 @@ export async function makeForest(canvas,baseWorld){
   scene.add(new T.HemisphereLight(0xf3f7ff,0x857754,.95))
   const sun=new T.DirectionalLight(0xffe5bf,1.81);sun.position.copy(direction);scene.add(sun)
   const spores=pollen(scene,rnd)
-  const fruit=orchard(scene,world,random(world.seed^941328),uniforms)
   mats.ground.defines.ROOT_CONTACTS=fruit.contacts.roots.value.length
   Object.assign(mats.ground.uniforms,fruit.contacts)
   const cover=localCover(scene,world,uniforms,true)
@@ -523,6 +527,7 @@ export async function makeForest(canvas,baseWorld){
     renderer.setPixelRatio(density);renderer.setSize(w,h,false)
     camera.aspect=w/h;camera.fov=w<h?74:67;camera.updateProjectionMatrix()
   }
+  await stream.ready
   const selector=sight(fruit.items,camera,lens.unobscured)
   return {
     world,obstacles:objects.obstacles,walk:footsteps(world,fronds),
@@ -531,7 +536,7 @@ export async function makeForest(canvas,baseWorld){
     endPick(){if(harvest){objects.closeTo(camera.position);harvest.end();
       thumbPad.set(0,-100,0);thumbJoint.copy(thumbPad)
       contact.clear();shadows.off();harvest=null;camera.fov=w<h?74:67;camera.updateProjectionMatrix()}},
-    render(player,time,quality,progress=0,wind=windAt(time)){
+    render(player,time,quality,progress=0,wind=windAt(time),route){
       resize(player.photo?Math.max(1,quality):quality)
       uniforms.steady.value=!player.photo&&!harvest
       const {x,y,z,yaw,pitch}=player
@@ -548,6 +553,7 @@ export async function makeForest(canvas,baseWorld){
       uniforms.focusEye.value.copy(camera.position)
       for(const m of shelves)m.visible=m.geometry.boundingBox.distanceToPoint(camera.position)<21.5
       cover.move(player);objects.move(player,false,visible,!!harvest);scrub.move(player,false,visible)
+      stream.move(player,route)
       matsMoss.move(player);duff.move(player);cones.move(player)
       for(const m of groundChunks){
         const {leafSplit,drawDistance}=m.userData
@@ -591,6 +597,7 @@ export async function makeForest(canvas,baseWorld){
     target:selector.at,
     aimAt:selector.aimAt,
     dispose(){
+      stream.dispose()
       ambience.stop()
       soil.dispose();marker.dispose();duff.dispose();soilGrid.dispose();cones.dispose();matsMoss.dispose();animals.dispose();bugs.dispose();fruit.dispose()
       const mats=new Set()

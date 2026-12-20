@@ -1,6 +1,17 @@
 import {forestLight} from './light.js'
 import {BufferAttribute} from './vendor/three.module.min.js'
 
+// Encode the height in tenths of a millimetre. Zero outside the stipe
+// keeps cut faces clean, including when a saved find is reloaded.
+export function stemSoil(g,f,{wet=.5,moss=0}={}){
+  const [start,end]=g.userData.stipe
+  const a=new Uint16Array(4*g.attributes.position.count)
+  const falloff=Math.round(10000*Math.min(.062,.014+.28*g.userData.stipeHeight))
+  const soil=[falloff,f.variant%1731,Math.round(wet*1000),Math.round(moss*1000)]
+  for(let i=start;i<end;i++)a.set(soil,4*i)
+  g.setAttribute('stemSoil',new BufferAttribute(a,4))
+}
+
 // One set of materials per forest, shared by every live specimen and cut foot.
 // Keep the atlas and basket independent of the forest's shadow textures.
 export function forestFinish(light){
@@ -78,16 +89,8 @@ export function forestFinish(light){
     return m
   }
   return {
-    apply(mesh,f,{wet=.5,moss=0}={}){
-      const g=mesh.geometry, [start,end]=g.userData.stipe
-      // Encode the height in tenths of a millimetre. Zero outside the stipe
-      // keeps the flat cut faces clean, including when a saved find is reloaded.
-      const a=new Uint16Array(4*g.attributes.position.count)
-      const seed=f.variant%1731
-      const falloff=Math.round(10000*Math.min(.062,.014+.28*g.userData.stipeHeight))
-      const soil=[falloff,seed,Math.round(wet*1000),Math.round(moss*1000)]
-      for(let i=start;i<end;i++)a.set(soil,4*i)
-      g.setAttribute('stemSoil',new BufferAttribute(a,4))
+    apply(mesh,f,site){
+      if(!mesh.geometry.attributes.stemSoil)stemSoil(mesh.geometry,f,site)
       mesh.material=Array.isArray(mesh.material)?mesh.material.map(finish):finish(mesh.material)
     },
     dispose(){

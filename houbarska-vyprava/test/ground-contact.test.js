@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from '../dist/vendor/three.module.min.js'
 import {terrainSurface,generate,random} from '../dist/ecology.js'
-import {contactMap,contactTrace} from '../dist/ground-contact.js'
+import {contactMap,contactTrace,contactPatch} from '../dist/ground-contact.js'
 import {forestDuff} from '../dist/duff.js'
 import {orchard} from '../dist/fruit.js'
 import {sunProfile} from '../dist/fruit-shadow.js'
@@ -19,7 +19,7 @@ test('Průnik se svahem drží členitý okraj i po posunu lokální mapy',()=>{
     const p=new T.Vector3(x,ground(x,z)+.005,z).applyMatrix4(inverse)
     assert.ok(Math.min(Math.abs(Math.abs(p.x)-.4),Math.abs(Math.abs(p.z)-.18))<1e-5)
   }
-  const map=contactMap(),tiles=[[{edge,key:'block'}]]
+  const map=contactMap(),tiles=[{patches:[contactPatch({edge,key:'block'})]}]
   const {seams,seamCentre}=map.uniforms
   function read(x,z){
     const {width,data}=seams.value.image
@@ -42,12 +42,32 @@ test('Průnik se svahem drží členitý okraj i po posunu lokální mapy',()=>{
 test('Kámen má užší kontaktní stín než pařez, přímo u hrany zůstává ukotvený',()=>{
   const map=contactMap(),{data,width}=map.uniforms.seams.value.image
   const edge=new Float32Array([.5/96,.5/96])
-  map.move({x:0,z:0},[[{edge,key:'block'},{edge:new Float32Array([edge[0]+1,edge[1]]),key:'stump'}]])
+  map.move({x:0,z:0},[{patches:[contactPatch({edge,key:'block'}),contactPatch({edge:new Float32Array([edge[0]+1,edge[1]]),key:'stump'})]}])
   const centre=(width+1)*width/2
   assert.ok(data[centre]>200)
   assert.ok(data[centre+5]>0)
   assert.equal(data[centre+6],0)
   assert.ok(data[centre+96+6]>0)
+  map.dispose()
+})
+
+test('Dodatečný stín na okraji mapy se objeví i ve stoje a při posunu zachová každý pixel',()=>{
+  const map=contactMap(),{data,width}=map.uniforms.seams.value.image
+  const p={x:-3,z:2},edge=new Float32Array([-7.01,1.94,-6.98,2.01,-6.99,2.05])
+  const patches=[contactPatch({edge,key:'block'})],tiles=[{patches}]
+  map.move(p,[])
+  map.changed(patches)
+  map.move(p,tiles)
+  const initial=data.slice()
+  assert.ok(initial.some(v=>v>200))
+  map.move({x:-4,z:2},tiles)
+  for(let y=0;y<width;y++)for(let x=0;x<8;x++){
+    const i=y*width+x
+    assert.equal(data[i+96],initial[i])
+  }
+  map.changed(patches)
+  map.move({x:-4,z:2},[])
+  assert.ok(data.every(v=>!v))
   map.dispose()
 })
 

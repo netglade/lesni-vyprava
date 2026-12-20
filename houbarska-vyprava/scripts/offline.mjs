@@ -2,6 +2,7 @@
 import {readFileSync, readdirSync, writeFileSync} from 'node:fs'
 import {dirname, join, extname, resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {buildSync} from 'esbuild'
 import {gameVersion} from './version.mjs'
 const root=fileURLToPath(new URL('../dist/',import.meta.url))
 const read=(key,encoding='utf8')=>readFileSync(join(root,key),encoding)
@@ -16,7 +17,14 @@ const images=Object.fromEntries(files.map(f=>['./art/'+f,[mime[extname(f)],read(
 const modules=new Map()
 function collect(key){
   if(modules.has(key))return
-  const txt=read(key).replace(/\b(from\s*|import\(\s*)["'](\.\.?\/[^"']+\.js)["']/g,(_,prefix,name)=>{
+  // A file:// worker cannot reliably import the page's other Blob URLs.
+  // Bundle its graph at export time and start it as one classic script.
+  const txt=read(key).replace(/new Worker\(new URL\(['"](\.\.?\/[^'"]+\.js)['"],\s*import\.meta\.url\),\s*\{type:['"]module['"]\}\)/g,(_,name)=>{
+    const dep=join(dirname(key),name)
+    const bundle=buildSync({entryPoints:[join(root,dep)],bundle:true,format:'iife',write:false,minify:true})
+    modules.set(dep,bundle.outputFiles[0].text)
+    return 'new Worker("local:'+dep+'")'
+  }).replace(/\b(from\s*|import\(\s*)["'](\.\.?\/[^"']+\.js)["']/g,(_,prefix,name)=>{
     const dep=join(dirname(key),name)
     collect(dep)
     return prefix+'"local:'+dep+'"'

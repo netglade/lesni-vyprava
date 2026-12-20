@@ -24,6 +24,17 @@ for(const [name,source] of sources){
 }
 // VM linking follows static imports only. Also check every lazy entry point.
 assert(modules.has('app.js'))
+assert(modules.has('forest-worker.js'))
+assert(sources.find(([name])=>name==='geometry-stream.js')[1].includes('new Worker("local:forest-worker.js")'))
+// Exercise the standalone worker without a module loader or any page URLs.
+let specimen
+const self={postMessage:(data,transfer)=>{specimen=structuredClone(data,{transfer})}}
+const worker=sources.find(([name])=>name==='forest-worker.js')[1]
+new vm.Script(worker).runInNewContext({self,TextDecoder,TextEncoder,AbortController})
+self.onmessage({data:{id:1,f:{id:'smrk',variant:23,condition:'normal'},angle:0,site:{wet:.5,moss:.3}}})
+assert.equal(specimen.id,1)
+assert.ok(specimen.result.body.attributes.position.array.length>0)
+assert.ok(specimen.result.foot.index.length>0)
 for(const mod of modules.values()){
   if(mod.status==='unlinked')await mod.link(key=>modules.get(key))
 }

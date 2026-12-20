@@ -74,7 +74,7 @@ Samostatný [Atlas modelů](http://127.0.0.1:3148/modely.html) čte při místn�
 
 ## Místní spuštění
 
-Je potřeba současný prohlížeč s WebGL 2 a zapnutou hardwarovou akcelerací. Přenosná verze `Lesni-vyprava.html` obsahuje celou hru v jediném souboru. Otevři ji v prohlížeči, který dovoluje spouštění místních skriptů. Po úpravě zdrojů ji můžeš znovu vytvořit příkazem `node scripts/offline.mjs`, který ji uloží o úroveň výše.
+Je potřeba současný prohlížeč s WebGL 2 a zapnutou hardwarovou akcelerací. Přenosná verze `Lesni-vyprava.html` obsahuje celou hru v jediném souboru. Otevři ji v prohlížeči, který dovoluje spouštění místních skriptů. Před prvním exportem nainstaluj vývojové závislosti příkazem `npm ci`. Příkaz `node scripts/offline.mjs` zabalí i skript pro přípravu hub a hrabanky na pozadí a uloží HTML o úroveň výše.
 
 Pro spuštění zdrojové verze stačí Node.js 20 nebo novější. V adresáři projektu spusť `npm start` a otevři [místní hru](http://127.0.0.1:3148/). Pro jiný port nastav proměnnou `PORT`. Soubor `dist/index.html` na rozdíl od přenosné verze potřebuje HTTP server. Server využívá pouze vestavěné moduly Node.js.
 
@@ -136,6 +136,8 @@ Vlhkost a výška terénu určují, kde se nízko nad zemí drží opar. V proti
 Větve se dělí na menší výhony s různým sklonem. Jehličí a listy na nich používají průhledné textury. Mech vyrůstá v nepravidelných trsech podle místní vlhkosti a povrchu půdy. Spadané listí a jehličí se hromadí podle stromů, směru větru a prohlubní v terénu nezávisle na tom, kde rostou houby. Občas překryjí třeň nebo se zachytí na kraji klobouku. Pod smrky a borovicemi převažuje jehličí, pod listnáči se na podzim hromadí víc listů. Při sběru se opad kolem třeně přitlačí k zemi. Podrost tvoří skupiny malých smrků, mladé listnáče, borůvčí, trsy trávy a kapradiny. Mladým listnáčům se kmínek mírně stáčí za světlem. Mezi delšími větvemi rostou krátké výhony a na vrcholku se rozvíjejí menší listy. Borůvčí se šíří krátkými výběžky uvnitř ostrůvků a nechává volné stezky i prostor kolem hub. Spadané listí přebírá světlo a stín z okolního lesa. Fotorežim skládá osm mírně posunutých vzorků obrazu pro vyhlazení jemných detailů. Během chůze se uplatní nižší úroveň detailu, zejména u vzdálených pařezů, kamenů a padlých stromů.
 
 Při chůzi, focení i sběru se po celou dobu zobrazuje stejný 3D model houby. Plodnice přebírají stín okolních stromů. U země na třeni ulpívá hlína, která při řezu zůstává na stejném místě. Čerstvá řezná plocha je čistá. V posledních metrech viditelnosti mezi 15 a 19 metry plodnice postupně mizí. Za touto hranicí se nové modely připravují předem a při návratu se obnovují podle klíče konkrétního nálezu.
+
+Web Worker připravuje geometrii hub, hrabanku a kontaktní stíny podle směru chůze a trasy. Před hráčem začíná s přípravou hub až 30 metrů daleko. Při otočce zůstává blízké okolí ve scéně ve všech směrech. Při otevření výpravy hra počká na okolí výchozí nebo uložené polohy. Za chůze přebírá hotová data po dávkách s rozpočtem 2 ms na snímek.
 
 Rukavice mají společný povrch dlaně a prstů. Rozestup palce a ukazováku se řídí průřezem třeně v místě úchopu. Zápěstí a rukáv se pohybují samostatně. Při podřepu nůž před sběrem klesne a po uložení houby se znovu zvedne.
 

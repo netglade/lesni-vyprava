@@ -5,8 +5,9 @@ import {footRadius} from './mushrooms.js'
 import {footprints,harvestPressure} from './groundcover.js'
 import {cellSize as span,litterCells,litterAtPoint,floorSample,canopyContribution} from './litter-field.js'
 import {lighting,noise,mossCover} from './light.js'
-import {contactMap,contactTrace} from './ground-contact.js'
+import {contactMap,contactTrace,contactPatch} from './ground-contact.js'
 import {leafIndices,leafMask,selectLeaves} from './vegetation-lod.js'
+import {unpackGeometry} from './geometry-transfer.js'
 
 const {sin,cos,PI,floor,min,max}=Math,tau=2*PI
 const fallen=[0x865436,0x765034,0x673f27,0x975e36,0xa57444,0xb18448,0xb57d39]
@@ -481,14 +482,49 @@ export function duffStudy(sample,seed,pine,uniforms){
   geo.setDrawRange(0,geo.groups[0].count)
   return new T.Mesh(geo,material(uniforms))
 }
-export function forestDuff(scene,world,uniforms,soil){
-  const buffers=staging()
-  const contact=contactMap(),feet=footprints()
+export function duffBuilder(world,tiles){
+  const buffers=staging(),feet=footprints(),avoid=footprints()
   for(const f of world.finds)feet.add(f.x,f.z,f.id?footRadius(f):.029)
-  const avoid=footprints(),tiles=new Map(),active=new Map(),mats=[material(uniforms),material(uniforms,1)]
   for(const f of world.finds)avoid.add(f.x,f.z,f.id?footRadius(f)+.027:.158+.098*f.scale)
   for(const t of world.trees)avoid.add(t.x,t.z,1.08*t.r)
   for(const r of world.rocks)avoid.add(r.x,r.z,r.r)
+  return k=>{
+    const pockets=tiles.get(k)
+    const geometry=build(pockets,avoid,world.month,buffers,world.trees,feet)
+    const patches=[]
+    for(const p of pockets)if(p.edge){
+      const patch=contactPatch(p)
+      if(patch)patches.push(patch)
+      p.edge=null
+    }
+    return {geometry,patches}
+  }
+}
+
+// Scans are shared by many obstacles. Clone just one set of positions and
+// indices per scan, never the source interleaved buffer or a scene object.
+function scanData(g){
+  const a=g.attributes.position,pos=new Float32Array(3*a.count)
+  for(let i=0;i<a.count;i++){
+    pos[3*i]=a.getX(i);pos[3*i+1]=a.getY(i);pos[3*i+2]=a.getZ(i)
+  }
+  return {pos,index:g.index.array.slice()}
+}
+export function restoreScans(tiles){
+  for(const pockets of tiles.values())for(const p of pockets){
+    const g=p.geometry
+    if(g?.pos){
+      g.attributes={position:new T.BufferAttribute(g.pos,3)}
+      g.index=new T.BufferAttribute(g.index,1)
+      delete g.pos
+    }
+  }
+}
+
+export function forestDuff(scene,world,uniforms,soil,streamed=false){
+  const contact=contactMap(),tiles=new Map(),active=new Map(),scans=new Map()
+  const mats=[material(uniforms),material(uniforms,1)]
+  const buildHere=streamed?null:duffBuilder(world,tiles)
   const key=(i,j)=>i+256*j
   function addPocket(x,z,pocket){
     const k=key(floor(x/span),floor(z/span))
@@ -516,16 +552,50 @@ export function forestDuff(scene,world,uniforms,soil){
   }
   if(soil)for(const bank of soil.banks)trap(bank)
   let prev=null
-  function remove(k,m){
-    if(m){scene.remove(m);m.geometry.dispose()}
-    for(const p of tiles.get(k))if(p.edge)p.edge=null
+  function remove(k,{mesh,patches}){
+    contact.changed(patches)
+    if(mesh){scene.remove(mesh);mesh.geometry.dispose()}
     active.delete(k)
   }
+  function attach(k,{geometry,patches}){
+    const mesh=geometry?new T.Mesh(geometry,mats):null
+    if(mesh){mesh.matrixAutoUpdate=false;mesh.visible=false;scene.add(mesh)}
+    active.set(k,{mesh,patches})
+    contact.changed(patches)
+    prev=null
+  }
+  function plan(eye,ahead,offer){
+    const {x,z}=eye,i=floor(x/span),j=floor(z/span),near=new Set()
+    const reach=Math.ceil((limit+6)/span)
+    for(let a=i-reach;a<=i+reach;a++)for(let b=j-reach;b<=j+reach;b++){
+      const k=key(a,b)
+      if(!tiles.has(k))continue
+      const dx=max(0,a*span-x,x-(a+1)*span),dz=max(0,b*span-z,z-(b+1)*span)
+      const d=Math.hypot(dx,dz)
+      const forward=Math.hypot(max(0,a*span-ahead.x,ahead.x-(a+1)*span),max(0,b*span-ahead.z,ahead.z-(b+1)*span))
+      if(d>limit+3&&forward>limit)continue
+      near.add(k)
+      if(active.has(k)||d>limit+1.2&&forward>limit)continue
+      if(buildHere)attach(k,buildHere(k))
+      else offer(k,d-limit,{tile:k},data=>attach(k,{geometry:unpackGeometry(data.geometry),patches:data.patches}))
+    }
+    for(const [k,m] of active)if(!near.has(k))remove(k,m)
+  }
   return {
+    plan,
+    source(){
+      const {trees,finds,rocks,month}=world
+      return {world:{trees,finds,rocks,month},tiles}
+    },
     contact:contact.uniforms,
     addObstacle(p){
       const seed=world.seed^Math.imul(Math.round(p.x*1000),714287)^Math.imul(Math.round(p.z*1000),347791)
-      addPocket(p.x,p.z,{...p,seed})
+      let geometry=p.geometry
+      if(streamed&&geometry){
+        if(!scans.has(geometry))scans.set(geometry,scanData(geometry))
+        geometry=scans.get(geometry)
+      }
+      addPocket(p.x,p.z,{...p,geometry,seed})
     },
     addTree(t,ring){
       if(t.h<9||t.r<.15||t.x*t.x+t.z*t.z>58*58)return
@@ -546,28 +616,12 @@ export function forestDuff(scene,world,uniforms,soil){
     move(eye){
       const {x,z}=eye
       if(prev&&(prev.x-x)**2+(prev.z-z)**2<.35**2)return
+      if(buildHere)plan(eye,eye)
       prev={x,z}
-      const i=floor(x/span),j=floor(z/span),near=new Set()
-      const reach=Math.ceil((limit+3)/span)
-      for(let a=i-reach;a<=i+reach;a++)for(let b=j-reach;b<=j+reach;b++){
-        const k=key(a,b)
-        if(!tiles.has(k))continue
-        const dx=max(0,a*span-x,x-(a+1)*span),dz=max(0,b*span-z,z-(b+1)*span)
-        const d=dx*dx+dz*dz
-        if(d>(limit+3)**2)continue
-        near.add(k)
-        if(d>(limit+1.2)**2&&!active.has(k))continue
-        if(!active.has(k)){
-          const geometry=build(tiles.get(k),avoid,world.month,buffers,world.trees,feet)
-          const mesh=geometry?new T.Mesh(geometry,mats):null
-          if(mesh){mesh.matrixAutoUpdate=false;scene.add(mesh)}
-          active.set(k,mesh)
-        }
-        const mesh=active.get(k)
+      for(const {mesh} of active.values()){
         if(mesh)mesh.visible=selectLeaves(mesh.geometry,eye,split+.4,limit+.4)
       }
-      for(const [k,m] of active)if(!near.has(k))remove(k,m)
-      contact.move(eye,Array.from(active.keys(),k=>tiles.get(k)))
+      contact.move(eye,active.values())
     },
     dispose(){
       for(const [k,m] of active)remove(k,m)

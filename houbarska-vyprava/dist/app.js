@@ -136,7 +136,7 @@ async function begin(resume,month=9){
     const base=generate(trip.seed,trip.month,trip.stands??1)
     for(const id of trip.basket)base.finds[id].taken=true
     view?.dispose();view=null;actionTime=null
-    view=await makeForest(canvas,base)
+    view=await makeForest(canvas,base,trip.player)
     world=view.world
     barriers=[...obstacles(world),...view.obstacles]
     player={...start,yaw:-.065,pitch:-.274,...trip.player}
@@ -211,7 +211,7 @@ function updateNav(){
 function drawForest(time,resolution,progress=0){
   const wind=windAt(time)
   setWind(player.photo?0:wind)
-  view.render(player,time,resolution,progress,wind)
+  view.render(player,time,resolution,progress,wind,route?.points)
 }
 function render(dt){
   const held=code=>keys.has(code)?1:0
