@@ -2,7 +2,7 @@ import {soilSampling} from './soil-sampling.js'
 import * as T from './vendor/three.module.min.js'
 import {random,terrainSurface,moisture,pathDist,treadAt} from './ecology.js'
 import {footRadius} from './mushrooms.js'
-import {footprints} from './groundcover.js'
+import {footprints,harvestPressure} from './groundcover.js'
 import {cellSize as span,litterCells,litterAtPoint,floorSample,canopyContribution} from './litter-field.js'
 import {lighting,noise,mossCover} from './light.js'
 import {contactMap,contactTrace} from './ground-contact.js'
@@ -424,16 +424,18 @@ function material(uniforms,low=0){
   return new T.ShaderMaterial({side:T.DoubleSide,uniforms,defines:{LOW_DETAIL:low},
     vertexShader:`
       ${uniforms.soilMap?soilSampling:''}
-      uniform vec4 reach;
+      ${harvestPressure}
       attribute float soil;
       attribute vec3 tone;
       varying vec3 wp,col;
       varying vec2 st;
       void main(){
         st=uv;col=tone;wp=position;
-        float press=reach.w*(1.-smoothstep(.055,.175,distance(wp.xz,reach.xz)));
-        wp.y=mix(wp.y,soil+.13*(wp.y-soil),press);
         ${uniforms.soilMap?'wp.y+=soilLift(wp.xz);':''}
+        if(reach.w>0.&&distance(wp.xz,reach.xz)<.175){
+          float press=reach.w*(1.-smoothstep(.055,.175,distance(wp.xz,reach.xz)));
+          wp.y-=.87*(position.y-soil)*press*max(inFrontOfStem(wp,towardPlayer()),toolPressure(wp));
+        }
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
     fragmentShader:lighting+leafMask+`

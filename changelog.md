@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.81
+
+- Při sběru se už podrost za houbou neohýbá jen kvůli přiblížení kamery. Před rukama a nožem se dál rozhrnuje.
+- Listy borůvčí se při sběru pohybují spolu s větvičkou.
+
 ## v1.0.80
 
 - V lese se kurzor myši skryje. Když se bílá tečka změní v kroužek, kliknutím si houbu prohlédneš.

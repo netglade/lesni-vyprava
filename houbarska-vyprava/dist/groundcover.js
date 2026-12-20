@@ -27,34 +27,60 @@ export function footprints(){
   return {add,near}
 }
 
-// Press the camera lane open before the hands arrive. The narrower moving
-// contact follows the gloves and the whole knife, including its curved tip.
-export const partGrass=`
+// Behind the stem only the actual gloves and blade can displace foliage.
+// Test in 3D so a knife at ground level leaves the fronds above it alone.
+export const harvestPressure=`
 uniform vec4 reach;
 uniform vec3 pressLeft,pressRight,bladeTip;
+float toolPressure(vec3 p){
+  float glove=min(distance(p,pressLeft),distance(p,pressRight));
+  vec3 axis=pressRight-bladeTip;
+  float u=clamp(dot(p-bladeTip,axis)/max(.00001,dot(axis,axis)),0.,1.);
+  float blade=length(p-bladeTip-axis*u);
+  return max(1.-smoothstep(.046,.075,glove),1.-smoothstep(.016,.036,blade));
+}
+vec2 towardPlayer(){
+  vec2 path=cameraPosition.xz-reach.xz;
+  return path*inversesqrt(max(.001,dot(path,path)));
+}
+float inFrontOfStem(vec3 p,vec2 dir){
+  return smoothstep(.0,.055,dot(p.xz-reach.xz,dir));
+}
+`
+
+export const partGrass=harvestPressure+`
 float segmentGap(vec2 p,vec2 a,vec2 b){
   vec2 axis=b-a;
   float u=clamp(dot(p-a,axis)/max(.00001,dot(axis,axis)),0.,1.);
   return length(p-a-axis*u);
 }
-void partGrass(inout vec3 p,vec3 root){
-  if(reach.w<=0.||distance(p.xz,reach.xz)>1.2)return;
-  vec2 path=cameraPosition.xz-reach.xz;
-  vec2 side=vec2(-path.y,path.x)*inversesqrt(max(.001,dot(path,path)));
-  float lane=dot(root.xz-reach.xz,side);
+float plantPressure(vec3 p,vec3 root,vec2 dir){
   float d=segmentGap(p.xz,reach.xz,cameraPosition.xz);
   // Long leaves can cross the camera lane with both ends outside it.
   d=min(d,segmentGap(mix(root.xz,p.xz,.55),reach.xz,cameraPosition.xz));
-  float pressure=1.-smoothstep(.135,.29,d);
-  if(pressLeft.y> -90.)pressure=max(pressure,1.-smoothstep(.104,.205,distance(p.xz,pressLeft.xz)));
-  if(pressRight.y> -90.)pressure=max(pressure,1.-smoothstep(.093,.19,segmentGap(p.xz,bladeTip.xz,pressRight.xz)));
+  // Clip the lane at the vertex, even if the midpoint is in front.
+  float opening=(1.-smoothstep(.135,.29,d))*inFrontOfStem(p,dir);
+  return max(opening,toolPressure(p));
+}
+void bendPlant(inout vec3 p,vec3 root,vec2 dir,float bend){
+  vec2 side=vec2(-dir.y,dir.x);
+  bend*=smoothstep(.0,.93,reach.w);
+  p.y-=bend*.99;
+  p.xz+=side*sign(dot(root.xz-reach.xz,side))*bend*.65;
+}
+void partGrass(inout vec3 p,vec3 root){
+  if(reach.w<=0.||distance(p.xz,reach.xz)>1.2)return;
+  vec2 dir=towardPlayer();
+  float pressure=plantPressure(p,root,dir);
+  #ifdef GRASS
+    // A blade pressed at its base must carry its arch down with it.
+    pressure=max(pressure,plantPressure(root,root,dir));
+  #endif
   // A frond rooted uphill can sit above the knife even when horizontal.
   // Let its free end follow the ground down, keeping its base anchored.
   float floorY=min(root.y,reach.y+.003+.11*distance(p.xz,reach.xz));
   float rest=mix(root.y,floorY,smoothstep(.0,.12,length(p-root)));
-  float bend=max(.0,p.y-rest)*pressure*smoothstep(.0,.93,reach.w);
-  p.y-=bend*.99;
-  p.xz+=side*sign(lane)*bend*.65;
+  bendPlant(p,root,dir,max(.0,p.y-rest)*pressure);
 }
 `
 
