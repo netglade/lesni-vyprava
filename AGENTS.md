@@ -1,6 +1,8 @@
 # Git v projektu Lesní výprava
 
-- Všechna vlákna sdílejí pracovní adresář. Každý agent před zahájením práce zkontroluje `git status --short` a spustí `git pull --ff-only origin main`. Pokud se historie rozešly, nejdřív porovnej místní a vzdálené commity a zachovej rozpracované změny všech vláken. Před úpravami zkontroluj změny v dotčených souborech.
+- Každá konverzace standardně pracuje ve vlastním Git worktree na samostatné větvi. Před první úpravou použij worktree přiřazený této konverzaci, nebo založ nový z aktuální lokální větve `main`. V témže vlákně dál používej stejný worktree, pokud uživatel neurčí jinak.
+- Změny i testy prováděj ve worktree dané konverzace. Hlavní pracovní adresář používej ke sloučení schválených změn a k vydání hry.
+- Každý agent před zahájením práce zkontroluje `git status --short` a spustí `git pull --ff-only origin main`. Pokud se historie rozešly, nejdřív porovnej místní a vzdálené commity a zachovej rozpracované změny všech vláken. Před úpravami zkontroluj změny v dotčených souborech.
 - Dokončené změny ověř a ulož do lokálního commitu. Název i případný podrobnější popis každého commitu piš anglicky.
 - Do commitu zahrň jen vlastní změny. Pokud stejný soubor upravuje další vlákno, odděl vlastní části a ponech cizí úpravy i připravené změny nedotčené.
 - Bez výslovného souhlasu uživatele s konkrétními změnami nic nepushuj, nevydávej ani nenasazuj. Před schválením ponech změny lokálně. Souhlas s dřívější verzí neplatí pro další změny.

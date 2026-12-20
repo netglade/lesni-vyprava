@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.95
+
+- Souběžné úpravy hry teď připravujeme odděleně, aby se rozpracované změny nemíchaly.
+
 ## v1.0.94
 
 - Při míření na houbu můžeš dál plynule otáčet pohledem i jít. Hra při kontrole viditelnosti nečeká na grafickou kartu.
