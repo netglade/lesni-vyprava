@@ -9,24 +9,45 @@ import {projectedFruit} from './fruit-shadow.js'
 import * as T from './vendor/three.module.min.js'
 import {random,moisture,pathDist,opening} from './ecology.js'
 
-// Bake soft ground contact and bounce occlusion once per expedition.
+// The ground shares one sampler between contact (RG) and tiled noise (B).
+// Its dimensions must be a whole number of 256 x 256 noise tiles.
+const shadeSize=12*256
 export function makeShade(world){
-  const c=document.createElement('canvas'),s=3072
+  const c=document.createElement('canvas'),s=shadeSize
   c.width=c.height=s
   const p=c.getContext('2d')
-  p.fillStyle='white';p.fillRect(0,0,s,s)
+  p.fillStyle='#ff0';p.fillRect(0,0,s,s)
   p.translate(s/2,s/2);p.scale(s/144,s/144)
   function shadow(x,z,r,d,ink='0,0,0'){
     const g=p.createRadialGradient(x,z,0,x,z,r)
     g.addColorStop(0,'rgba('+ink+','+d+')');g.addColorStop(.38,'rgba('+ink+','+(d*.53)+')');g.addColorStop(1,'rgba('+ink+',0)')
     p.fillStyle=g;p.fillRect(x-r,z-r,r*2,r*2)
   }
-  // Cyan over white affects only red. Subsequent black shadows darken both
+  // Mushroom shadows affect only red. Subsequent black shadows darken both
   // channels, so green preserves the ground cover without mushroom halos.
-  for(const {x,z,scale} of world.finds)shadow(x,z,.18*scale,.29,'0,255,255')
+  for(const {x,z,scale} of world.finds)shadow(x,z,.18*scale,.29,'0,255,0')
   for(const {x,z,r} of [...world.trees,...world.rocks]){shadow(x,z,r*3.42,.61);shadow(x,z,r*1.64,.63)}
   const map=new T.CanvasTexture(c);map.flipY=false
-  return {map,shadow}
+  function finish(){
+    // Stamp the noise once after all shadows. Add blue without reading back
+    // the full canvas or allocating a seventeenth texture unit for the soil.
+    const tile=document.createElement('canvas')
+    tile.width=tile.height=256
+    const ink=tile.getContext('2d'),image=ink.createImageData(256,256)
+    for(let i=0;i<grainData.length;i++){
+      image.data[4*i+2]=grainData[i]
+      image.data[4*i+3]=255
+    }
+    ink.putImageData(image,0,0)
+    p.save()
+    p.resetTransform()
+    p.globalCompositeOperation='lighter'
+    p.fillStyle=p.createPattern(tile,'repeat')
+    p.fillRect(0,0,s,s)
+    p.restore()
+    map.needsUpdate=true
+  }
+  return {map,shadow,finish}
 }
 
 // CPU counterpart of noise2 below. Sample the same texels as the terrain
@@ -114,12 +135,18 @@ vec2 breeze(vec3 p,float t){
   return vec2(wave,gust);
 }`
 export const lighting=contact+breeze+`
-uniform sampler2D shade,noiseMap;
+uniform sampler2D shade,noiseMap,crownCover;
+uniform mat4 crownMatrix;
 uniform float time,autumn;
 float noise2(vec2 q){
   vec2 i=floor(q),f=fract(q);
   f=f*f*(3.-2.*f);
-  return texture2D(noiseMap,(i+f+.5)/256.).r;
+  #if defined(GROUND) && !defined(MODEL_STUDIO)
+    // The centre of the contact map coincides with a noise tile boundary.
+    return texture2D(shade,(i+f+.5)/${shadeSize}.+.5).b;
+  #else
+    return texture2D(noiseMap,(i+f+.5)/256.).r;
+  #endif
 }
 float canopy(vec2 v){
   vec2 crown=v+sunVector.xz*(9./sunVector.y);
@@ -150,6 +177,15 @@ vec3 exposed(vec3 c,vec3 p){
 float sunAt(vec3 p,vec3 normal){
   vec2 q=p.xz-sunVector.xz*p.y/sunVector.y;
   float light=sunlightAt(p,normal)*(.15+.85*canopy(q));
+  #if !defined(WOOD) && !defined(MODEL_STUDIO) && !defined(NO_CROWN_COVER)
+    // Compare the local silhouette with the surrounding canopy to retain
+    // bright gaps between high branches without darkening an entire stand.
+    vec2 projected=(crownMatrix*vec4(p,1.)).xy*.5+.5;
+    float upper=textureLod(crownCover,projected,1.98).r;
+    float broad=textureLod(crownCover,projected,4.35).r;
+    float veil=clamp(1.01+.80*broad-.98*upper,.40,1.15);
+    light*=mix(1.,veil,.28);
+  #endif
   #ifdef WOOD
     light*=1.-.49*smoothstep(3.,10.,p.y);
   #endif
@@ -178,6 +214,11 @@ vec3 lambert(vec3 base, vec3 norm, float direct,float ao,float scatter){
 export function forestLight(shader,light){
   for(const name of ['sunMatrix','sunDepth','sunPixel','sunVector','shade','noiseMap','time','windStrength','windLag'])
     shader.uniforms[name]=light[name]
+  // The model atlas also uses the standard mushroom material, without a forest.
+  if(light.crownCover){
+    shader.uniforms.crownCover=light.crownCover
+    shader.uniforms.crownMatrix=light.crownMatrix
+  }else shader.defines={...shader.defines,NO_CROWN_COVER:1}
   shader.fragmentShader=lighting+shader.fragmentShader
 }
 

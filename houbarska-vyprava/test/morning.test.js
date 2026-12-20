@@ -1,10 +1,41 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {DirectionalLight,Scene} from '../dist/vendor/three.module.min.js'
+import {DirectionalLight,Scene,Mesh,Matrix4,LinearMipMapLinearFilter,NearestFilter} from '../dist/vendor/three.module.min.js'
 import {elevation} from '../dist/ecology.js'
-import {direction} from '../dist/sunlight.js'
+import {direction,sunlight} from '../dist/sunlight.js'
+import {forestLight} from '../dist/light.js'
 import {closeShadows} from '../dist/harvest.js'
 import {morningAir,adaptExposure} from '../dist/lens.js'
+
+test('Jemné stíny využijí mapu korun a ponechají obě hloubkové mapy ostré',()=>{
+  const scene=new Scene(),tree=new Mesh(),original=tree.material
+  original.userData.sunCaster='SOLID'
+  scene.add(tree)
+  const passes=[],light={sunMatrix:{value:new Matrix4()},crownMatrix:{value:new Matrix4()},
+    sunDepth:{},sunPixel:{},crownDepth:{},crownCover:{}}
+  const renderer={
+    capabilities:{maxTextureSize:2048},
+    setRenderTarget(target){this.target=target},
+    clear(){},
+    render(){passes.push({target:this.target,colour:tree.material.colorWrite})}
+  }
+  const maps=sunlight(renderer,scene,light)
+  assert.deepEqual(passes.map(p=>p.colour),[false,true])
+  assert.equal(passes[0].target.depthTexture,light.sunDepth.value)
+  assert.equal(passes[1].target.depthTexture,light.crownDepth.value)
+  assert.equal(passes[1].target.texture,light.crownCover.value)
+  assert.equal(light.crownCover.value.generateMipmaps,true)
+  assert.equal(light.crownCover.value.minFilter,LinearMipMapLinearFilter)
+  for(const {target} of passes)assert.equal(target.depthTexture.minFilter,NearestFilter)
+  const shader={uniforms:{},fragmentShader:''}
+  forestLight(shader,light)
+  assert.equal(shader.uniforms.crownCover,light.crownCover)
+  assert.equal(shader.uniforms.crownMatrix,light.crownMatrix)
+  assert.equal(tree.material,original)
+  assert.equal(renderer.target,null)
+  maps.dispose()
+  original.dispose();tree.geometry.dispose()
+})
 
 test('Záře sleduje břízy, přízemní opar kopíruje terén a vlhký žleb',()=>{
   const map=morningAir([{type:'briza',x:10.5,z:8.5},{type:'smrk',x:-10.5,z:8.5}])

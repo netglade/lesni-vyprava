@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.71
+
+- Stíny větví na zemi mají zblízka jemnější okraje při chůzi i ve fotorežimu.
+- Dlouhé ranní stíny směrem ke koncům pozvolna slábnou.
+
 ## v1.0.70
 
 - Když se skloníš k vlhké houbě, uvidíš na klobouku jemný odraz oblohy.

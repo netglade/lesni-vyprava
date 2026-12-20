@@ -6,7 +6,6 @@ export const leafLight=`
 #ifdef TIPS
 uniform sampler2D firskin,firskinN;
 #endif
-uniform mat4 crownMatrix;
 uniform sampler2D crownDepth;
 float upperLight(vec3 p){
   vec3 coord=(crownMatrix*vec4(p,1.)).xyz*.5+.5;

@@ -320,7 +320,7 @@ export async function makeForest(canvas,world){
   const shade=makeShade(world)
   const uniforms={fibreMap:{value:fibreMap},bark:{value:bark},barkN:{value:barkN},ground:{value:ground},groundN:{value:groundN},shade:{value:shade.map},noiseMap:{value:grain()},moss:{value:moss},surface:{value:surface},time:{value:0},autumn:{value:Math.max(0,(world.month-8)/3)}}
   for(const name of ['trail','trail-n','needles','needles-n','oak',...barkScans.flatMap(k=>[k,k+'-n']),'litter'])uniforms[name.replace('-n','N')]={value:maps[name]}
-  Object.assign(uniforms,{crownDepth:{value:null},crownMatrix:{value:new T.Matrix4()},sunMatrix:{value:new T.Matrix4()},sunDepth:{value:null},sunVector:{value:direction},sunPixel:{value:0}})
+  Object.assign(uniforms,{crownCover:{value:null},crownDepth:{value:null},crownMatrix:{value:new T.Matrix4()},sunMatrix:{value:new T.Matrix4()},sunDepth:{value:null},sunVector:{value:direction},sunPixel:{value:0}})
   uniforms.windStrength={value:0}
   uniforms.steady={value:false}
   uniforms.windLag={value:0}
@@ -431,6 +431,7 @@ export async function makeForest(canvas,world){
   const animals=wildlife(scene,world,uniforms,objects.obstacles)
   const bugs=insects(scene,world,uniforms,maps,sites)
   gravel(scene,uniforms,world,null,shade)
+  shade.finish()
   scene.fog=new T.FogExp2(0x9ba39e,.022)
   scene.add(new T.HemisphereLight(0xf3f7ff,0x857754,.95))
   const sun=new T.DirectionalLight(0xffe5bf,1.81);sun.position.copy(direction);scene.add(sun)
