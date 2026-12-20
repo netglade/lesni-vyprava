@@ -9,7 +9,7 @@ const sprays=[
 const rootU=[.027,.017,.027,.002,.030,.019,.030,.019,.002,.002,.014,.028,.014]
 const stem=[.5,.5,.53,.5,.5,.5,.5,.5,.5,.5,.3,.51,.236]
 const gain=[1.11,.82,1.12,1.03,1,1,1,1,1,1,.97,.56,1.43,.98,.69,.84]
-const shade=(color,k)=>[color[0]*k,color[1]*k,color[2]*k]
+const shade=(color,k)=>color.map(c=>c*k)
 
 // Separate little folded leaves at buds on the wood. Their ribs, planes and
 // flutter are independent of the larger sprays and share the same draw call.
@@ -79,7 +79,7 @@ function birchShoot(batch,base,angle,length,rise,width,bow,roll,color,twist,seed
         const bankLeaf=bank+turn*(rnd()-.53)*1.61
         const slope=mainAngle*.35-.64+.85*rnd()+turn*bank*.47
         const shadeLeaf=.82+.4*rnd(),tint=shade(color,shadeLeaf)
-        if(rnd()<.083){tint[0]*=1.27;tint[1]*=.91}
+        if(rnd()<.083)for(let k=0;k<tint.length;k+=3){tint[k]*=1.27;tint[k+1]*=.91}
         bud(batch,13,point,az+turn*toward,leafSize*(.72+.46*rnd()),slope,
           bankLeaf,tint,floor(rnd()*6),wind)
       }

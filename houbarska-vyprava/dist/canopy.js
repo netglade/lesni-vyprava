@@ -6,7 +6,7 @@ const {PI,cos,sin,abs,min,max,floor,hypot}=Math,turn=PI*2
 const vec=(x,y,z)=>new Vector3(x,y,z)
 const mix=(x,y,u)=>x+(y-x)*u
 const tip=(p,a,r,h)=>vec(p.x+cos(a)*r,p.y+h,p.z+sin(a)*r)
-const tint=(c,k)=>[c[0]*k,c[1]*k,c[2]*k]
+const tint=(c,k)=>c.map(x=>x*k)
 const side=rnd=>rnd()<.5?1:-1
 
 // Round the major forks before sweeping their cross sections. On a tight
@@ -344,10 +344,14 @@ function scotsPine(s){
 function leafColor(s,u){
   const {t:{type},season,rnd,light}=s
   const k=light*(.77+.24*u+.21*rnd())
-  const m=season*(.69+.55*rnd())
-  if(type==='briza')return tint([.88+.23*m,.91-.12*m,.84-.28*m],k)
-  if(type==='buk')return tint([.77+.51*m,.93-.34*m,.88-.27*m],k)
-  return tint([.76+.31*m,.856-.22*m,.795-.25*m],k)
+  const m=season*(.69+.55*rnd()),birch=type==='briza',beech=type==='buk'
+  const green=v=>birch?[.88+.23*v,.91-.12*v,.84-.28*v]:
+    beech?[.77+.51*v,.93-.34*v,.88-.27*v]:[.76+.31*v,.856-.22*v,.795-.25*v]
+  if(!s.fall)return tint(green(m),k)
+  const target=birch?[1.30,1.035,.49]:beech?[1.31,.65,.34]:[1.16,.728,.41]
+  const heat=min(1,max(0,s.fall.phase+.48*(m-season)-.21*(1-u)))
+  const late=[mix(.74,target[0],heat),mix(.89,target[1],heat),mix(.74,target[2],heat)]
+  return tint(s.fall.month===9?[...green(0),...late]:late,k)
 }
 
 // Paired ranks along a beech twig tend to fill a shallow layer. Oak
@@ -714,6 +718,20 @@ export function canopy(t,wood,crown,fir,pine,at,bottom,phase,rng,bark,season){
   const density=.69+.19*leaf()
   const s={t,wood,crown,fir,pine,at,low,phase,rnd:rng,bark,young,light,wind,leaf,density,width,bias,
     season:season*(conifer?0:.32+.86*rng())}
+  if(!conifer&&crown.month>=9){
+    // Use a separate stream for leaf loss. The same seed must grow the same
+    // branches in every month, even when whole sprays are left out.
+    const dice=random((t.x*46353+t.z*17284)|0)
+    const shift=dice(),birch=t.type==='briza',beech=t.type==='buk'
+    const month=crown.month
+    const october=.28+.69*shift+(birch?.22:beech?.18:.04)
+    s.fall={month,phase:month===11?.81+.16*shift:october}
+    if(month===9)s.season*=2 // Evaluate October on the August branches.
+    const early=(birch?.27:beech?.12:.082)*(.40+shift)
+    const late=birch?.86-.20*shift:beech?.72-.19*shift:.82-.18*shift
+    const shed=month===11?late:month===10?early:early*.5
+    s.crown={spray(...args){if(dice()>shed)crown.spray(...args)}}
+  }
   deadwood(s)
   if(spruceTree)spruce(s)
   else if(conifer)scotsPine(s)

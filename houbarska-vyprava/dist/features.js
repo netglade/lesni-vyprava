@@ -32,6 +32,9 @@ export function litter(scene,world,uniforms,single=false){
         vec3 n=normalize(cross(dFdx(wp),dFdy(wp)));
         if(n.y<0.)n=-n;
         vec3 base=col*(.54+.34*age+.17*rough+.21*vein)*vec3(.83,.84,.72);
+        if(forestMonth==9.)base*=vec3(1.18,1.04,.86);
+        if(forestMonth==10.)base*=vec3(1.36,1.08,.72);
+        if(forestMonth==11.)base*=vec3(1.1,.94,.87);
         float ao=texture2D(shade,wp.xz*(1./144.)+.5).r;
         vec3 c=lambert(base,n,sunAt(wp,n)*.72,ao,.065);
         gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),coverage);
@@ -39,9 +42,12 @@ export function litter(scene,world,uniforms,single=false){
       }`
   }))
   const leaf=[[0,-.8,0],[-.81,-.42,.03],[-1,.2,.11],[0,1,.21],[1,.2,.11],[.78,-.42,.02],[0,0,.03]]
-  const n=world.month<9?12000:world.month===9?22000:35500
+  const n=world.month<9?12000:world.month<=10?80000:125000
   const edge=radius+5,tile=14,extent=single?1:Math.ceil(edge/tile)
   const count=Math.round(n*(tile/82)**2)
+  // Keep the first leaves in their October locations. Consume the same
+  // random draws for the remaining leaves without building their geometry.
+  const settled=world.month===9?Math.round(46000*(tile/82)**2):count
   // Finish a tile before starting the next. The temporary arrays never
   // contain a whole autumn's worth of curled leaves.
   for(let i=-extent;i<extent;i++)for(let j=-extent;j<extent;j++){
@@ -54,6 +60,10 @@ export function litter(scene,world,uniforms,single=false){
       const a=6.28*rnd(),dx=Math.cos(a),dz=Math.sin(a)
       const l=.021+rnd()*.049,w=l*(.24+.36*rnd()),base=pos.length/3
       const hue=tones[Math.floor(tones.length*rnd())]
+      if(k>=settled){
+        for(let v=0;v<leaf.length;v++)rnd()
+        continue
+      }
       for(const [u,v,h] of leaf){
         const X=x+dx*w*u+dz*l*v,Z=z+dz*w*u-dx*l*v
         uv.push(Math.round(u*127),Math.round(v*127))

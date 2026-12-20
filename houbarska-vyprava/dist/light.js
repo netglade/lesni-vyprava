@@ -138,7 +138,8 @@ vec2 breeze(vec3 p,float t){
 export const lighting=contact+breeze+`
 uniform sampler2D shade,noiseMap,crownCover;
 uniform mat4 crownMatrix;
-uniform float time,autumn;
+uniform float time,autumn,forestMonth;
+bool summer(){return forestMonth>=6.&&forestMonth<=8.;}
 float noise2(vec2 q){
   vec2 i=floor(q),f=fract(q);
   f=f*f*(3.-2.*f);
@@ -165,13 +166,15 @@ vec3 exposed(vec3 c,vec3 p){
   float d=distance(cameraPosition,p);
   float glare=max(0.,dot(normalize(p-cameraPosition),sunVector));
   float up=smoothstep(.18,.86,(p.y-cameraPosition.y)/max(.01,d));
-  float tau=mix(.00048,.00024,up)*d*d;
+  float density=forestMonth==11.?mix(.00072,.00031,up):mix(.00048,.00024,up);
+  float tau=density*d*d;
   // Keep the first trees clear. Beyond the middle distance, let silhouettes
   // converge on the sky colour before the outer forest is culled.
   float ridge=smoothstep(.45,3.8,min(cameraPosition.y,p.y));
   tau*=mix(.28-.14*ridge,1.09,smoothstep(6.,54.+6.*ridge,d));
   float mist=1.-exp(-tau);
-  vec3 air=mix(vec3(.255,.355,.39),vec3(.56,.546,.458),pow(glare,4.));
+  vec3 air=forestMonth==11.?mix(vec3(.296,.377,.412),vec3(.572,.54,.457),pow(glare,4.)):
+    mix(vec3(.255,.355,.39),vec3(.56,.546,.458),pow(glare,4.));
   air*=.75+.3*smoothstep(-1.,7.,p.y);
   return mix(c,air,mist);
 }
@@ -204,7 +207,7 @@ vec3 lambert(vec3 base, vec3 norm, float direct,float ao,float scatter){
     vec3 key=vec3(1.67,1.435,1.06)*sqrt(d)*direct;
   #else
     vec3 bounce=mix(vec3(.403,.437,.365),vec3(.659,.752,.891),norm.y*.5+.5);
-    vec3 key=vec3(1.86,1.58,1.16)*sqrt(d)*direct;
+    vec3 key=(forestMonth==11.?vec3(1.73,1.47,1.115):vec3(1.86,1.58,1.16))*sqrt(d)*direct;
   #endif
   return base*(bounce*ao+key*(.26+.74*ao));
 }
@@ -215,6 +218,7 @@ vec3 lambert(vec3 base, vec3 norm, float direct,float ao,float scatter){
 export function forestLight(shader,light){
   for(const name of ['sunMatrix','sunDepth','sunPixel','sunVector','shade','noiseMap','time','windStrength','windLag'])
     shader.uniforms[name]=light[name]
+  if(light.forestMonth)shader.uniforms.forestMonth=light.forestMonth
   // The model atlas also uses the standard mushroom material, without a forest.
   if(light.crownCover){
     shader.uniforms.crownCover=light.crownCover
@@ -228,6 +232,10 @@ varying vec3 wp,tint,N;
 varying vec2 tex;
 uniform float time;
 attribute vec3 tone;
+#ifdef SEPTEMBER
+  attribute vec3 autumnTone;
+  varying vec3 fallTint;
+#endif
 #ifdef GROUND
   ${soilSampling}
   float bedDetail(vec4 bed){return bed.r+.058*bed.g;}
@@ -251,6 +259,9 @@ attribute vec3 tone;
 #endif
 void main(){
   wp=position;N=normal;tint=tone;tex=uv;
+  #ifdef SEPTEMBER
+    fallTint=autumnTone*2.5;
+  #endif
   #ifdef GROUND
     standDensity=stand;
     tread=wear;
@@ -429,7 +440,9 @@ void main(){
     float fade=tread.x*smoothstep(.17,.72,.52*trough+.31*grain+.17*fleck);
     float path=(1.-smoothstep(.29,.69,edge))*(1.-fade*(.35+.46*shoulder));
     float dry=1.-smoothstep(.27,.633,n+tex.y*.4-.15-autumn*.09);
-    float autumnLeaves=clamp(.05+.85*autumn*autumn+smoothstep(.48,.82,noise2(q*.256))*.51,0.,.9);
+    // Half of October's additional litter has settled by September.
+    float deposit=forestMonth==9.?2./9.:autumn*autumn;
+    float autumnLeaves=clamp(.05+.85*deposit+smoothstep(.48,.82,noise2(q*.256))*.51,0.,.9);
     vec3 mulch=mix(rich*vec3(.97,.96,.83),fall*.94,autumnLeaves);
     mulch=mix(mulch,fresh*vec3(.79,.74,.66),dry*(.16+.38*cover));
     c=mix(mulch,green*vec3(.87,.968,.86),mossFactor*(.96-.61*dry));
@@ -581,6 +594,28 @@ void main(){
     vec3 scraps=mix(fall*vec3(1.08,.94,.79),duff,bed*.85);
     dirt=mix(dirt,scraps,shoulder*(.22+.6*swept));
     c=mix(c,scraps,shoulder*(1.-smoothstep(.52,.86,edge))*swept*(.42+.26*autumn));
+    // Compute both finishes from the same soil. Do not warm the needles twice.
+    vec3 august=c;
+    if(forestMonth==8.||forestMonth==9.){
+      float dryTufts=(1.-smoothstep(.35,.8,water))*(.49+.51*trough);
+      august*=mix(vec3(1.),vec3(1.32,1.04,.78),dryTufts);
+      august=mix(august,fresh*vec3(1.14,1.05,.92),.26*dryTufts);
+      if(forestMonth==8.)c=august;
+    }else if(summer()){
+      vec3 colour=forestMonth==6.?vec3(1.02,1.16,.96):vec3(.88,1.02,.89);
+      c*=mix(vec3(1.),colour,smoothstep(-.02,.14,c.g-c.r));
+    }
+    if(forestMonth>=9.){
+      float coverSeason=smoothstep(.05,.71,tint.r+.48*drift+.25*trough-.32*cover-.16);
+      vec3 litterHue=mix(vec3(.91,.67,.48),vec3(1.43,.93,.53),smoothstep(.23,.71,drift+.22*(gust-.5)));
+      vec3 blanket=fall*litterHue*(.72+.28*trough);
+      c=mix(c,blanket,coverSeason*(forestMonth==11.?.76:.58));
+      // Keep the brown of exposed needles under the warmer leaf litter.
+      float needleBed=bed*(1.-bedMoss);
+      vec3 colour=forestMonth==11.?vec3(1.005,.954,.84):vec3(1.08,.94,.825);
+      c*=mix(vec3(1.),colour,(.42+.58*coverSeason)*(1.-.75*needleBed));
+      if(forestMonth==9.)c=mix(august,c,.53);
+    }
     c=mix(c,dirt,path);
     float cushion=reliefBed.x;
     float scoured=reliefBed.y;
@@ -658,6 +693,7 @@ export function sky(scene,uniforms){
     void main(){v=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
     fragmentShader:`
       uniform vec3 sunVector;
+      uniform float forestMonth;
       varying vec3 v;
       uniform sampler2D noiseMap;
       float vapour(vec2 p){
@@ -667,14 +703,17 @@ export function sky(scene,uniforms){
       void main(){
         vec3 ray=normalize(v);
         float s=max(0.,dot(sunVector,ray));
-        vec3 col=mix(vec3(.815,.851,.865),vec3(.49,.687,.838),smoothstep(.07,.99,ray.y));
+        float summerSky=forestMonth==9.?.5:float(forestMonth>=6.&&forestMonth<=8.);
+        vec3 zenith=forestMonth==11.?vec3(.546,.691,.813):vec3(.49,.687,.838);
+        vec3 col=mix(vec3(.815,.851,.865),zenith,smoothstep(.07,.99,ray.y));
         vec2 q=ray.xz/max(.13,ray.y+.09)*vec2(3.7,5.8)+vec2(19.,33.);
         float cloud=.56*vapour(q)+.26*vapour(q*2.7)+.13*vapour(q*5.2)+.05*vapour(q*11.4);
         col=mix(col,vec3(.934,.951,.953),smoothstep(.48,.78,cloud)*.68);
-        col=mix(col,vec3(.966,.878,.70),pow(s,7.));
+        vec3 sunlight=forestMonth==11.?vec3(.977,.895,.743):vec3(.966,.878,.70);
+        col=mix(col,sunlight,mix(pow(s,7.),pow(s,8.)*.79,summerSky));
         vec3 horizon=mix(vec3(.255,.355,.39),vec3(.56,.546,.458),pow(s,4.));
         col=mix(horizon,col,smoothstep(.04,.27,ray.y));
-        col+=vec3(1.,.78,.44)*(pow(s,140.)*.53+pow(s,1800.)*4.);
+        col+=vec3(1.,.78,.44)*(pow(s,140.)*mix(.53,.30,summerSky)+pow(s,1800.)*mix(4.,3.1,summerSky));
         gl_FragColor=vec4(pow(col,vec3(2.2)),1.);
         #include <colorspace_fragment>
       }`})

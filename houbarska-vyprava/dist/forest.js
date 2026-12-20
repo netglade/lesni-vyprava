@@ -51,6 +51,13 @@ export class Batch {
     if(leaves)this.flex=[]
     this.compact=compact
   }
+  static crown(month,compact=false){
+    const crown=new Batch(false,true,compact)
+    crown.month=month
+    // Only September needs two colours per vertex, August and October.
+    if(month===9)crown.autumnTone=[]
+    return crown
+  }
   point(x,y,z,nx,ny,nz,u,v,t,info,flex=.41){
     if(this.flex)this.flex.push(Math.round(180*flex))
     if(this.barkInfo){
@@ -61,7 +68,12 @@ export class Batch {
         this.barkInfo.push(Math.round(255*info[0]),Math.round(255*info[1]),Math.round(255*info[2]),Math.round(255*info[3]))
       }else this.barkInfo.push(0,0,255,0)
     }
-    this.pos.push(x,y,z);this.n.push(nx,ny,nz);this.uv.push(u,v);this.tone.push(...t)
+    this.pos.push(x,y,z);this.n.push(nx,ny,nz);this.uv.push(u,v)
+    this.tone.push(t[0],t[1],t[2])
+    if(this.autumnTone){
+      const offset=t.length===6?3:0 // Birch ribs keep the same colour.
+      this.autumnTone.push(t[offset],t[offset+1],t[offset+2])
+    }
   }
   quad(a,b,c,d){this.faces.push(a,b,d,b,c,d)}
   spray(slot,p,...args){
@@ -100,6 +112,7 @@ export class Batch {
       // UV resolution remains finer than 1/20 of a texel on the 3K map.
       packed('uv',this.uv,Uint16Array,2,65535)
       packed('tone',this.tone,Uint8Array,3,102)
+      if(this.autumnTone)packed('autumnTone',this.autumnTone,Uint8Array,3,102)
       packed('normal',this.n,Int8Array,3,127)
       g.setAttribute('flex',new T.Uint8BufferAttribute(this.flex,1,true))
     }else if(this.compact&&this.barkInfo){
@@ -332,7 +345,7 @@ export async function makeForest(canvas,world){
   scene.environment=await environment();scene.environmentIntensity=.54
   const rnd=random(world.seed+336)
   const shade=makeShade(world)
-  const uniforms={fibreMap:{value:fibreMap},bark:{value:bark},barkN:{value:barkN},ground:{value:ground},groundN:{value:groundN},shade:{value:shade.map},noiseMap:{value:grain()},moss:{value:moss},surface:{value:surface},time:{value:0},autumn:{value:Math.max(0,(world.month-8)/3)}}
+  const uniforms={fibreMap:{value:fibreMap},bark:{value:bark},barkN:{value:barkN},ground:{value:ground},groundN:{value:groundN},shade:{value:shade.map},noiseMap:{value:grain()},moss:{value:moss},surface:{value:surface},time:{value:0},autumn:{value:Math.max(0,(world.month-8)/3)},forestMonth:{value:world.month}}
   for(const name of ['trail','trail-n','needles','needles-n','oak',...barkScans.flatMap(k=>[k,k+'-n']),'litter'])uniforms[name.replace('-n','N')]={value:maps[name]}
   Object.assign(uniforms,{crownCover:{value:null},crownDepth:{value:null},crownMatrix:{value:new T.Matrix4()},sunMatrix:{value:new T.Matrix4()},sunDepth:{value:null},sunVector:{value:direction},sunPixel:{value:0}})
   uniforms.windStrength={value:0}
@@ -344,6 +357,7 @@ export async function makeForest(canvas,world){
   uniforms.pressRight={value:new T.Vector3(0,-100,0)}
   const beds=soilSites(world),soil=nearSoil(scene,world,beds,uniforms)
   const mats={wood:shader('WOOD',uniforms),fir:shader('TIPS',uniforms,shoots),pine:shader('TIPS',uniforms,shoots),crown:shader('LEAF',uniforms,leaves),ground:shader('GROUND',uniforms)}
+  if(world.month===9)mats.crown.defines.SEPTEMBER=1
   sky(scene,uniforms)
   // Reuse the fine grid, including its diagonal, at the feet of scans.
   const heights=new Float32Array(721*721)
@@ -354,7 +368,7 @@ export async function makeForest(canvas,world){
   function group(x,z){
     const key=Math.floor(x/16)+':'+Math.floor(z/16)
     if(chunks[key])return chunks[key]
-    const crown=new Batch(false,true,mobile)
+    const crown=Batch.crown(world.month,mobile)
     crown.fir=new Sprigs(false);crown.pine=new Sprigs(true)
     return chunks[key]={wood:new Batch(true,false,mobile),fir:crown.fir,pine:crown.pine,crown}
   }

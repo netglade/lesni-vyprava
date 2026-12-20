@@ -28,11 +28,11 @@ export const groundRain=`
   float mossShare=mix(mossFactor*(.96-.61*dry)*(1.-hollow*.63)*(1.-leafLayer),bedMoss,bed)*(1.-path);
   float leafShare=mix(autumnLeaves,1.,leafLayer)*(1.-bed)*(1.-path);
   float pockets=.42*grain+.31*fleck+.27*clods;
-  float wet=smoothstep(.32,.74,water+.32*(pockets-.5));
+  float wet=forestMonth==11.?smoothstep(.08,.58,water+.36*(pockets-.5)+.22):smoothstep(.32,.74,water+.32*(pockets-.5));
   float film=smoothstep(.35,.68,pockets+.28*(water-.5)+.46*(.32-c.g));
   float wax=leafShare*smoothstep(.045,.19,fall.r-fall.b);
   float smoothness=(.37+.24*path+.36*wax)*(1.-.84*mossShare);
-  float roughness=mix(.87-wet*film*smoothness,.45-.28*smoothstep(.56,.91,silt),mud);
+  float roughness=mix((forestMonth==11.?.82:.87)-wet*film*smoothness,.45-.28*smoothstep(.56,.91,silt),mud);
   film=max(film,.87*mud);
   vec3 eye=normalize(cameraPosition-wp);
   c*=1.-wet*(.12+.18*film+.055*path-.11*mossShare)*vec3(1.05,1.,.91);

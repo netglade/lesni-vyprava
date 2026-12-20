@@ -1,5 +1,11 @@
 # Novinky v Lesní výpravě
 
+## v1.0.76
+
+- Od června do listopadu se v lese mění barvy korun, podrostu i světlo mezi stromy.
+- V září už mezi zelenými listy prosvítá zlatá. Koruny postupně řídnou a pod stromy přibývá spadaného listí.
+- Pod smrky a borovicemi si jehličí i na podzim drží přirozeně hnědý odstín.
+
 ## v1.0.75
 
 - Na mobilech teď načítání lesa i přechod na další výpravu spotřebují méně paměti. Grafika na počítači zůstává stejná.

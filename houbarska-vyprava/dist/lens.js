@@ -52,6 +52,7 @@ export function adaptExposure(previous,x,z,dt){
 const vert='varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}'
 const common=`
   varying vec2 v;
+  uniform float forestMonth;
   uniform sampler2D depth,colorMap;
   uniform vec2 pixel;
   float linearDepth(vec2 p){float z=texture2D(depth,p).r;return (.028*96.)/(96.-z*(96.-.028));}
@@ -83,6 +84,7 @@ const shafts=common+`
     // texture fetch at every step of the shadow march on mobile GPUs.
     vec3 nearAir=airAt(eye),midAir=airAt(eye+ray*len*.5),farAir=airAt(eye+ray*len);
     float scatter=0.;
+    float summerBack=(forestMonth==9.?.5:float(forestMonth>=6.&&forestMonth<=8.))*smoothstep(.72,.975,facing);
     for(int i=0;i<SAMPLES;i++){
       vec3 s=begin+stride*t;
       float lit=step(s.z-.00017,texture2D(sunDepth,s.xy).r);
@@ -90,7 +92,7 @@ const shafts=common+`
       vec3 air=mix(mix(nearAir,midAir,min(1.,u)),farAir,max(0.,u-1.));
       float y=eye.y+ray.y*t-air.x;
       float low=air.y*(1.-smoothstep(.15,2.4,y));
-      float glow=.0225+.012*air.z+.009*low;
+      float glow=(.0225+.012*air.z+.009*low)*(1.-.61*summerBack*smoothstep(.08,.72,air.z));
       float falloff=exp(-.063*t);
       scatter+=lit*falloff*glow*(1.-smoothstep(3.,7.,y));
       t+=dl;
@@ -137,7 +139,8 @@ const film=common+`
     }
     float sun=pow(max(0.,dot(ray,sunVector)),6.);
     vec3 colour=mix(vec3(.155,.211,.221),vec3(.302,.274,.197),sun);
-    return mix(rgb,colour,1.-exp(-.079*stepSize*column));
+    float density=forestMonth==11.?.096:.079;
+    return mix(rgb,colour,1.-exp(-density*stepSize*column));
   }
   float horizon(float center,vec2 d,float span){
     vec2 delta=vec2(center-linearDepth(v+d),center-linearDepth(v-d))/span;
@@ -238,7 +241,8 @@ const film=common+`
     rgb=groundMist(rgb,dist);
     // Roll off diffuse glare while keeping the bright core of a sunbeam.
     mist.a*=mix(.72,1.,smoothstep(.095,.46,mist.a));
-    rgb+=mist.a*vec3(1.,.846,.594)*smoothstep(.25,1.22,dist)+mist.rgb*.054;
+    vec3 glow=forestMonth==11.?vec3(.971,.815,.634):vec3(1.,.846,.594);
+    rgb+=mist.a*glow*smoothstep(.25,1.22,dist)+mist.rgb*.054;
     rgb*=1.-.235*smoothstep(.17,.78,length(v-.5));
     // Soft shoulder for sunlit bark, a little cool skylight in deep shade.
     rgb*=vec3(1.055,1.048,1.046)*exposure;
@@ -263,7 +267,7 @@ export function macroLens(renderer,light,trees){
   const album=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:hdr?T.HalfFloatType:T.UnsignedByteType})
   if(!hdr)album.texture.colorSpace=T.SRGBColorSpace
   const uniforms={airMap:{value:morningAir(trees)},exposure:{value:null},weight:{value:1},photo:{value:album.texture},colorMap:{value:target.texture},depth:{value:target.depthTexture},focus:{value:.4},aperture:{value:0},pixel:{value:new T.Vector2()},
-    atmosphere:{value:atmosphere.texture},world:{value:null},fov:{value:new T.Vector2()},sunDepth:light.sunDepth,sunVector:light.sunVector,sunMatrix:light.sunMatrix}
+    atmosphere:{value:atmosphere.texture},world:{value:null},fov:{value:new T.Vector2()},sunDepth:light.sunDepth,sunVector:light.sunVector,sunMatrix:light.sunMatrix,forestMonth:light.forestMonth}
   const create=(fragmentShader,defines={})=>new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:vert,fragmentShader,defines})
   const coarse=matchMedia('(pointer:coarse)').matches
   const air={AIR_STEPS:coarse?8:14}

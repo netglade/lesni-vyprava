@@ -16,7 +16,7 @@ function distantSpray(batch,slot,p,a,len,rise,w,roll,c){
   const tile=slot===3?8:slot===1?4:slot
   const u=(tile%4)*.25,v=(3-floor(tile/4))*.25
   const dx=cos(a),dz=sin(a),rx=-dz*w*cos(roll),rz=dx*w*cos(roll),ry=w*sin(roll)
-  const k=batch.pos.length/3,shade=[c[0]*.63,c[1]*.63,c[2]*.63]
+  const k=batch.pos.length/3,shade=c.map(x=>x*.63)
   for(let i=0;i<2;i++)for(let j=-1;j<=1;j+=2){
     batch.point(p.x+dx*len*i+j*rx,p.y+rise*i+j*ry,p.z+dz*len*i+j*rz,0,1,0,
       u+.003+.244*i,v+.125+.122*j,i?c:shade,null,.46*i)
@@ -55,6 +55,7 @@ function tree(chunk,x,z,d,type,h,r,season,rnd){
   const spread=min(h*.31,(spruce?2.96:pine?3.51:birch?3.15:4.02)*(.8+.41*rnd()))
   const bottom=young?.1+.21*rnd():spruce?.18+.24*rnd():pine?.48+.18*rnd():.17+.24*rnd()
   const autumn=season*(.36+.66*rnd())
+  const palette=colour=>crown.month===9?[...colour(0),...colour(2*autumn)]:colour(autumn)
   const n=close?(spruce?23:16):remote||young?(spruce?10:7):(spruce?15:11)
   const breeze=tau*rnd()
   if(close){
@@ -76,7 +77,7 @@ function tree(chunk,x,z,d,type,h,r,season,rnd){
     wood.wood(base,end,width,.005,3,tone,1.21,1.21+ray*.45)
     const light=vigor*(.78+.29*u+.19*rnd())
     const color=spruce?[light*.78,light*.95,light*.99]:pine?[light*.84,light*.92,light*.87]:
-      [light*(.77+.34*autumn),light*(.86-.21*autumn),light*(.81-.17*autumn)]
+      palette(a=>[light*(.77+.34*a),light*(.86-.21*a),light*(.81-.17*a)])
     const sprays=close?(spruce?4:5):remote||young?3:4
     for(let j=0;j<sprays;j++){
       const side=j%2?1:-1,t=j/(sprays-1)
@@ -94,7 +95,7 @@ function tree(chunk,x,z,d,type,h,r,season,rnd){
   for(let j=0;j<3;j++){
     const a=phase+2.32*j
     distantSpray(crown,slot,at(.933+j*.025),a,length,h*.049,length*.64,a,
-      spruce?[.72,.92,.89]:[.78+autumn*.27,.88-.13*autumn,.72])
+      spruce?[.72,.92,.89]:palette(a=>[.78+a*.27,.88-.13*a,.72]))
   }
 }
 

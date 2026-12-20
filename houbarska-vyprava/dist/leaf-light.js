@@ -3,6 +3,9 @@
 // to let light through neighbouring leaves in the same tier.
 export const leafLight=`
 #if defined(LEAF) || defined(TIPS)
+#ifdef SEPTEMBER
+varying vec3 fallTint;
+#endif
 #ifdef TIPS
 uniform sampler2D firskin,firskinN;
 #endif
@@ -91,7 +94,31 @@ vec3 leafColour(vec3 norm,float ao,out float coverage){
     }
   #endif
   float luma=dot(base,vec3(.24,.62,.14));
-  base=mix(base,vec3(.85,1.,.79)*luma,.19)*tint;
+  vec3 blade=mix(base,vec3(.85,1.,.79)*luma,.19);
+  base=blade*tint;
+  if(deciduous>.5){
+    const vec3 august=vec3(1.2,1.02,.85);
+    if(forestMonth>=9.){
+      #ifndef SEPTEMBER
+        vec3 fallTint=tint;
+      #endif
+      float age=smoothstep(.88,1.57,fallTint.r/max(.03,fallTint.g));
+      float patchTone=noise2(wp.xz*.87+wp.y);
+      float intensity=dot(fallTint,vec3(.32,.54,.14));
+      float warmth=clamp(.19+.83*age+.19*birch+.22*(patchTone-.5),0.,1.);
+      vec3 fall=mix(vec3(1.43,.67,.29),vec3(1.56,1.18,.34),birch);
+      vec3 turning=mix(blade*fallTint,fall*luma*intensity,forestMonth==11.?.94:warmth);
+      if(forestMonth==9.){
+        // Early and late patches on one branch retain both endpoint palettes.
+        float progress=.55+.47*(patchTone-.5)+.12*(age-.5);
+        base=mix(base*august,turning,progress);
+      }else base=turning;
+      if(forestMonth==11.)base*=mix(vec3(.82,.83,.76),vec3(1.,1.02,.76),noise2(wp.xz*.78+wp.y*.056));
+    }
+    else if(summer()){
+      base*=forestMonth==6.?vec3(1.21,1.16,.91):forestMonth==7.?vec3(.92,.98,.92):august;
+    }
+  }
   vec3 ray=normalize(wp-cameraPosition);
   float through=pow(max(0.,dot(ray,sunVector)),5.);
   float high=smoothstep(2.,14.,wp.y);
@@ -119,6 +146,7 @@ vec3 leafColour(vec3 norm,float ao,out float coverage){
     warm+=vec3(.29,.39,.066)*back*deciduous;
     ambient+=vec3(.012,.029,.006)*(1.-high)*(1.-abs(face.y));
   #endif
+  if(summer()||forestMonth==9.)warm*=1.-(forestMonth==9.?.21:.42)*birch*smoothstep(.36,.92,through);
   vec3 rim=vec3(.39,.46,.53)*pow(1.-abs(dot(ray,face)),3.)*luma*.18;
   return base*(ambient+lit*warm)+rim*(.36+.64*direct);
 }

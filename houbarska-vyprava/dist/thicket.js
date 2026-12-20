@@ -89,7 +89,7 @@ function youngBroadleaf(rnd,twig,leaf){
 
 // Template sizes are in metres. Blueberry twigs, young deciduous leaders and
 // arching tufts all have a dark base, a ridge and a distinct tip silhouette.
-export function shoots(kind,seed,far=false){
+export function shoots(kind,seed,far=false,month=8){
   const rnd=random(seed),pos=[],color=[],uv=[],faces=[]
   function point(p,c,u=-1,v=0){
     pos.push(...p);color.push(...c);uv.push(u,v);return pos.length/3-1
@@ -119,8 +119,11 @@ export function shoots(kind,seed,far=false){
     }
   }
   const droop=kind==='sapling'?.057:0
+  const shed=month===11?.64:month===10?.16:month===9?.08:0
   function leaf(p,a,len,slope,c){
     const w=len*(.235+.118*rnd()),roll=(rnd()-.5)*1.21
+    // Both detail levels drop the same blades without moving the next twig.
+    if(shed&&Math.abs(sin(p[0]*332.72+p[1]*81.3+p[2]*128.1+a)*1793)%1<shed)return
     if(far){
       // Consume the same two random draws as the full leaf. The kite shares
       // its stalk, tip, direction and roll with the folded blade.
@@ -278,12 +281,34 @@ export function material(uniforms,near,far,kind,low=false){
       vec3 pigment=albedo;
       if(tex.x>0.){
         float v=abs(tex.y);
+        if(forestMonth>=9.){
+          float senescence=smoothstep(.57,1.29,albedo.r/max(.01,albedo.g));
+          float leafPatch=noise2(wp.xz*.64+wp.y*.29);
+          float lightness=dot(albedo,vec3(.34,.55,.11));
+          vec3 hue=mix(vec3(1.53,1.05,.34),vec3(1.57,.51,.19),senescence);
+          float heat=forestMonth==11.?.90:smoothstep(.19,.85,leafPatch+.44*senescence);
+          pigment=mix(albedo,hue*lightness*(forestMonth==11.?.90:1.10),heat);
+          if(forestMonth==9.){
+            float progress=.57+.44*(leafPatch-.5);
+            pigment=mix(albedo*vec3(1.14,1.01,.92),pigment,progress);
+          }
+        }else if(summer()){
+          pigment*=forestMonth==6.?vec3(1.14,1.13,.97):forestMonth==7.?vec3(.89,.96,.96):vec3(1.14,1.01,.92);
+        }
         float vein=(1.-smoothstep(.0,.041,v))*.29;
         vein+=pow(max(0.,cos(tex.x*38.-v*7.)),18.)*.047;
         float mottling=texture2D(noiseMap,tex*.095).r;
         pigment*=.90+.19*mottling+vein;
         if(v>.94+.065*mottling)discard;
       }
+      #ifdef GRASS
+        if(forestMonth==6.)pigment*=vec3(1.03,1.17,1.);
+        if(forestMonth==7.)pigment*=vec3(.925,.99,.94);
+        if(forestMonth==8.)pigment*=vec3(1.53,1.03,1.01);
+        if(forestMonth==9.)pigment*=mix(vec3(1.53,1.03,1.01),vec3(1.26,.87,.79),.5);
+        if(forestMonth==10.)pigment*=vec3(1.26,.87,.79);
+        if(forestMonth==11.)pigment*=vec3(1.22,.91,.72);
+      #endif
       vec3 c=lambert(pigment,n,sunAt(wp,n)*.73,.54+.46*sqrt(ambient),.68);
       #if defined(GRASS) && !defined(MODEL_STUDIO)
         coverage=min(coverage,1.-smoothstep(.65,3.,distance(wp,cameraPosition)));
@@ -373,7 +398,7 @@ export function thicket(scene,world,shade,uniforms,bands=thicketSeeds(world),pla
     for(const [index,plants] of groups.entries()){
       const seed=seeds[index]
       for(const far of [false,true]){
-        const mesh=new T.InstancedMesh(shoots(kind,seed,far),mats[+far],plants.length)
+        const mesh=new T.InstancedMesh(shoots(kind,seed,far,world.month),mats[+far],plants.length)
         mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
         mesh.frustumCulled=false;scene.add(mesh)
         // Cover the full blend and the half-metre CPU update margin.
