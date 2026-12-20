@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.74
+
+- V každém lese najdeš dvě až tři mraveniště. Ke každému tě od pěšiny dovede proud mravenců.
+
 ## v1.0.73
 
 - Mech už při přiblížení viditelně nevyrůstá ze země.

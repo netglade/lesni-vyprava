@@ -68,11 +68,11 @@ export function insectHabitats(world,wood,cover,hosts=[]){
   }
   const conifers=trees.filter(t=>t.h>8&&(t.type==='borovice'||t.type==='smrk'))
   const alternatives=new Map()
-  function colony(outer){
+  function colony(pickEnd,attempts=600){
     let best,cost=Infinity,tried=0
     const candidates=[]
-    for(let i=0;i<600&&tried<14;i++){
-      const end=path(outer?2:rand()<.61?0:1),angle=rand()*tau
+    for(let i=0;i<attempts&&tried<14;i++){
+      const end=pickEnd(),angle=rand()*tau
       const length=range(3.1,5.25),dx=length*cos(angle),dz=length*sin(angle)
       const x=end.x-dx,z=end.z-dz
       if(pathDist(x,z)<2.05||moisture(x,z)>.62||clearing(x,z)<9||!free(x,z,.63))continue
@@ -99,9 +99,11 @@ export function insectHabitats(world,wood,cover,hosts=[]){
       tried++
     }
     if(best){sites.push(best);alternatives.set(best,candidates)}
+    return best
   }
-  colony(false)
-  if(!sites.length||rand()<.42)colony(true)
+  const innerPath=()=>path(rand()<.61?0:1)
+  colony(innerPath)
+  if(!sites.length||rand()<.42)colony(()=>path(2))
 
   // Prefer openings over the deep shade under a group of adult crowns.
   function opening(p){
@@ -152,10 +154,10 @@ export function insectHabitats(world,wood,cover,hosts=[]){
   // and phases) independent of searches for better views and longer runs.
   const fits=(p,site)=>inside(p)&&sites.every(q=>q===site||
     distance(p,q)>(site.kind===q.kind&&site.kind!=='bee'?site.range+q.range:5))
-  for(const [site,candidates] of alternatives){
+  function settleColony(site){
     const trailCount=Math.ceil(site.length*39)
     let best=Infinity,chosen=site
-    for(const {nest,score} of candidates){
+    for(const {nest,score} of alternatives.get(site)){
       if(!fits(nest,site))continue
       // Reward a clear view of the mound between the trunks from the trail.
       const {x,z,dx,dz,length}=nest
@@ -185,6 +187,7 @@ export function insectHabitats(world,wood,cover,hosts=[]){
       if(clear){Object.assign(site,ext);break}
     }
   }
+  for(const site of alternatives.keys())settleColony(site)
   const swarms=sites.filter(s=>s.kind==='midges')
   if(swarms.length>1&&!swarms.some(s=>pathDist(s.x,s.z)<.2)){
     for(const s of swarms.slice(1)){
@@ -239,6 +242,23 @@ export function insectHabitats(world,wood,cover,hosts=[]){
         if(clear){best=edge;s.angle=angle;s.span=span;break}
       }
     }
+  }
+  // Keep the original sites in saved expeditions. Try the central paths
+  // first, then their continuations south of the sign and east of the pine
+  // stand. The outer loop offers room when those verges are occupied.
+  function fartherPath(){
+    if(rand()<.5){
+      const z=range(29,38)
+      return {x:trail(z),z}
+    }
+    const x=range(32,40)
+    return {x,z:cross(x)}
+  }
+  const target=alternatives.size===2?3:2
+  while(alternatives.size<target){
+    const site=colony(innerPath)??colony(fartherPath)??colony(()=>path(2,rand()<.5),2400)
+    if(!site)break
+    settleColony(site)
   }
   return {sites}
 }

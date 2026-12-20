@@ -14,16 +14,17 @@ function checkPopulation(sites,month){
   const count=kind=>sites.filter(s=>s.kind===kind).length
   const expected=month<=9?[8,4,10,3]:month===10?[2,2,6,2]:[0,0,6,1]
   assert.deepEqual(['butterfly','bee','beetle','midges'].map(count),expected)
-  assert.ok(count('nest')>=1&&count('nest')<=2)
+  assert.ok(count('nest')>=2&&count('nest')<=3)
 }
 
 test('Počty motýlů, čmeláků a chrobáků se mění s měsícem, sběr stanoviště neposouvá',()=>{
-  const keys=new Set()
+  const keys=new Set(),colonies=new Set()
   for(const seed of [0,42,529,5347,71,8836]){
     const world=generate(seed,9),{sites}=insectHabitats(world)
     world.finds[0].taken=true
     assert.deepEqual(insectHabitats(world).sites,sites)
     checkPopulation(sites,9)
+    colonies.add(sites.filter(s=>s.kind==='nest').length)
     keys.add(sites.find(s=>s.kind==='nest').x)
     for(const s of sites){
       assert.ok(Math.hypot(s.x,s.z)<radius-2&&distance(s,start)>3.8)
@@ -42,6 +43,7 @@ test('Počty motýlů, čmeláků a chrobáků se mění s měsícem, sběr stan
     }
   }
   assert.equal(keys.size,6)
+  assert.deepEqual(colonies,new Set([2,3]))
   for(const month of [6,7,8,10,11])checkPopulation(insectHabitats(generate(5347,month)).sites,month)
 })
 
@@ -73,7 +75,7 @@ test('Proud mravenců vede souvisle z pěšiny k jehličnanu a projde jím hrá�
       assert.ok(detail.hosts.some(h=>h.key==='timber'&&distance(h,s)<1.1))
     }
     const colonies=sites.filter(s=>s.kind==='nest')
-    assert.ok(colonies.length>=1&&colonies.length<=2)
+    for(const a of colonies)for(const b of colonies)if(a!==b)assert.ok(distance(a,b)>32)
     for(const s of colonies){
       assert.ok(world.trees.some(t=>['borovice','smrk'].includes(t.type)&&distance(s,t)<2.1))
       assert.ok(moisture(s.x,s.z)<=.62&&pathDist(s.x,s.z)>2)
