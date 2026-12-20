@@ -1,6 +1,7 @@
 import {area,moisture,treadAt} from './ecology.js'
 import {mossCover} from './light.js'
 import {floorSample} from './litter-field.js'
+import {footprints} from './groundcover.js'
 import {isPlaying,playRecording} from './audio.js'
 
 // Use the same worn edge, moss patches and fallen needles as the ground shader.
@@ -14,6 +15,25 @@ export function footing({trees,month},x,z){
   const stand=area(x,z)
   if(stand==='okraj')return 'moss'
   return stand==='smrk'||stand==='borovice'?'needles':'leaves'
+}
+
+// Follow the bend radius in thicket.js. Start a little inside the canopy
+// and wait for the leaves to straighten before allowing another pass.
+export function saplingBrush(saplings){
+  const trees=footprints(),inset=.14
+  for(const {x,z,s} of saplings)trees.add(x,z,.43+.39*s-inset)
+  let touching=false
+  return ({x,z,yaw,photo},moved)=>{
+    if(photo||!(moved>0))return
+    const tree=trees.find(x,z,touching?inset:0)
+    if(!tree){touching=false;return}
+    if(touching)return
+    touching=true
+    // The stereo take already grazes the left sleeve. Keep that side
+    // untouched and pan across the listener for trees on the right.
+    const right=(tree.x-x)*Math.cos(yaw)+(tree.z-z)*Math.sin(yaw)
+    playRecording('sapling',{offset:.17,balance:Math.max(0,Math.min(.74,.37+1.5*right))})
+  }
 }
 
 // Each surface take contains eight alternating contacts at walking pace.

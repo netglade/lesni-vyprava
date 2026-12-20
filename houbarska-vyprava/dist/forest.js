@@ -5,7 +5,7 @@ import {mobile} from './mobile.js'
 export {textures}
 import {windAt} from './wind.js'
 import {forestAmbience} from './audio.js'
-import {footsteps} from './footsteps.js'
+import {footsteps,saplingBrush} from './footsteps.js'
 import {Sprigs} from './conifers.js'
 import {plantView,sprigVisibility} from './plant-visibility.js'
 import {DistantWood,selectWood} from './wood-lod.js'
@@ -570,8 +570,10 @@ export async function makeForest(canvas,baseWorld,origin=start){
   await stream.ready
   const filterGround=groundFiltering(renderer,uniforms)
   const selector=sight(fruit.items,camera,lens.unobscured)
+  const step=footsteps(world,fronds),brush=saplingBrush(plan.saplings)
   return {
-    world,obstacles:objects.obstacles,walk:footsteps(world,fronds),
+    world,obstacles:objects.obstacles,
+    walk(player,moved){step(player,moved);brush(player,moved)},
     ground(x,z){soil.move({x,z});return soil.height(x,z)},
     beginPick(f,player){objects.closeTo(player,f);shadows.on(f);harvest=picking(gear,fruit.items[f.index],f,player,soil.height,barriers)},
     endPick(){if(harvest){objects.closeTo(camera.position);harvest.end();

@@ -5,7 +5,7 @@ import {FileLoader,Scene} from '../dist/vendor/three.module.min.js'
 import {elevation,generate,start} from '../dist/ecology.js'
 import {forestAmbience,harvestVoice,quietForest,setWind,sound,swarmVoice,wildlifeVoice} from '../dist/audio.js'
 import {gustAt} from '../dist/wind.js'
-import {footsteps,footing} from '../dist/footsteps.js'
+import {footsteps,footing,saplingBrush} from '../dist/footsteps.js'
 import {forestEvents} from '../dist/forest-sounds.js'
 import {wildlife} from '../dist/wildlife.js'
 
@@ -58,7 +58,7 @@ test('Vítr sleduje koruny i po pauze a mezi poryvy se neopakuje',()=>{
   assert.ok(Math.abs(first.offset-3.87)<1e-6)
   assert.equal(first.playbackRate.value,1)
   const fullGust=first.next.gain.value*.55
-  assert.ok(Math.abs(fullGust/10**(-6/20)-.3)<1e-6)
+  assert.ok(Math.abs(fullGust/10**(-6/20)-.5)<1e-6)
   assert.ok(!first.loop)
   quietForest() // The title keeps the wind while silencing local sounds.
   ctx.currentTime=.1
@@ -242,6 +242,34 @@ test('Došlapy odpovídají ušlé vzdálenosti, povrchu i kontaktu s podrostem'
   walk({...start,photo:true},.94)
   sound(false);trail(points.leaves,.94)
   assert.equal(ctx.played.length,n)
+})
+
+test('Listnáč zašustí jen jednou při průchodu a na straně dotyku',()=>{
+  const pass=saplingBrush([{x:0,z:0,s:1}])
+  const left={x:.31,z:.49,yaw:0},edge={...left,z:.68},outside={...left,z:.92}
+  pass({...left,photo:true},.1)
+  pass(left,0)
+  pass(edge,.1)
+  assert.equal(ctx.played.length,0)
+  pass(left,.1)
+  assert.equal(latest().buffer.path,'./art/sapling.mp3')
+  assert.ok(Math.abs(latest().next.gain.value*.55-1)<1e-6)
+  assert.equal(latest().next.next.pan,undefined)
+  pass(edge,.1)
+  pass(left,.1)
+  assert.equal(ctx.played.length,1)
+  pass(outside,.1)
+  pass({...left,yaw:Math.PI},.1)
+  assert.equal(ctx.played.length,2)
+  assert.ok(latest().next.next.pan.value>.7)
+  quietForest()
+  assert.ok(ctx.played.every(p=>p.stopped))
+  pass(outside,.1)
+  sound(false)
+  pass(left,.1)
+  sound(true)
+  pass(left,.1)
+  assert.equal(ctx.played.length,2)
 })
 
 test('Větvičky praskají po 30–80 došlapech a pak po 70–190 krocích v listí nebo jehličí',()=>{

@@ -5,7 +5,7 @@ import {gustAt} from './wind.js'
 // One soundscape continues across camera changes and the start of a trip.
 let ctx,master,wind,buf,timer,enabled=false
 const masterLevel=.55
-const windLevel=.3*10**(-6/20) // 30% of the previous −6 dB mix
+const windLevel=.5*10**(-6/20) // Half of the released −6 dB mix
 export function isPlaying(){
   return enabled&&ctx?.state==='running'
 }
@@ -103,7 +103,7 @@ const clips={
   jay:{near:10.791}
 }
 const recordings=['step-path','step-leaves','step-needles','step-moss','step-mud',
-  'twig-a','twig-b','brush','harvest','midges','wind']
+  'twig-a','twig-b','brush','sapling','harvest','midges','wind']
 const buffers=new Map()
 async function loadClip(name){
   if(buffers.has(name))return
@@ -119,7 +119,7 @@ async function loadClip(name){
 
 // Stereo recordings already include the master level. Play only the requested
 // part, with short ramps at edit points and on interruption by a menu or mute.
-export function playRecording(name,{offset=0,duration,rate=1,spatial=false}={}){
+export function playRecording(name,{offset=0,duration,rate=1,spatial=false,balance=0}={}){
   if(!master||!isPlaying())return
   const buffer=buffers.get(name)
   if(!buffer){loadClip(name);return}
@@ -127,9 +127,12 @@ export function playRecording(name,{offset=0,duration,rate=1,spatial=false}={}){
   const source=ctx.createBufferSource(),volume=ctx.createGain(),t=ctx.currentTime
   source.buffer=buffer
   source.playbackRate.value=rate
-  const pan=spatial?ctx.createStereoPanner():null
+  const pan=spatial||balance?ctx.createStereoPanner():null
   source.connect(volume)
-  if(pan)volume.connect(pan).connect(master)
+  if(pan){
+    pan.pan.value=balance
+    volume.connect(pan).connect(master)
+  }
   else volume.connect(master)
   volume.gain.value=0
   if(!spatial)volume.gain.setTargetAtTime(1/masterLevel,t,.003)

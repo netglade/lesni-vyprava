@@ -1,8 +1,12 @@
 # Novinky v Lesní výpravě
 
+## v1.0.114
+
+- Když zavadíš o mladý listnáč, uslyšíš, jak se ti listy otřou o rukáv.
+- Šumění větru v korunách jsme ztišili na polovinu.
+
 ## v1.0.113
 
-- Šumění větru v korunách jsme ztišili na 30 % dosavadní úrovně.
 - Větvičky pod nohama praskají v listí a jehličí desetkrát méně často.
 
 ## v1.0.112

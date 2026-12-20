@@ -17,14 +17,13 @@ export function footprints(){
       cells.get(key).push(p)
     }
   }
-  function near(x,z,r){
+  function find(x,z,r=0){
     for(let i=cell(x-r);i<=cell(x+r);i++)for(let j=cell(z-r);j<=cell(z+r);j++){
       const group=cells.get(i+256*j)
-      if(group)for(const p of group)if((p.x-x)**2+(p.z-z)**2<(r+p.r)**2)return true
+      if(group)for(const p of group)if((p.x-x)**2+(p.z-z)**2<(r+p.r)**2)return p
     }
-    return false
   }
-  return {add,near}
+  return {add,find,near:(x,z,r)=>!!find(x,z,r)}
 }
 
 // Behind the stem only the actual gloves and blade can displace foliage.
