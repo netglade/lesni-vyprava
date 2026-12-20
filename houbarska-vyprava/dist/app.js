@@ -209,7 +209,7 @@ function updateNav(){
 }
 function drawForest(time,resolution,progress=0){
   const wind=windAt(time)
-  setWind(player.photo?0:wind)
+  setWind(player.photo?null:time)
   view.render(player,time,resolution,progress,wind)
 }
 function render(dt){
@@ -278,12 +278,12 @@ function animate(now){
     if(now<activeUntil)trip.elapsed+=clamp(dt,0,.25)
   }
   const menu=!home.hidden&&loading.hidden
-  const gust=menu&&!modal.open?windAt(now*.001):0
+  const menuTime=menu&&!modal.open?now*.001:null
   // Keep the poster on phones while the forest is cached for instant resume.
   // Starting a second WebGL renderer here can push Safari over its memory limit.
   const animateMenu=menu&&(!mobile||!view)
-  title.frame(now,animateMenu,modal.open,gust)
-  if(!actionTime&&!running){setWind(gust);quietForest()}
+  title.frame(now,animateMenu,modal.open,menuTime===null?0:windAt(menuTime))
+  if(!actionTime&&!running){setWind(menuTime);quietForest()}
   if(actionTime){
     actionTime.elapsed+=Math.max(0,Math.min(58,now-actionTime.last))*actionTime.rate
     actionTime.last=now

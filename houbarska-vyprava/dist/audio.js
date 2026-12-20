@@ -1,5 +1,6 @@
 import {FileLoader} from './vendor/three.module.min.js'
 import {forestClips,forestEvents} from './forest-sounds.js'
+import {gustAt} from './wind.js'
 
 // One soundscape continues across camera changes and the start of a trip.
 let ctx,master,wind,buf,timer,enabled=false
@@ -7,28 +8,50 @@ const masterLevel=.55
 export function isPlaying(){
   return enabled&&ctx?.state==='running'
 }
-function breeze(){
-  const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter()
-  source.buffer=buf;source.loop=true
-  filter.type='lowpass';filter.frequency.value=270
-  const air=ctx.createGain(),leaves=ctx.createGain(),rustle=ctx.createBiquadFilter()
-  rustle.type='bandpass';rustle.frequency.value=2150;rustle.Q.value=.85
-  air.gain.value=.006;leaves.gain.value=0
-  source.connect(filter).connect(air).connect(master)
-  source.connect(rustle).connect(leaves).connect(master)
-  source.start()
-  wind={air,filter,leaves,last:0}
+function stopWind(){
+  if(!wind)return
+  const t=ctx.currentTime
+  wind.volume.gain.setTargetAtTime(0,t,.025)
+  wind.source.stop(t+.15)
+  wind=null
 }
 
-// Follow the rendered gust even during slow picking or a frame-rate drop.
-// Smooth the audio between frames, and leave the birds and footsteps alone.
-export function setWind(strength){
-  if(!wind||!isPlaying()||strength===wind.last)return
-  wind.last=strength
+// The stereo take has two seconds of lead-in, the first 5.6 s gust and
+// the trailing lower branches. Preserve its own dynamics and stereo image.
+let retryWindAt=0
+export function setWind(seconds){
+  if(seconds==null||!master||!isPlaying())return stopWind()
   const t=ctx.currentTime
-  wind.air.gain.setTargetAtTime(.006+.091*strength,t,.075)
-  wind.filter.frequency.setTargetAtTime(270+760*strength,t,.085)
-  wind.leaves.gain.setTargetAtTime(.024*strength*strength,t,.06)
+  const buffer=buffers.get('wind')
+  if(!buffer){
+    if(!buffers.has('wind')&&t>=retryWindAt){retryWindAt=t+10;loadClip('wind')}
+    return
+  }
+  const {start,duration,peak}=gustAt(seconds)
+  const rate=5.6/duration,offset=2+(seconds-start)*rate
+  if(offset<0||offset>=buffer.duration)return stopWind()
+  if(wind){
+    // Ease back into sync on slow frames and during slow-motion picking.
+    const speed=wind.source.playbackRate
+    wind.position+=(t-wind.last)*speed.value
+    wind.last=t
+    const drift=offset-wind.position
+    if(wind.start===start&&Math.abs(drift)<.6){
+      // Ignore the few milliseconds between audio blocks and video frames.
+      speed.value=Math.abs(drift)<.015?rate:rate*Math.max(.2,Math.min(1.1,1+drift*4))
+      return
+    }
+    stopWind()
+  }
+  const source=ctx.createBufferSource(),volume=ctx.createGain()
+  source.buffer=buffer
+  source.playbackRate.value=rate
+  source.connect(volume).connect(master)
+  volume.gain.value=0
+  volume.gain.setTargetAtTime(peak/masterLevel,t,.025)
+  wind={source,volume,start,position:offset,last:t}
+  source.onended=()=>{if(wind?.source===source)wind=null}
+  source.start(t,offset)
 }
 function mix(){
   clearTimeout(timer)
@@ -41,7 +64,6 @@ function mix(){
     buf=ctx.createBuffer(1,ctx.sampleRate*8,ctx.sampleRate)
     const a=buf.getChannelData(0)
     for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1
-    breeze()
     for(const name of [...Object.keys(clips),...recordings])loadClip(name)
   }
   const t=ctx.currentTime
@@ -51,7 +73,7 @@ function mix(){
 export function sound(on,changed,gesture=false){
   const switching=!ctx||enabled!==on
   enabled=on
-  if(!on)quietForest()
+  if(!on){stopWind();quietForest()}
   if(!ctx){
     if(!on)return
     try{ctx=new AudioContext()}catch{return}
@@ -80,7 +102,7 @@ const clips={
   jay:{near:10.791}
 }
 const recordings=['step-path','step-leaves','step-needles','step-moss','step-mud',
-  'twig-a','twig-b','brush','harvest','midges']
+  'twig-a','twig-b','brush','harvest','midges','wind']
 const buffers=new Map()
 async function loadClip(name){
   if(buffers.has(name))return

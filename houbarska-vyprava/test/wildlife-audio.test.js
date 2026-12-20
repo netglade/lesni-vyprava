@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {readdirSync} from 'node:fs'
 import {FileLoader,Scene} from '../dist/vendor/three.module.min.js'
 import {elevation,generate,start} from '../dist/ecology.js'
-import {forestAmbience,harvestVoice,quietForest,sound,swarmVoice,wildlifeVoice} from '../dist/audio.js'
+import {forestAmbience,harvestVoice,quietForest,setWind,sound,swarmVoice,wildlifeVoice} from '../dist/audio.js'
+import {gustAt} from '../dist/wind.js'
 import {footsteps,footing} from '../dist/footsteps.js'
 import {forestEvents} from '../dist/forest-sounds.js'
 import {wildlife} from '../dist/wildlife.js'
@@ -23,7 +24,7 @@ class Audio {
   createStereoPanner(){return node({pan:param()})}
   createBiquadFilter(){return node({frequency:param(),Q:param()})}
   createBuffer(){return {getChannelData:()=>new Float32Array(1)}}
-  async decodeAudioData(path){return {path,duration:5}}
+  async decodeAudioData(path){return {path,duration:path==='./art/wind.mp3'?10:5}}
   createBufferSource(){
     const played=this.played
     return node({playbackRate:param(),
@@ -46,6 +47,47 @@ test.afterEach(()=>sound(false))
 test.after(()=>{
   delete globalThis.AudioContext
   load.mock.restore()
+})
+
+test('Vítr sleduje koruny i po pauze a mezi poryvy se neopakuje',()=>{
+  setWind(1)
+  assert.equal(ctx.played.length,0)
+  setWind(5.87)
+  const first=latest()
+  assert.equal(first.buffer.path,'./art/wind.mp3')
+  assert.ok(Math.abs(first.offset-3.87)<1e-6)
+  assert.equal(first.playbackRate.value,1)
+  assert.equal(first.next.gain.value*.55,1)
+  assert.ok(!first.loop)
+  quietForest() // The title keeps the wind while silencing local sounds.
+  ctx.currentTime=.1
+  setWind(5.97)
+  assert.equal(ctx.played.length,1)
+  assert.ok(!first.stopped)
+  setWind(null)
+  assert.ok(first.stopped)
+  ctx.currentTime+=10
+  setWind(5.97)
+  const resumed=latest()
+  assert.notEqual(resumed,first)
+  assert.ok(Math.abs(resumed.offset-3.97)<1e-6)
+  first.onended()
+  ctx.currentTime+=.12
+  setWind(6.01)
+  assert.equal(latest(),resumed)
+  assert.ok(resumed.playbackRate.value<1)
+  setWind(15)
+  assert.ok(resumed.stopped)
+  assert.equal(ctx.played.length,2)
+  const {start,duration,peak}=gustAt(28)
+  setWind(start+duration/2)
+  assert.ok(Math.abs(latest().offset-4.8)<1e-6)
+  assert.equal(latest().playbackRate.value,5.6/duration)
+  assert.ok(Math.abs(latest().next.gain.value*.55-peak)<1e-6)
+  sound(false)
+  assert.ok(latest().stopped)
+  setWind(start+duration/2)
+  assert.equal(ctx.played.length,3)
 })
 
 test('Zvuk zvěře sleduje krok, polohu i pozastavení výpravy',()=>{

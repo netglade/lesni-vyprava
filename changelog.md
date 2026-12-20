@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.94
+
+- Poryv větru teď uslyšíš přecházet korunami stromů zleva doprava. Dozní v nižších větvích.
+
 ## v1.0.93
 
 - Po dokončení výpravy můžeš zlatým tlačítkem pokračovat ve sběru nebo tmavě zeleným začít novou výpravu.
