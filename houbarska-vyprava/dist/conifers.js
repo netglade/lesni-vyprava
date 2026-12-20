@@ -27,7 +27,8 @@ export const sprigVertex=`
 // relative to the branch attachment, not to the start of the tree.
 export function sprigModel(kind,pine,variant){
   const rnd=random(7071+variant*1261+(pine?7888:0))
-  const pos=[],norm=[],uv=[],node=[],tone=[],flex=[],faces=[]
+  const pos=[],norm=[],uv=[],node=[],tone=[],flex=[]
+  const faces=[],middle=[],far=[]
   const sapling=kind==='young'&&!pine
   // The rib and every shoot rooted along it share the same small changes
   // of direction left by successive years of growth.
@@ -39,7 +40,7 @@ export function sprigModel(kind,pine,variant){
     node.push(t);tone.push(k,k,k);flex.push(wind)
     return node.length-1
   }
-  const quad=(a,b,c,d)=>faces.push(a,b,d,b,c,d)
+  const quad=(a,b,c,d,out=faces)=>out.push(a,b,d,b,c,d)
   const tip=kind==='tip',young=kind==='young',outer=kind==='outer'
   const full=kind==='lower'||kind==='pendant'
   const pendant=kind==='pendant'
@@ -79,7 +80,7 @@ export function sprigModel(kind,pine,variant){
   }
   // Sweep individual, slightly twisted fans from a central axis. Each
   // sector is only one side of a twig, with its own needle pattern.
-  function shoot(t,delta,radius,steps=1,arms=3,leader=false,end=1){
+  function shoot(t,delta,radius,steps=1,arms=3,leader=false,end=1,out=faces){
     const axis=delta.clone().normalize(),across=vec(0,0,1).cross(axis).normalize()
     const up=axis.clone().cross(across),phase=6.28*rnd()
     const bend=(rnd()-.55)*.32*delta.length(),twist=(rnd()-.47)*1.24
@@ -104,7 +105,13 @@ export function sprigModel(kind,pine,variant){
         const sway=t+(wind-t)*f
         const id=vertex(knot,local,inner,u,v,light*(.67+.34*f),sway)
         vertex(knot,edge,n,u,v+.236,light*(.95+.32*f),sway+.05)
-        if(k)quad(id-2,id,id+1,id-1)
+        if(k)quad(id-2,id,id+1,id-1,out)
+        // The middle model reuses both ends of each fan, skipping the
+        // centre bend and the slender wood hidden inside the needles.
+        if(k===steps&&out===faces){
+          const start=id-2*steps
+          quad(start,id,id+1,start+1,middle)
+        }
       }
     }
   }
@@ -155,17 +162,22 @@ export function sprigModel(kind,pine,variant){
     }
     shoot(.5,vec(.567,0,0),pine?.18:.10,fine?1:2,3,true)
   }
+  // At distance, represent the whole sprig with one three-sided tuft.
+  // Keep the attachment, orientation, tint and wind of each instance.
+  const radius=tip||pendant?.32:pine?.52:.43
+  shoot(0,vec(1.07,0,0),radius,1,3,true,1,far)
   const g=new T.InstancedBufferGeometry()
   for(const [name,array,size] of [['position',pos,3],['normal',norm,3],['uv',uv,2],
       ['tone',tone,3],['node',node,1],['flex',flex,1]]){
     g.setAttribute(name,new T.Float32BufferAttribute(array,size))
   }
-  g.setIndex(faces)
+  g.setIndex(faces.concat(middle,far))
+  g.setDrawRange(0,faces.length)
+  g.userData.sprigDetail={near:faces.length,middle:middle.length,far:far.length,offset:variant*.5}
   return g
 }
 
-// The budget is fixed when the stand grows. The short shoots at eye
-// level keep their geometry even when the player walks away and back.
+// All three models share one instance buffer per growth habit and stand.
 export class Sprigs {
   constructor(pine){this.pine=pine;this.groups=new Map()}
   add(kind,p,a,len,rise,w,bow,roll,c,twist=0,wind=0){

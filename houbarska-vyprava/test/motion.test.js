@@ -135,6 +135,32 @@ test('Výběr rostlin pokryje i okraje obrazu po malém kroku a otočení kamery
   assert.notEqual(select(eye),reversed)
 })
 
+test('Detail jehličí se přepíná s rezervou i při stejném výhledu a bez nového přenosu dat',()=>{
+  const batch=new Sprigs(false),meshes=[]
+  batch.add('lower',new Vector3(1,2,-3),.2,.7,.1,.4,-.02,.16,[.6,.7,.8])
+  batch.flush(undefined,new Scene(),meshes)
+  const g=meshes[0].geometry,select=sprigVisibility(g),visible=()=>true
+  const {near,middle,far,offset}=g.userData.sprigDetail
+  const buffer=g.attributes.sprigRoot.data,version=buffer.version
+  const detail=(distance,start,count)=>{
+    select(visible,distance+offset)
+    assert.deepEqual(g.drawRange,{start,count})
+  }
+  detail(11,0,near)
+  detail(13,near,middle)
+  detail(11,near,middle)
+  detail(27,near+middle,far)
+  detail(25,near+middle,far)
+  detail(23,near,middle)
+  detail(9,0,near)
+  detail(60,near+middle,far)
+  select(null,60)
+  assert.deepEqual(g.drawRange,{start:0,count:near})
+  assert.equal(buffer.version,version)
+  assert.equal(g.instanceCount,1)
+  g.dispose();meshes[0].material.dispose()
+})
+
 test('Výběr jehličí zachová pořadí, barvy a vítr a pro focení vrátí všechny větvičky',()=>{
   const batch=new Sprigs(false),meshes=[]
   for(const [i,x] of [-10,10,-10,10].entries()){

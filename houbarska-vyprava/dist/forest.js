@@ -510,9 +510,10 @@ export async function makeForest(canvas,baseWorld,origin=start){
     for(const m of groves){
       if(m.userData.standView?.active){m.visible=false;continue}
       const box=m.geometry.boundingBox
-      m.visible=frustum.intersectsBox(box)&&box.distanceToPoint(camera.position)<80
+      const distance=frustum.intersectsBox(box)?box.distanceToPoint(camera.position):Infinity
+      m.visible=distance<80
       if(m.visible&&m.userData.selectSprigs){
-        m.userData.selectSprigs(visible)
+        m.userData.selectSprigs(visible,distance)
         m.visible=m.geometry.instanceCount>0
       }
     }

@@ -39,6 +39,28 @@ test('Jehličnany mají kolem prutu několik různě natočených řad jehlic i 
   }
 })
 
+test('Tři úrovně větvičky sdílejí geometrii a vzdálený model má šest trojúhelníků',()=>{
+  for(const pine of [true,false])for(const kind of ['lower','upper','young','tip','outer',...pine?[]:['pendant']]){
+    const g=sprigModel(kind,pine,3),indices=g.index.array
+    const {near,middle,far}=g.userData.sprigDetail
+    assert.deepEqual(g.drawRange,{start:0,count:near})
+    assert.equal(indices.length,near+middle+far)
+    assert.ok(near>middle&&middle>far)
+    assert.equal(far,6*3)
+    const original=new Set(indices.subarray(0,near))
+    for(const id of indices.subarray(near,near+middle)){
+      assert.ok(original.has(id))
+      assert.ok(g.attributes.uv.getX(id)>0)
+    }
+    const knots=new Set()
+    for(const id of indices.subarray(near+middle)){
+      assert.ok(!original.has(id))
+      knots.add(g.attributes.node.getX(id))
+    }
+    assert.deepEqual(knots,new Set([0,1]))
+  }
+})
+
 test('Mladý smrk má oblé a postupně se zužující nasazení s postranními výhony',()=>{
   for(let i=0;i<7;i++){
     const {position,uv,node}=sprigModel('young',false,i).attributes
