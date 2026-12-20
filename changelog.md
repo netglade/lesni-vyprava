@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.89
+
+- Na malých displejích se při načítání výpravy zobrazí úkol dole vedle animovaných stop.
+
 ## v1.0.88
 
 - Kroky znějí jinak na pěšině, v listí, jehličí, mechu i vlhké hlíně. Podrost zašustí a občas pod botou praskne jedna ze dvou větviček.

@@ -100,6 +100,22 @@ body{--objective-shade:linear-gradient(0deg,#03170ed9,transparent 30%)}
   body{--objective-shade:linear-gradient(0deg,#03170ee8,transparent 48%)}
   #objective{padding-inline:7vw;padding-bottom:max(14dvh,106px)}
 }
+/* Centre the loading hint and tracks on one line, even when the hint wraps.
+   Only the in-game hint needs to clear the joystick. */
+@media(max-width:680px),(max-height:500px) and (max-width:900px){
+  body{
+    --loading-line:max(10dvh,calc(env(safe-area-inset-bottom) + 32px));
+    --tracks-width:clamp(64px,21vw,84px);
+    --tracks-right:max(5.7vw,env(safe-area-inset-right))
+  }
+  #loading:has(+ #objective:not([hidden])) .footprints,#loading:not([hidden])+#objective{
+    bottom:var(--loading-line);transform:translateY(50%)
+  }
+  #loading:has(+ #objective:not([hidden])) .footprints{width:var(--tracks-width);right:var(--tracks-right)}
+  #loading:not([hidden])+#objective{
+    padding:0 calc(var(--tracks-right) + var(--tracks-width) + 14px) 0 max(7vw,env(safe-area-inset-left))
+  }
+}
 @media(any-pointer:coarse) and (max-width:680px) and (min-height:501px){
   #objective{padding-bottom:calc(136px + env(safe-area-inset-bottom))}
 }
