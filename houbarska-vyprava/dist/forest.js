@@ -1,5 +1,6 @@
 import {soilSites,nearSoil} from './soil.js'
 import {textures,groundFiltering} from './forest-assets.js'
+import {forestViewport} from './resolution.js'
 import {mobile} from './mobile.js'
 export {textures}
 import {windAt} from './wind.js'
@@ -561,15 +562,8 @@ export async function makeForest(canvas,baseWorld,origin=start){
     for(const node of hidden)node.visible=true
     shadows.off();gear.root.visible=false
   }
-  let w,h,ratio,harvest,photoTime
-  function resize(quality=1){
-    const width=canvas.clientWidth||innerWidth,hh=canvas.clientHeight||innerHeight
-    const density=Math.min(Math.max(1,devicePixelRatio),1.7,Math.sqrt(2350000/(width*hh)))*quality
-    if(w===width&&h===hh&&ratio===density)return
-    w=width;h=hh;ratio=density
-    renderer.setPixelRatio(density);renderer.setSize(w,h,false)
-    camera.aspect=w/h;camera.fov=w<h?74:67;camera.updateProjectionMatrix()
-  }
+  let harvest,photoTime
+  const resize=forestViewport(renderer,camera)
   await stream.ready
   const filterGround=groundFiltering(renderer,uniforms)
   const selector=sight(fruit.items,camera,lens.unobscured)
@@ -579,9 +573,9 @@ export async function makeForest(canvas,baseWorld,origin=start){
     beginPick(f,player){objects.closeTo(player,f);shadows.on(f);harvest=picking(gear,fruit.items[f.index],f,player)},
     endPick(){if(harvest){objects.closeTo(camera.position);harvest.end();
       thumbPad.set(0,-100,0);thumbJoint.copy(thumbPad)
-      contact.clear();shadows.off();harvest=null;camera.fov=w<h?74:67;camera.updateProjectionMatrix()}},
+      contact.clear();shadows.off();harvest=null;camera.fov=camera.aspect<1?74:67;camera.updateProjectionMatrix()}},
     render(player,time,quality,progress=0,wind=windAt(time),route){
-      resize(player.photo?Math.max(1,quality):quality)
+      const size=resize(canvas.clientWidth||innerWidth,canvas.clientHeight||innerHeight,devicePixelRatio,player.photo?1:quality)
       uniforms.steady.value=!player.photo&&!harvest
       filterGround(uniforms.steady.value)
       const {x,y,z,yaw,pitch}=player
@@ -589,7 +583,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
       camera.position.set(x,y,z)
       camera.rotation.set(pitch,-yaw,0,'YXZ')
       if(!harvest){
-        const field=w<h?74:67
+        const field=camera.aspect<1?74:67
         const angle=player.photo?2*Math.atan(Math.tan(field*PI/360)/player.zoom)*180/PI:field
         if(Math.abs(camera.fov-angle)>.0001){camera.fov=angle;camera.updateProjectionMatrix()}
         camera.updateMatrixWorld()
@@ -623,7 +617,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
         contact.update(gear,optics.amount)
         camera.updateMatrixWorld()
         cull()
-        lens.render(scene,camera,optics)
+        lens.render(scene,camera,optics,size)
       }else{
         gear.root.visible=!!player.knife&&!player.photo
         if(player.knife){
@@ -635,7 +629,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
           holdKnife(hand,camera.aspect,time)
         }
         cull(visible)
-        lens.render(scene,camera,player.photo?{focus:-1,amount:Math.min(.83,(player.zoom-1)*.32)}:{focus:.38,amount:0})
+        lens.render(scene,camera,player.photo?{focus:-1,amount:Math.min(.83,(player.zoom-1)*.32)}:{focus:.38,amount:0},size)
       }
     },
     hover:selector.hover,

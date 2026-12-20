@@ -276,7 +276,7 @@ export function macroLens(renderer,light,trees){
   const present=create(`varying vec2 v;uniform sampler2D displayMap;
     void main(){gl_FragColor=vec4(texture2D(displayMap,v).rgb,1.);}`)
   uniforms.displayMap={value:null}
-  const plane=new T.PlaneGeometry(2,2),mesh=new T.Mesh(plane,fog),size=new T.Vector2()
+  const plane=new T.PlaneGeometry(2,2),mesh=new T.Mesh(plane,fog)
   const copy=create(`varying vec2 v;uniform sampler2D photo;
     void main(){
       gl_FragColor=vec4(texture2D(photo,v).rgb,1.);
@@ -339,23 +339,27 @@ export function macroLens(renderer,light,trees){
   quad.add(mesh)
   return {
     unobscured,
-    render(scene,eye,{focus,amount}){
-      renderer.getDrawingBufferSize(size)
+    render(scene,eye,{focus,amount},size){
       const still=focus<0
+      // When picking at reduced resolution, keep the expensive blur at scene
+      // size too. Reuse the photo buffer in place of the two walking buffers.
+      const scaledPick=!still&&!light.steady.value&&
+        (size.x!==renderer.domElement.width||size.y!==renderer.domElement.height)
       const time=light.time.value,delta=time-lastTime,dt=T.MathUtils.clamp(delta,0,.1)
       lastTime=time
       uniforms.exposure.value=adaptExposure(uniforms.exposure.value,eye.position.x,eye.position.z,dt)
-      if(!light.steady.value)history.reset(still)
+      if(!light.steady.value)history.reset(still||scaledPick)
       if(still){
         const p=eye.position,r=eye.rotation
         const current=[p.x,p.y.toFixed(5),p.z,r.x,r.y,eye.fov,size.x,size.y].join(',')
         if(current!==last){last=current;samples=0}
         if(samples===offsets.length){show();return}
-        album.setSize(size.x,size.y)
         const [u,v]=offsets[samples]
         eye.projectionMatrix.elements[8]+=u/(8*size.x)
         eye.projectionMatrix.elements[9]+=v/(8*size.y)
-      }else if(last){last='';samples=0;album.setSize(1,1)}
+      }else if(last){last='';samples=0}
+      if(still||scaledPick)album.setSize(size.x,size.y)
+      else if(album.width!==1||album.height!==1)album.setSize(1,1)
       target.setSize(size.x,size.y)
       atmosphere.setSize(Math.ceil(size.x*.5),Math.ceil(size.y*.5))
       uniforms.pixel.value.set(1/size.x,1/size.y)
@@ -377,13 +381,14 @@ export function macroLens(renderer,light,trees){
       mesh.material=final
       uniforms.weight.value=still?1/(samples+1):1
       final.transparent=still
-      if(still){
-        eye.updateProjectionMatrix()
+      if(still||scaledPick){
+        if(still)eye.updateProjectionMatrix()
         renderer.setRenderTarget(album)
         const prev=renderer.autoClear
-        renderer.autoClear=samples===0
+        renderer.autoClear=!still||samples===0
         renderer.render(quad,camera);renderer.autoClear=prev
-        samples++;show()
+        if(still)samples++
+        show()
       }else{
         renderer.setRenderTarget(null);renderer.render(quad,camera)
       }

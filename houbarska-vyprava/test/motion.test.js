@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {adaptiveResolution} from '../dist/resolution.js'
+import {adaptiveResolution,forestViewport} from '../dist/resolution.js'
 import {motionFilter} from '../dist/motion-filter.js'
 import {shoots} from '../dist/thicket.js'
 import {plantView,sprigVisibility} from '../dist/plant-visibility.js'
@@ -15,6 +15,36 @@ function run(control,fps,seconds){
   }
   return steps
 }
+
+test('Změny kvality škálují scénu bez změny plátna, zorného úhlu a přiblížení',()=>{
+  const calls=[],renderer={setDrawingBufferSize(...args){calls.push(args)}}
+  const eye=new PerspectiveCamera(),resize=forestViewport(renderer,eye)
+  const frame=q=>resize(1920,848,2,q)
+  assert.deepEqual(frame(1),{x:2306,y:1018})
+  assert.equal(eye.aspect,1920/848)
+  assert.equal(eye.fov,67)
+  eye.fov=36;eye.updateProjectionMatrix()
+  const projection=eye.projectionMatrix.clone()
+  for(const [q,x,y] of [[.91,2099,927],[.83,1914,845],[.76,1753,774],[.69,1591,702],[1,2306,1018]]){
+    assert.deepEqual(frame(q),{x,y})
+    assert.ok(eye.projectionMatrix.equals(projection))
+  }
+  assert.deepEqual(calls,[[1920,848,Math.sqrt(2350000/(1920*848))]])
+})
+
+test('Změna velikosti okna nebo hustoty displeje upraví plátno právě jednou',()=>{
+  const calls=[],renderer={setDrawingBufferSize(...args){calls.push(args)}}
+  const eye=new PerspectiveCamera(),resize=forestViewport(renderer,eye)
+  assert.deepEqual(resize(393,852,3),{x:668,y:1448})
+  assert.equal(eye.fov,74)
+  resize(393,852,2,.83)
+  assert.deepEqual(resize(393,852,1,.69),{x:271,y:587})
+  assert.deepEqual(resize(852,393,1),{x:852,y:393})
+  assert.equal(eye.fov,67)
+  assert.equal(eye.aspect,852/393)
+  assert.deepEqual(calls,[[393,852,1.7],[393,852,1],[852,393,1]])
+  assert.deepEqual(resize(1,1,1,.69),{x:1,y:1})
+})
 
 test('Po delším zpomalení se rozlišení vrací po stupních, i při limitu 30 snímků',()=>{
   const control=adaptiveResolution()

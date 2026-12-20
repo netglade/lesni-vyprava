@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.103
+
+- Při automatických změnách rozlišení je chůze lesem plynulejší.
+
 ## v1.0.102
 
 - Při chůzi a hledání hub se lesní půda vykresluje rychleji. Při focení a sběru zůstává plný detail.
