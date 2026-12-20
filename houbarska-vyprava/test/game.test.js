@@ -236,9 +236,18 @@ test('Řez oddělí jen horní část a ponechá stejnou patu i po návratu do u
     const body=item.model.children[0],g=body.geometry,h=g.userData.cut.height
     const rig={root:new Group(),right:new Group(),left:new Group()},eye=new PerspectiveCamera()
     const pick=picking(rig,item,item.f,player)
-    pick.update(.52,eye)
+    pick.update((.429+.612)/2,eye)
     assert.equal(item.base,null)
-    assert.ok(Math.abs(rig.right.position.y-h*item.root.scale.x)<1e-7)
+    // The wrist can rise uphill. Check the sharpened edge at mid-stroke
+    // in the knife's own frame, not the height of the handle.
+    const cut=g.userData.cut
+    const contact=new Vector3(cut.x,h,cut.z).multiplyScalar(item.root.scale.x)
+      .applyAxisAngle(new Vector3(0,1,0),item.angle-rig.root.rotation.y)
+      .sub(rig.right.position).applyQuaternion(rig.right.quaternion.clone().invert())
+    const u=-contact.x/.091
+    assert.ok(u>0&&u<=1)
+    assert.ok(Math.abs(contact.z)<.002,f.id)
+    assert.ok(Math.abs(contact.y*1000-(-10.3+18*u*(1-u)-5*u**5))<2,f.id)
     pick.update(.63,eye)
     const base=item.base,positions=base.geometry.attributes.position
     assert.equal(base.parent,item.root)

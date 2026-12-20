@@ -24,6 +24,7 @@ import {insects} from './insects.js'
 import {insectCover,insectHabitats} from './insect-habitats.js'
 import {horizon} from './horizon.js'
 import {standImpostors} from './impostors.js'
+import {obstacles} from './walk.js'
 import {sight} from './aim.js'
 import {thumbPad,thumbJoint} from './mushrooms.js'
 import {handData} from './glove.js'
@@ -562,6 +563,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
     for(const node of hidden)node.visible=true
     shadows.off();gear.root.visible=false
   }
+  const barriers=[...obstacles(world),...objects.obstacles]
   let harvest,photoTime
   const resize=forestViewport(renderer,camera)
   await stream.ready
@@ -570,7 +572,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
   return {
     world,obstacles:objects.obstacles,walk:footsteps(world,fronds),
     ground(x,z){soil.move({x,z});return soil.height(x,z)},
-    beginPick(f,player){objects.closeTo(player,f);shadows.on(f);harvest=picking(gear,fruit.items[f.index],f,player)},
+    beginPick(f,player){objects.closeTo(player,f);shadows.on(f);harvest=picking(gear,fruit.items[f.index],f,player,soil.height,barriers)},
     endPick(){if(harvest){objects.closeTo(camera.position);harvest.end();
       thumbPad.set(0,-100,0);thumbJoint.copy(thumbPad)
       contact.clear();shadows.off();harvest=null;camera.fov=camera.aspect<1?74:67;camera.updateProjectionMatrix()}},

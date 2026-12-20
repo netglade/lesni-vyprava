@@ -2,7 +2,8 @@ import {readHands,hide} from './glove.js'
 import * as T from './vendor/three.module.min.js'
 import {sever} from './mushrooms.js'
 import {resolution} from './soil-sampling.js'
-import {random,elevation,terrainSurface} from './ecology.js'
+import {clearLine} from './walk.js'
+import {random,terrainSurface} from './ecology.js'
 import {direction} from './sunlight.js'
 import {forestLight} from './light.js'
 const V=(x,y,z)=>new T.Vector3(x,y,z),{PI,sin,cos}=Math
@@ -36,6 +37,7 @@ function fabric(type,seed=129){
   const tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.RepeatWrapping
   return tex
 }
+function edgeHeight(t){return -10.3+18*t*(1-t)-5*t**5}
 export function knife(arm,seed=129){
   const satin=metal(0xe4e6d9,.235),edge=metal(0xffffff,.136),bronze=metal(0xf7b65a,.28),dark=metal(0x575447,.44)
   const walnut=fabric('wood',seed)
@@ -46,7 +48,7 @@ export function knife(arm,seed=129){
   const n=42
   for(let i=0;i<=n;i++){
     const t=i/n,x=-t*91
-    const spine=10.4-2.6*t-23*t**3,heel=-10.3+18*t*(1-t)-5*t**5
+    const spine=10.4-2.6*t-23*t**3,heel=edgeHeight(t)
     for(const [f,z] of [[0,1.52],[.74,1.13],[1,0],[.74,-1.13],[0,-1.52],[0,1.52]]){
       positions.push(x,mix(spine,heel,f),z*(1-.45*t*t))
       uv.push(t,f)
@@ -276,32 +278,94 @@ export function harvestContact(){
   }
 }
 
-export function picking(rig,item,find,player){
+// Compare the two hand corridors in metres, relative to the planted stem.
+// A lateral lean is only worthwhile if it saves more than a few cm of reach.
+function approach(origin,player,dist,height,obstacles){
+  const facing=Math.atan2(origin.x-player.x,player.z-origin.z)
+  const ground=height(origin.x,origin.z)-origin.y
+  function trial(offset){
+    const yaw=facing+offset,c=cos(yaw),s=sin(yaw)
+    const floor=(x,z)=>height(origin.x+c*x-s*z,origin.z+s*x+c*z)-origin.y
+    function rise(side){
+      let slope=0
+      for(const d of [.14,.27,.46]){
+        const y=Math.max(floor(side*d,.85*d),floor(side*d,.35*d-.075))
+        slope=Math.max(slope,(y-ground-.01)/d)
+      }
+      return Math.atan(slope)
+    }
+    const left=rise(-1),right=rise(1)
+    // The cutting hand needs more room than the hand on the stem.
+    const score=Math.max(left,right)+.42*right+.08*Math.abs(offset)
+    return {yaw,floor,left,right,score}
+  }
+  let best=trial(0)
+  if(best.score>.2)for(const step of [-1,1,-2,2]){
+    const next=trial(step*PI/15)
+    if(next.score>=best.score-.015)continue
+    const eye=getLocalPosition(origin,next.yaw,0,0,dist)
+    if(clearLine(origin,eye,obstacles,.055)&&clearLine(player,eye,obstacles,.055))best=next
+  }
+  return best
+}
+
+// Low points of the moving glove, cuff and steel in each hand's local frame.
+// Use the CPU surface shared with close shadows, including the fine soil mesh.
+const cuttingHull=[
+  [-91,-15.3,0],[-60,-3,-1.3],[-32,9,-1.5],[0,-10,-1.5],
+  [25,-12,-27],[38,11,-31],[58,-3,-36],[77,19,-36],[102,20,-35],[113,-8,-28],
+  [49,-37,1],[68,-30,-22],[86,-32,-14],[102,-29,-17]
+]
+const holdingHull=[[-35,-29,-46],[-62,-27,-49],[-71,-18,28],[-100,-7,24],[-14,-18,-39],[1,-14,31]]
+function clearance(hand,points,floor,v){
+  let lift=0
+  for(const [x,y,z] of points){
+    v.set(x,y,z).multiplyScalar(.001).applyQuaternion(hand.quaternion).add(hand.position)
+    lift=Math.max(lift,floor(v.x,v.z)+.002-v.y)
+  }
+  return lift
+}
+
+export function picking(rig,item,find,player,height=terrainSurface(),obstacles=[]){
   const {root,right,left}=rig
   const {root:fruit,model}=item
   const origin=fruit.position.clone(),original=model.quaternion.clone()
   const size=model.children[0].geometry.boundingBox.getSize(new T.Vector3()).multiplyScalar(fruit.scale.x)
   const H=size.y,center=H*.415
-  const yaw=Math.atan2(origin.x-player.x,player.z-origin.z)
   const initial=V(player.x,player.y,player.z),startLook=V(sin(player.yaw)*cos(player.pitch),sin(player.pitch),-cos(player.yaw)*cos(player.pitch)).add(initial)
   const focus=origin.clone().add(V(0,center,0))
   const dist=Math.max(.351,.392+(H-.12)*.77)
+  const {yaw,floor,left:leftRise,right:rightRise}=approach(origin,player,dist,height,obstacles)
   const macro=getLocalPosition(origin,yaw,0,center+dist*.53,dist)
-  // On the uphill side lift the elbows and the eye, keeping the fingertips
-  // and cutting edge on the very same stem rings.
-  const ground=elevation(origin.x,origin.z)
-  function rise(side){
-    const p=getLocalPosition(origin,yaw,side*.24,0,.13)
-    return T.MathUtils.clamp((elevation(p.x,p.z)-ground-.012)*4.6,0,.55)
-  }
-  const leftRise=rise(-1),rightRise=rise(1)
-  const hill=elevation(macro.x,macro.z)
-  macro.y=Math.max(macro.y+.59*Math.max(0,hill-ground),hill+.105)
+  const ground=floor(0,0),hill=floor(0,dist)
+  macro.y=Math.max(macro.y+.82*Math.max(0,hill-ground),origin.y+hill+.15)
   const {point,radius}=gripPoint(model,fruit.scale.x,yaw)
   const section=model.children[0].geometry.userData.cut
   const blade=V(section.x,section.height,section.z).multiplyScalar(fruit.scale.x)
     .applyAxisAngle(V(0,1,0),model.rotation.y+yaw)
-  const sweep=Math.max(.042,radius*1.35+.024)
+  const sweep=Math.max(.042,radius*1.22+.022)
+  // Cut with the curved end of the edge. Pivot about that point instead of
+  // the handle, so lifting the knuckles does not bury the tip in the slope.
+  const across=Math.atan((floor(.13,0)-floor(-.03,0))/.16)
+  const along=Math.atan((floor(0,.085)-floor(0,-.085))/.17)
+  const tilt=T.MathUtils.clamp(across+Math.atan2(.038+ground-blade.y,.102),-.18,.94)
+  const probe=V(),rotation=new T.Quaternion(),edge=V(),cutPose=new T.Quaternion()
+  // Try the same edge with a higher wrist first. On very low stems use
+  // a point closer to the tip so less steel projects beyond the cut.
+  let best=Infinity
+  for(const [ring,extra] of [[34,0],[34,.08],[37,.08],[39,.13]]){
+    const u=ring/42
+    right.quaternion.setFromEuler(new T.Euler(-PI/2-along,-.08,tilt+extra,'YZX'))
+    right.position.set(.091*u,-.001*edgeHeight(u),0).applyQuaternion(right.quaternion).add(blade)
+    const gap=clearance(right,cuttingHull,floor,probe)
+    if(gap<best){
+      best=gap
+      edge.set(-.091*u,.001*edgeHeight(u),0)
+      cutPose.copy(right.quaternion)
+      if(!best)break
+    }
+  }
+  const gripPose=new T.Quaternion().setFromEuler(new T.Euler(.08-along,.25,-.08-Math.max(leftRise,-across),'YZX'))
   function separate(){
     if(item.base)return
     item.cut()
@@ -316,7 +380,7 @@ export function picking(rig,item,find,player){
       const inOut=ease(t,0,.226)*(1-ease(t,.83,1))
       const advance=ease(t,.17,.429),cut=ease(t,.429,.612),retreat=ease(t,.612,.817)
       const reach=ease(t,.154,.384),pinch=ease(t,.32,.443)
-      const lift=ease(t,.612,.765),away=ease(t,.733,.853),flex=sin(cut*PI)
+      const lift=ease(t,.612,.765),away=ease(t,.733,.853)
       if(t>=.612)separate()
       const exit=1-ease(t,.78,1),settle=sin(PI*reach)
       camera.position.lerpVectors(initial,macro,inOut)
@@ -328,14 +392,15 @@ export function picking(rig,item,find,player){
       camera.fov=mix(camera.aspect<1?74:67,camera.aspect<1?55:44,inOut);camera.updateProjectionMatrix()
       right.visible=t>.158&&t<.828
       left.visible=t>.144&&t<.86
-      // Roll the knife flat before contact. Pull the sharpened edge from
-      // behind the stem towards the wrist, clearing the rim before lifting.
-      right.position.set(blade.x+.048+.487*(1-advance)+.49*retreat-.005*flex,
-        blade.y+.166*(1-advance)+.096*retreat,
-        blade.z+.235*(1-advance)+advance*(sweep*(2*cut-1)+.004)+.27*retreat)
-      right.rotation.set(mix(-.42,-PI/2,advance)+1.08*retreat,
-        -.19+.16*advance-.12*cut+.4*retreat,
-        -.45*(1-advance)+.12*retreat,'YXZ')
+      const stroke=advance*(1-retreat)
+      const travel=sweep*(2*cut-1)
+      right.rotation.set(-.42,-.19+.44*retreat,-.45+.57*retreat,'YXZ')
+      right.quaternion.slerp(cutPose,stroke)
+      right.position.copy(edge).applyQuaternion(right.quaternion).negate().add(blade)
+      right.position.x+=.487*(1-advance)+.49*retreat
+      right.position.y+=.166*(1-advance)+.096*retreat+stroke*travel*Math.tan(along)
+      right.position.z+=.235*(1-advance)+advance*travel+.27*retreat
+      right.position.y+=clearance(right,cuttingHull,floor,probe)
       carry.set(-.027*lift-.52*away,.078*lift+.079*away,.038*lift+.41*away)
       turn.setFromEuler(pose.set(-.13*lift,.24*lift,.14*lift-.19*away,'YXZ'))
       handPoint.copy(point).add(carry)
@@ -343,7 +408,12 @@ export function picking(rig,item,find,player){
       left.position.x-=.51*(1-reach)+.004*(1-pinch)+.0055*reach
       left.position.y+=.124*(1-reach)+.014*settle+.002
       left.position.z+=.196*(1-reach)-.009*settle-.0015*reach
-      left.quaternion.copy(turn).multiply(new T.Quaternion().setFromEuler(pose.set(-.18+.26*reach,.12+.13*reach,-.27+.373*reach-.65*leftRise)))
+      rotation.setFromEuler(pose.set(-.18,.12,-.27-.65*leftRise)).slerp(gripPose,reach)
+      left.quaternion.copy(turn).multiply(rotation)
+      const adjust=clearance(left,holdingHull,floor,probe)
+      left.position.y+=adjust
+      // Once severed the mushroom must follow even a high retreat over a ridge.
+      handPoint.y+=adjust*lift
       rig.grip?.(radius*1000-.7+(1-pinch)*18,1-ease(t,.235,.46),1-ease(t,.337,.49)+.71*retreat,leftRise,rightRise)
       if(player.knife&&(t<.14||t>.875)){
         rig.rest?.()

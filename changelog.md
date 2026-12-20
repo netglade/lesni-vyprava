@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.108
+
+- Na svazích se obě ruce i nůž při sběru přizpůsobí sklonu a nerovnostem země.
+- Když na prudkém svahu chybí místo pro nůž, pohled se při přiblížení k houbě mírně posune do strany.
+
 ## v1.0.107
 
 - V přehledu vydání teď najdeš novinky z více úprav pohromadě a jeden soubor ke stažení.
