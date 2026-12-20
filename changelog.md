@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.99
+
+- Při prvním setkání s motýlem, chrobákem nebo lesní zvěří se obraz méně zadrhává.
+
 ## v1.0.98
 
 - Na počítači je chůze a rozhlížení po lese plynulejší díky jednoduššímu vykreslování vzdálených stromů.

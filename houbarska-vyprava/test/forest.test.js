@@ -10,7 +10,37 @@ import {walkPath,obstacles,clearLine} from '../dist/walk.js'
 import {sign,distance,collectible} from '../dist/ecology.js'
 import {horizon} from '../dist/horizon.js'
 import {landscape,readModels} from '../dist/details.js'
-import {Scene,PerspectiveCamera,Mesh,PlaneGeometry} from '../dist/vendor/three.module.min.js'
+import {warmFauna} from '../dist/forest.js'
+import {Scene,PerspectiveCamera,Mesh,PlaneGeometry,LOD,Group} from '../dist/vendor/three.module.min.js'
+
+test('Příprava hmyzu vykreslí oba stupně detailu a obnoví stav i po chybě',async()=>{
+  const scene=new Scene(),camera=new PerspectiveCamera(),group=new Group(),lod=new LOD()
+  const near=new Mesh(),far=new Mesh()
+  lod.addLevel(near,0);lod.addLevel(far,3)
+  scene.add(group);group.add(lod)
+  group.visible=false;near.visible=false;far.frustumCulled=false
+  for(const fail of [false,true]){
+    let compiled=false,drawn=false
+    const renderer={
+      async compileAsync(root,eye,world){
+        assert.equal(root,group);assert.equal(eye,camera);assert.equal(world,scene)
+        await Promise.resolve()
+        compiled=true
+      },
+      render(){
+        assert.ok(compiled&&group.visible&&near.visible&&far.visible)
+        assert.ok(!lod.autoUpdate&&!near.frustumCulled&&!far.frustumCulled)
+        drawn=true
+        if(fail)throw Error('test render')
+      }
+    }
+    const result=warmFauna(renderer,scene,camera,[group])
+    if(fail)await assert.rejects(result,/test render/)
+    else await result
+    assert.ok(drawn&&lod.autoUpdate&&!group.visible&&!near.visible&&far.visible)
+    assert.ok(near.frustumCulled&&!far.frustumCulled)
+  }
+})
 
 test('Zaměřovač respektuje viditelnost, dosah a okraj zvětšené oblasti houby',async()=>{
   const scene=new Scene(),camera=new PerspectiveCamera(65,1,.028,96)

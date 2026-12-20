@@ -357,6 +357,26 @@ export function planForest(base,models,rnd=random(base.seed+336)){
   return {world:{...base,finds},layout,fungi,seeds,sites,plan,fronds}
 }
 
+// Draw the actual materials and instance attributes once, without starting
+// an encounter. None of these models need to be in the player's view yet.
+export async function warmFauna(renderer,scene,camera,groups){
+  const hidden=[],culled=[],levels=[]
+  for(const group of groups)group.traverse(node=>{
+    if(!node.visible){hidden.push(node);node.visible=true}
+    if(node.isMesh&&node.frustumCulled){culled.push(node);node.frustumCulled=false}
+    // Let both the close and distant bee and flower meshes reach the GPU.
+    if(node.isLOD&&node.autoUpdate){levels.push(node);node.autoUpdate=false}
+  })
+  try{
+    await Promise.all(groups.map(group=>renderer.compileAsync(group,camera,scene)))
+    renderer.render(scene,camera)
+  }finally{
+    for(const node of hidden)node.visible=false
+    for(const node of culled)node.frustumCulled=true
+    for(const node of levels)node.autoUpdate=true
+  }
+}
+
 export async function makeForest(canvas,baseWorld,origin=start){
   const [[leaves,moss,surface,bark,barkN,ground,groundN,gloves,glovesN,shoots,fibreMap],library,hands]=await Promise.all([textures(),scans(),handData()])
   const {maps}=library
@@ -525,10 +545,17 @@ export async function makeForest(canvas,baseWorld,origin=start){
   for(const node of scene.children)if(node!==gear.root&&!node.isLight&&node.visible){
     hidden.push(node);node.visible=false
   }
-  renderer.setRenderTarget(warmup);renderer.render(scene,camera)
-  renderer.setRenderTarget(null);warmup.dispose()
-  for(const node of hidden)node.visible=true
-  shadows.off();gear.root.visible=false
+  renderer.setRenderTarget(warmup)
+  try{
+    renderer.render(scene,camera)
+    // Walking uses the forest light without the hand's close-up shadow.
+    gear.root.visible=false;sun.castShadow=false
+    await warmFauna(renderer,scene,camera,[bugs.root,animals.prepare()])
+  }finally{
+    renderer.setRenderTarget(null);warmup.dispose()
+    for(const node of hidden)node.visible=true
+    shadows.off();gear.root.visible=false
+  }
   let w,h,ratio,harvest,photoTime
   function resize(quality=1){
     const width=canvas.clientWidth||innerWidth,hh=canvas.clientHeight||innerHeight

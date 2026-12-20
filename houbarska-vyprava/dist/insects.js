@@ -156,6 +156,7 @@ export function insects(scene,world,uniforms,maps,sites){
   root.traverse(illuminate)
   let lastTime=null
   return {
+    root,
     move(player,time,harvest=false){
       const dt=lastTime===null||player.photo||harvest?0:T.MathUtils.clamp(time-lastTime,0,.1)
       lastTime=time
