@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.90
+
+- Nové verze hry se zveřejní až po výslovném schválení změn.
+
 ## v1.0.89
 
 - Na malých displejích se při načítání výpravy zobrazí úkol dole vedle animovaných stop.
