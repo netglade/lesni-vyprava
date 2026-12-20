@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.86
+
+- Kroky srnky, zajíce a veverky teď uslyšíš po celou dobu útěku. Jak se zvíře vzdaluje, šustění postupně slábne.
+
 ## v1.0.85
 
 - Při poryvu větru občas zavrže strom. Pod jehličnany můžeš zaslechnout pád šišky.

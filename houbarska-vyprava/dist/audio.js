@@ -68,12 +68,14 @@ export function quietForest(){
 
 // Animal mixes are mono at their closest recorded distance (metres). Stride
 // and climb lengths are seconds in the clip. The climb includes the leap.
+// Loop points sit in quiet gaps a whole number of strides apart. Only the
+// ground run repeats, after the landing and before the recorded fade-out.
 const clips={
   ...forestClips,
-  deer:{near:10.285,stride:2.4302/5},
-  hare:{near:10.555,stride:2.56846/8},
+  deer:{near:10.285,stride:2.4302/5,loopStart:.723228,loopEnd:3.153428},
+  hare:{near:10.555,stride:2.56846/8,loopStart:.536166,loopEnd:3.104626},
   'squirrel-up':{near:8.237,stride:1.02815/5,climb:2.16557},
-  'squirrel-down':{near:8.237,stride:1.02815/5,climb:2.46478},
+  'squirrel-down':{near:8.237,stride:1.02815/5,climb:2.46478,loopStart:2.8271,loopEnd:3.85525},
   blackbird:{near:8.623},
   jay:{near:10.791}
 }
@@ -135,6 +137,7 @@ export function forestAmbience(world,rand){
 export function wildlifeVoice(name,{run,climb,pace},strides){
   const key=climb?(climb.down?'squirrel-down':'squirrel-up'):name
   const clip=clips[key]
+  const {loopStart,loopEnd}=clip
   if(isPlaying())loadClip(key)
   // The birds beat their wings at a fixed frequency. Keep their calls at
   // natural pitch. Ground contacts follow the same whole strides as the pose.
@@ -155,8 +158,8 @@ export function wildlifeVoice(name,{run,climb,pace},strides){
     const buffer=buffers.get(key)
     if(!master||!isPlaying()||!buffer)return stop()
     const t=ctx.currentTime,time=elapsed/pace
-    const offset=Math.min(time,change)*first+Math.max(0,time-change)*second
-    if(offset>=buffer.duration)return stop()
+    let offset=Math.min(time,change)*first+Math.max(0,time-change)*second
+    if(!loopEnd&&offset>=buffer.duration)return stop()
     // Resume at the visible pose after a pause, a late decode or a long frame.
     if(source&&Math.abs(t-time-origin)>.08)stop()
     const dx=point.x-player.x,dz=point.z-player.z
@@ -166,6 +169,11 @@ export function wildlifeVoice(name,{run,climb,pace},strides){
     if(!source){
       origin=t-time
       source=ctx.createBufferSource();source.buffer=buffer
+      if(loopEnd){
+        source.loop=true
+        source.loopStart=loopStart;source.loopEnd=loopEnd
+        if(offset>=loopEnd)offset=loopStart+(offset-loopStart)%(loopEnd-loopStart)
+      }
       source.playbackRate.value=time<change?first:second
       if(climb&&time<change)source.playbackRate.setValueAtTime(second,origin+change)
       volume=ctx.createGain();volume.gain.value=0
