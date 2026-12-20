@@ -21,6 +21,7 @@ import {wildlife} from './wildlife.js'
 import {insects} from './insects.js'
 import {insectCover,insectHabitats} from './insect-habitats.js'
 import {horizon} from './horizon.js'
+import {standImpostors} from './impostors.js'
 import {sight} from './aim.js'
 import {thumbPad,thumbJoint} from './mushrooms.js'
 import {handData} from './glove.js'
@@ -385,7 +386,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
   const groves=terrain(scene,mats.ground,world.trees,heights,soil)
   const soilGrid=new T.DataTexture(heights,721,721,T.RedFormat,T.FloatType)
   soilGrid.needsUpdate=true
-  const chunks={}
+  const chunks={},treeGroups=new Map()
   function group(x,z){
     const key=Math.floor(x/16)+':'+Math.floor(z/16)
     if(chunks[key])return chunks[key]
@@ -395,8 +396,9 @@ export async function makeForest(canvas,baseWorld,origin=start){
   }
   // Convert one stand at a time. This bounds the temporary JS arrays, and
   // culling is always per whole stand, never a trunk separate from its crown.
-  function flush(){
+  function flush(trees=true){
     for(const [k,chunk] of Object.entries(chunks)){
+      const first=groves.length
       for(const [name,b] of Object.entries(chunk)){
         let material=mats[name]
         if(b.marks){
@@ -406,6 +408,10 @@ export async function makeForest(canvas,baseWorld,origin=start){
         if(b instanceof Sprigs){b.flush(material,scene,groves);continue}
         const mesh=b.mesh(material,scene)
         if(mesh)groves.push(mesh)
+      }
+      if(trees&&!mobile){
+        if(!treeGroups.has(k))treeGroups.set(k,[])
+        treeGroups.get(k).push(...groves.slice(first))
       }
       delete chunks[k]
     }
@@ -450,7 +456,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
   const objects=mountLandscape(scene,world,shade,{...uniforms,soilGrid:{value:soilGrid}},library,layout,duff)
   const shelves=fungi.mesh(scene,uniforms)
   sticks(world,group,shade,null,duff);litter(scene,world,uniforms)
-  flush()
+  flush(false)
   // All obstacles are known now. Overlap the first neighbourhood with the
   // remaining forest bake and wait for it before showing even a saved game.
   const fruit=orchard(scene,world,random(world.seed^941328),uniforms,true)
@@ -475,11 +481,14 @@ export async function makeForest(canvas,baseWorld,origin=start){
     // Leave room for swaying tips and the subpixel offsets of the photo lens.
     m.geometry.boundingBox.expandByScalar(.26)
   }
+  const distant=mobile?null:standImpostors(renderer,scene,treeGroups)
   const frustum=new T.Frustum(),viewProjection=new T.Matrix4(),plantSelection=plantView()
   function cull(visible=null){
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     soil.cull(frustum)
+    distant?.select(camera,frustum,!!visible)
     for(const m of groves){
+      if(m.userData.standView?.active){m.visible=false;continue}
       const box=m.geometry.boundingBox
       m.visible=frustum.intersectsBox(box)&&box.distanceToPoint(camera.position)<80
       if(m.visible&&m.userData.selectSprigs){
@@ -487,6 +496,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
         m.visible=m.geometry.instanceCount>0
       }
     }
+    distant?.capture(camera)
   }
   const ambience=forestAmbience(world)
   const animals=wildlife(scene,world,uniforms,objects.obstacles)
@@ -599,6 +609,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
     aimAt:selector.aimAt,
     dispose(){
       stream.dispose()
+      distant?.dispose()
       ambience.stop()
       soil.dispose();marker.dispose();duff.dispose();soilGrid.dispose();cones.dispose();matsMoss.dispose();animals.dispose();bugs.dispose();fruit.dispose()
       const mats=new Set()

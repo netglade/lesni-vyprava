@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.98
+
+- Na počítači je chůze a rozhlížení po lese plynulejší díky jednoduššímu vykreslování vzdálených stromů.
+- Při focení a sběru hub zůstávají stromy v plném detailu.
+
 ## v1.0.97
 
 - Při rozhlížení po lese hra méně zatěžuje grafickou kartu. Detaily krajiny zůstávají stejné.
