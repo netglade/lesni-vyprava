@@ -2,6 +2,7 @@ import {soilSampling,fadeRadius} from './soil-sampling.js'
 import {floorSample} from './litter-field.js'
 import {sprigVertex} from './conifers.js'
 import {leafLight} from './leaf-light.js'
+import {screenRank} from './vegetation-lod.js'
 import {groundRain,rainReflection} from './rain.js'
 import {woodLighting} from './bark.js'
 import {contact} from './sunlight.js'
@@ -249,6 +250,7 @@ attribute vec3 tone;
 #endif
 #ifdef TIPS
   ${sprigVertex}
+  uniform vec2 sprigBlend;
 #endif
 #if defined(LEAF) || defined(TIPS)
   attribute float flex;
@@ -300,6 +302,15 @@ void main(){
   #endif
   #if defined(LEAF) || defined(TIPS)
     #ifdef TIPS
+      // Stable even when frustum culling repacks the instance buffer. The
+      // last tuft uses its own vertices after all the original fans.
+      if(sprigBlend.x>0.){
+        float rank=fract(dot(sprigRoot.xyz,vec3(13.71,7.53,19.37)));
+        if((rank<sprigBlend.x)!=(float(gl_VertexID)>=sprigBlend.y)){
+          gl_Position=vec4(2.,2.,2.,1.);
+          return;
+        }
+      }
       mat3 basis=frame();
       wp=sprigPosition(basis);
       N=basis*normal;
@@ -394,7 +405,14 @@ vec4 crossedFibres(vec2 uv,vec2 gx,vec2 gy,mat2 turn,float fusion,float detail,o
 #ifdef WOOD
   ${woodLighting}
 #endif
+#ifdef STAND_FADE
+  uniform float standFade;
+  ${screenRank}
+#endif
 void main(){
+  #ifdef STAND_FADE
+    if(standFade>0.&&screenRank()<standFade)discard;
+  #endif
   vec3 norm=normalize(N);
   vec2 q=wp.xz;
   vec2 shadePair=texture2D(shade,q*(1./144.)+.5).rg;
@@ -689,9 +707,33 @@ void main(){
   gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),coverage);
   #include <colorspace_fragment>
 }`
+// Tree materials are shared by many stands and by the snapshot camera.
+// Reset both controls for every ordinary draw that follows a transition.
+function treeUniforms(renderer,scene,camera,geometry,object){
+  const {standFade,sprigBlend}=this.uniforms
+  const fade=object.userData.standView?.fade||0
+  if(standFade.value!==fade){
+    standFade.value=fade
+    this.uniformsNeedUpdate=true
+  }
+  if(sprigBlend){
+    const detail=geometry.userData.sprigDetail
+    const blend=detail?.blend||0
+    const first=blend?geometry.index.getX(detail.near+detail.middle):0
+    if(sprigBlend.value.x!==blend||sprigBlend.value.y!==first){
+      sprigBlend.value.set(blend,first)
+      this.uniformsNeedUpdate=true
+    }
+  }
+}
 export function shader(label,uniforms,leaves,mask){
   const flags={[label]:1}
   const mat=new T.ShaderMaterial({defines:flags,uniforms:{...uniforms,leaves:{value:leaves},opacityMap:{value:mask}},side:T.DoubleSide,vertexShader:vert,fragmentShader:frag})
+  if(label==='WOOD'||label==='TIPS'||label==='LEAF'){
+    mat.uniforms.standFade={value:0}
+    if(label==='TIPS')mat.uniforms.sprigBlend={value:new T.Vector2()}
+    mat.onBeforeRender=treeUniforms
+  }
   if(label==='GROUND')mat.defaultAttributeValues.wear=[0,0] // Flat material samples in the model atlas
   if(label!=='GROUND'){
     mat.userData.sunCaster=label==='LEAF'?'CROWN':label==='TIPS'?'SPRIG':'SOLID'

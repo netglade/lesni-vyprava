@@ -58,14 +58,16 @@ export function sprigVisibility(geometry){
     runs.push({from,end,x:(x0+x1)*.5,y:(y0+y1)*.5,z:(z0+z1)*.5,
       radius:.65+.5*Math.hypot(x1-x0,y1-y0,z1-z0),visible:true})
   }
-  const {near,middle,far,offset}=geometry.userData.sprigDetail
+  const detail=geometry.userData.sprigDetail
+  const {near,middle,far,offset}=detail
   let last=null
   return function update(visible,distance=0){
-    // Stagger the switches across variants and keep a 2 m margin on the
-    // way back. A cached frustum can still cross a detail boundary.
-    // Photos and picking always use the full mesh.
+    // The distant tuft has a different silhouette. In the 2 m transition
+    // submit both index ranges in one draw and choose one per shoot.
     const d=visible?distance-offset:0,start=geometry.drawRange.start
-    if(d>26||(start===near+middle&&d>24))geometry.setDrawRange(near+middle,far)
+    detail.blend=d>24&&d<26?(d-24)*.5:0
+    if(d>=26)geometry.setDrawRange(near+middle,far)
+    else if(detail.blend)geometry.setDrawRange(near,middle+far)
     else if(d>12||(start!==0&&d>10))geometry.setDrawRange(near,middle)
     else geometry.setDrawRange(0,near)
     if(visible===last)return

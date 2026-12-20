@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js'
+import {screenRank} from './vegetation-lod.js'
 
 // Perspective snapshots of complete 16 m stands. A turn in place never
 // changes the projection. Translation, including changes in eye height,
@@ -6,6 +7,7 @@ import * as T from './vendor/three.module.min.js'
 // RGBA8 + depth, at most 28 MiB on the GPU. Keep mobile on geometry.
 const size=256,capacity=56,near=8,far=160
 const everything=()=>true
+const steps=6
 
 function card(plane){
   const depth=new T.DepthTexture(size,size,T.UnsignedIntType)
@@ -13,7 +15,8 @@ function card(plane){
     minFilter:T.NearestFilter,magFilter:T.NearestFilter})
   const origin=new T.Vector3()
   const material=new T.ShaderMaterial({
-    uniforms:{image:{value:target.texture},depth:{value:depth},origin:{value:origin},distanceToPlane:{value:0}},
+    uniforms:{image:{value:target.texture},depth:{value:depth},origin:{value:origin},distanceToPlane:{value:0},
+      band:{value:new T.Vector2(0,1)}},
     vertexShader:`
       uniform vec3 origin;
       varying vec2 v;
@@ -29,9 +32,13 @@ function card(plane){
       uniform mat4 projectionMatrix;
       uniform vec3 origin;
       uniform float distanceToPlane;
+      uniform vec2 band;
+      ${screenRank}
       varying vec2 v;
       varying vec3 ray;
       void main(){
+        float rank=screenRank();
+        if(rank<band.x||rank>=band.y)discard;
         float z=texture2D(depth,v).r;
         if(z>=1.)discard;
         // Put each visible fragment back at its original depth. The clear
@@ -77,54 +84,88 @@ function frame(camera,box,eye,slot){
   mesh.material.uniforms.distanceToPlane.value=distance
 }
 
+// Each pixel belongs to exactly one of the new snapshot, the old snapshot
+// and the live stand. Keep their usual opaque depth tests, even in a fade.
+function show(slot,tick,lo,hi){
+  slot.last=tick
+  slot.mesh.visible=true
+  slot.mesh.material.uniforms.band.value.set(lo,hi)
+}
+
 export function standImpostors(renderer,scene,groups){
   const plane=new T.PlaneGeometry(),camera=new T.PerspectiveCamera(60,1,near,far)
   const slots=[],stands=[]
   for(const meshes of groups.values()){
     const box=new T.Box3()
     for(const m of meshes)box.union(m.geometry.boundingBox)
-    // Only the visibility flag belongs in userData. Keep the scene graph
-    // and its shared geometries out of the mesh's serializable metadata.
-    const view={active:false}
-    const stand={box,meshes,view,slot:null,source:null,far:false}
-    for(const m of meshes)m.userData.standView=view
+    // Keep only the visibility controls in serializable mesh metadata.
+    const view={active:false,fade:0}
+    const stand={box,meshes,view,slot:null,source:null,far:false,seen:-1,level:0,old:null}
+    for(const m of meshes){
+      m.userData.standView=view
+      if(m.material.isShaderMaterial)m.material.defines.STAND_FADE=1
+    }
     stands.push(stand)
   }
   let tick=0,next=null
-  function allocate(stand){
-    if(stand.slot)return stand.slot
-    let slot
-    if(slots.length<capacity){
+  function allocate(stand,refresh){
+    if(stand.slot&&!refresh)return stand.slot
+    let slot=slots.find(s=>!s.owner)
+    if(!slot&&slots.length<capacity){
       slot=card(plane)
       slots.push(slot)
       scene.add(slot.mesh)
-    }else{
+    }else if(!slot){
       for(const s of slots)if(s.last<tick&&(!slot||s.last<slot.last))slot=s
       if(!slot)return
       slot.owner.slot=null
+    }
+    if(refresh){
+      stand.old=stand.slot
+      stand.age=0
     }
     stand.slot=slot
     slot.owner=stand
     return slot
   }
+  function display(stand){
+    const {view,slot,old,level}=stand
+    view.fade=level/steps
+    view.active=level===steps
+    if(old&&(!level||++stand.age>=steps)){
+      old.owner=null
+      stand.old=null
+    }
+    if(!level)return
+    const cut=stand.old?view.fade*stand.age/steps:view.fade
+    show(slot,tick,0,cut)
+    if(stand.old)show(old,tick,cut,view.fade)
+  }
   return {
     select(eye,frustum,walking){
       tick++;next=null
-      for(const s of slots)s.owner.view.active=s.mesh.visible=false
-      if(!walking)return
+      for(const s of slots)s.mesh.visible=false
       let priority=0
       for(const stand of stands){
         const {box,slot}=stand
-        if(!frustum.intersectsBox(box))continue
+        if(!walking||!frustum.intersectsBox(box)){
+          stand.level=0
+          display(stand)
+          continue
+        }
+        stand.continuous=stand.seen===tick-1
+        stand.seen=tick
         const d=box.distanceToPoint(eye.position)
         // Use the nearest edge and leave a margin when walking back.
         stand.far=d>=(stand.far?32:34)
-        if(!stand.far||d>=80)continue
-        const drift=slot?.ready?slot.origin.distanceTo(eye.position)/(.034*d):Infinity
-        if(drift<2){
-          slot.last=tick
-          stand.view.active=slot.mesh.visible=true
-        }
+        const drift=slot?.ready?slot.origin.distanceTo(eye.position)/(.034*Math.max(1,d)):Infinity
+        // A refresh waiting its turn must not flash the live model for
+        // one frame. Retain the old view unless the eye really jumped.
+        const usable=stand.far&&d<80&&drift<(stand.level?3:2)
+        if(!stand.continuous||drift>=3||d>=80)stand.level=usable?steps:0
+        else stand.level=T.MathUtils.clamp(stand.level+(usable?1:-1),0,steps)
+        display(stand)
+        if(!stand.far||d>=80||stand.old)continue
         // Until a slot is ready or after a teleport, draw the real stand.
         const score=drift>=2?4-d/80:drift
         if(score>Math.max(1,priority)){next=stand;priority=score}
@@ -132,7 +173,8 @@ export function standImpostors(renderer,scene,groups){
     },
     capture(eye){
       if(!next)return
-      const slot=allocate(next)
+      const refresh=next.level>0
+      const slot=allocate(next,refresh)
       if(!slot)return
       const {meshes,box}=next
       if(!next.source){
@@ -151,15 +193,16 @@ export function standImpostors(renderer,scene,groups){
         // can reveal it without moving the observer.
         m.userData.selectSprigs?.(everything,d)
         next.source.children[i].visible=d<80
-        m.visible=false
       }
       const previous=renderer.getRenderTarget()
       try{
         renderer.setRenderTarget(slot.target)
         renderer.render(next.source,camera)
       }finally{renderer.setRenderTarget(previous)}
-      next.view.active=slot.mesh.visible=slot.ready=true
-      slot.last=tick
+      slot.ready=true
+      if(!refresh)next.level=next.continuous?1:steps
+      display(next)
+      if(next.view.active)for(const m of meshes)m.visible=false
     },
     dispose(){
       for(const {mesh,target} of slots){

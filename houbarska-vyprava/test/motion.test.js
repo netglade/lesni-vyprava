@@ -5,6 +5,7 @@ import {motionFilter} from '../dist/motion-filter.js'
 import {shoots} from '../dist/thicket.js'
 import {plantView,sprigVisibility} from '../dist/plant-visibility.js'
 import {Sprigs} from '../dist/conifers.js'
+import {shader} from '../dist/light.js'
 import {PerspectiveCamera,Scene,Vector2,Vector3} from '../dist/vendor/three.module.min.js'
 
 function run(control,fps,seconds){
@@ -168,7 +169,7 @@ test('Výběr rostlin pokryje i okraje obrazu po malém kroku a otočení kamery
   assert.notEqual(select(eye),reversed)
 })
 
-test('Detail jehličí se přepíná s rezervou i při stejném výhledu a bez nového přenosu dat',()=>{
+test('Vzdálené jehličí přechází po větvičkách v obou směrech bez nového přenosu dat',()=>{
   const batch=new Sprigs(false),meshes=[]
   batch.add('lower',new Vector3(1,2,-3),.2,.7,.1,.4,-.02,.16,[.6,.7,.8])
   batch.flush(undefined,new Scene(),meshes)
@@ -183,15 +184,48 @@ test('Detail jehličí se přepíná s rezervou i při stejném výhledu a bez n
   detail(13,near,middle)
   detail(11,near,middle)
   detail(27,near+middle,far)
-  detail(25,near+middle,far)
+  detail(26,near+middle,far)
+  detail(25.5,near,middle+far)
+  assert.equal(g.userData.sprigDetail.blend,.75)
+  detail(25,near,middle+far)
+  assert.equal(g.userData.sprigDetail.blend,.5)
+  detail(24,near,middle)
   detail(23,near,middle)
+  detail(25,near,middle+far)
+  assert.equal(g.userData.sprigDetail.blend,.5)
   detail(9,0,near)
   detail(60,near+middle,far)
   select(null,60)
+  assert.equal(g.userData.sprigDetail.blend,0)
   assert.deepEqual(g.drawRange,{start:0,count:near})
   assert.equal(buffer.version,version)
   assert.equal(g.instanceCount,1)
   g.dispose();meshes[0].material.dispose()
+})
+
+test('Sdílený materiál nepřenáší přechod na další porost ani na uložený pohled',()=>{
+  const batch=new Sprigs(true),meshes=[],mat=shader('TIPS',{})
+  batch.add('outer',new Vector3(1,2,-3),.2,.7,.1,.4,-.02,.16,[.6,.7,.8])
+  batch.flush(mat,new Scene(),meshes)
+  const mesh=meshes[0],g=mesh.geometry,select=sprigVisibility(g)
+  const {near,middle,offset}=g.userData.sprigDetail
+  const {standFade,sprigBlend}=mat.uniforms
+  const before=object=>mat.onBeforeRender(null,null,null,g,object)
+  mesh.userData.standView={fade:.5}
+  select(()=>true,25+offset)
+  before(mesh)
+  assert.equal(standFade.value,.5)
+  assert.equal(sprigBlend.value.x,.5)
+  const split=sprigBlend.value.y
+  assert.ok(g.index.array.subarray(near,near+middle).every(id=>id<split))
+  assert.ok(g.index.array.subarray(near+middle).every(id=>id>=split))
+  mat.uniformsNeedUpdate=false
+  select(()=>true,40)
+  before({userData:{}})
+  assert.equal(standFade.value,0)
+  assert.equal(sprigBlend.value.x,0)
+  assert.ok(mat.uniformsNeedUpdate)
+  g.dispose();mat.dispose()
 })
 
 test('Výběr jehličí zachová pořadí, barvy a vítr a pro focení vrátí všechny větvičky',()=>{

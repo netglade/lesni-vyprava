@@ -65,6 +65,7 @@ test('Celý porost sdílí jeden pohled a hloubku, samotné otočení jej neobno
   assert.equal(rig.step()[0],card)
   rig.eye.position.x=4
   assert.equal(rig.step()[0],card)
+  assert.ok(rig.groups.get(0)[0].userData.standView.active)
   assert.equal(rig.draws,2)
   rig.eye.position.z=-22
   assert.equal(rig.step().length,0)
@@ -72,7 +73,59 @@ test('Celý porost sdílí jeden pohled a hloubku, samotné otočení jej neobno
   assert.equal(rig.step().length,0)
   assert.equal(rig.draws,2)
   rig.cache.dispose()
-  assert.equal(rig.disposed,1)
+  assert.equal(rig.disposed,rig.targets.size)
+})
+
+test('Obnova vzdáleného porostu rozdělí pixely mezi dva pohledy bez děr a vrátí starý cíl',()=>{
+  const rig=setup()
+  const [first]=rig.step()
+  const band=m=>m.material.uniforms.band.value
+  for(let n=1;n<=4;n++){
+    rig.eye.position.x=2*n
+    let previous=0
+    for(let i=1;i<=6;i++){
+      const cards=rig.step().sort((a,b)=>band(a).x-band(b).x)
+      assert.equal(cards.length,i===6?1:2)
+      assert.equal(band(cards[0]).x,0)
+      assert.equal(band(cards.at(-1)).y,1)
+      if(i<6)assert.equal(band(cards[0]).y,band(cards[1]).x)
+      assert.ok(band(cards[0]).y>previous)
+      previous=band(cards[0]).y
+      assert.ok(rig.groups.get(0)[0].userData.standView.active)
+    }
+    if(n===1)assert.equal(first.visible,false)
+  }
+  assert.equal(rig.targets.size,2)
+  assert.equal(rig.draws,5)
+  rig.cache.dispose()
+  assert.equal(rig.disposed,2)
+})
+
+test('Přechod mezi pohledem a modely má společnou masku a při focení se ihned zruší',()=>{
+  const rig=setup(),parts=rig.groups.get(0),view=parts[0].userData.standView
+  rig.eye.position.z=-17
+  assert.equal(rig.step().length,0)
+  rig.eye.position.z=-16
+  for(let i=1;i<=6;i++){
+    const [card]=rig.step()
+    assert.equal(view.fade,i/6)
+    assert.equal(card.material.uniforms.band.value.y,view.fade)
+    assert.equal(view.active,i===6)
+    assert.equal(parts[1].userData.standView,view)
+  }
+  rig.eye.position.z=-17.9
+  rig.step()
+  rig.eye.position.z=-18.1
+  for(let i=5;i>0;i--){
+    const cards=rig.step()
+    assert.equal(view.fade,i/6)
+    assert.equal(view.active,false)
+    assert.equal(Math.max(...cards.map(m=>m.material.uniforms.band.value.y)),view.fade)
+  }
+  assert.equal(rig.step(false).length,0)
+  assert.equal(view.fade,0)
+  assert.equal(view.active,false)
+  rig.cache.dispose()
 })
 
 test('Za snímek přibude nejvýše jeden pohled, zaplněná paměť zachová viditelné porosty',()=>{

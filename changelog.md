@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.114
+
+- Vzdálené stromy při chůzi méně problikávají. Větvičky smrků a borovic se při přibližování a vzdalování mění postupně.
+
 ## v1.0.112
 
 - Mladé houby mají podle druhu vyšší minimální velikost. I nejmenší lišky teď vyčnívají alespoň 2,5 cm nad zem.
