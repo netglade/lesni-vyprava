@@ -4,7 +4,6 @@ import {generate,terrainSurface,byId,inSeason,distance,moisture,pathDist,clearin
 import {mushroom,footRadius} from '../dist/mushrooms.js'
 import {obstacles,walkPath,clearLine} from '../dist/walk.js'
 import {orchard} from '../dist/fruit.js'
-import {forestFinish} from '../dist/fruit-light.js'
 import {picking,gripPoint,holdKnife,closeShadows} from '../dist/harvest.js'
 import {Group,DirectionalLight,PerspectiveCamera,Box3,ShaderLib} from '../dist/vendor/three.module.min.js'
 
@@ -163,39 +162,10 @@ test('Houba v lese přebírá stín stromů, atlas má vlastní světlo a řez z
     const [start,end]=g.userData.stipe,mask=g.getAttribute('stemSoil')
     assert.ok(mask.getX(start)>0)
     assert.ok(end<mask.count)
-    const capEnd=(g.userData.capVertices??0)*mask.itemSize
-    assert.ok(mask.array.subarray(0,capEnd).every((v,i)=>i%4===2||v===0))
-    assert.ok(mask.array.subarray(capEnd,mask.itemSize*start).every(v=>v===0))
+    assert.ok(mask.array.subarray(0,mask.itemSize*start).every(v=>v===0))
     assert.ok(mask.array.subarray(mask.itemSize*end).every(v=>v===0))
   }
   stand.dispose()
-})
-
-test('Vlhkost mění jen lesk svrchní pokožky, zachová barvy druhů i hlínu na třeni',()=>{
-  const finish=forestFinish({})
-  for(const id of Object.keys(byId)){
-    const f={id,variant:619,condition:'normal'}
-    const live=mushroom(id,f.variant,f.condition,true).children[0]
-    const g=live.geometry,colour=g.attributes.color.array.slice()
-    const {capVertices,stipe}=g.userData
-    assert.ok(capVertices>0&&capVertices<stipe[0])
-    assert.ok(g.index.array.subarray(0,g.groups[0].count).every(i=>i<capVertices))
-    finish.apply(live,f,{wet:.2})
-    assert.ok(g.attributes.stemSoil.array.subarray(0,4*capVertices).every(v=>v===0))
-    const damp=mushroom(id,f.variant,f.condition,true).children[0]
-    finish.apply(damp,f,{wet:.92})
-    const {stemSoil,color}=damp.geometry.attributes
-    assert.ok(stemSoil.array.subarray(0,4*stipe[0]).every((v,i)=>v===(i<4*capVertices&&i%4===2?1000:0)))
-    assert.equal(stemSoil.getZ(stipe[0]),920)
-    assert.deepEqual(color.array,colour,id)
-    assert.equal(live.material[0],damp.material[0])
-    g.dispose();damp.geometry.dispose()
-  }
-  const mold=mushroom('babka',619,'mold',true).children[0]
-  finish.apply(mold,{variant:619,condition:'mold'},{wet:1})
-  assert.ok(mold.geometry.attributes.stemSoil.array.subarray(0,4*mold.geometry.userData.stipe[0]).every(v=>v===0))
-  mold.geometry.dispose()
-  finish.dispose()
 })
 
 test('Stanoviště mění zrnka u paty stejné houby a stín zůstává u země',()=>{

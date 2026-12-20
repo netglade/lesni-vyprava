@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.72
+
+- Klobouky hub, kůra stromů a mokré pěšiny mají opět původní odlesky z verze 1.0.69.
+
 ## v1.0.71
 
 - Stíny větví na zemi mají zblízka jemnější okraje při chůzi i ve fotorežimu.

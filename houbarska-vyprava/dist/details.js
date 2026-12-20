@@ -244,10 +244,8 @@ export function material(key,uniforms,maps,localWetness=false){
           vec2 grain=wp.xz+wp.y*vec2(.57,-.72);
           float patchiness=.66*noise2(grain*4.3)+.34*noise2(grain*24.);
         #endif
-        #if defined(PLANT) || defined(ROCK)
-          float wet=smoothstep(.32,.73,humidity+.38*(patchiness-.5));
-          float film=wet*smoothstep(.21,.76,patchiness+.18*n.y);
-        #endif
+        float wet=smoothstep(.32,.73,humidity+.38*(patchiness-.5));
+        float film=wet*smoothstep(.21,.76,patchiness+.18*n.y);
         #ifdef ROCK
           float roughness=mix(.78,.24,film);
           float stain=.22*wet+.16*film;
@@ -258,32 +256,19 @@ export function material(key,uniforms,maps,localWetness=false){
           float stain=wet*(.21-.11*tips);
           float sheen=.27*film*tips;
         #elif defined(PLANT)
-          float roughness=mix(.77,.43,film);
+          float roughness=mix(.77,.31,film);
           float stain=.14*wet;
-          float sheen=(.17+.56*film)*smoothstep(.37,.84,a);
+          float sheen=.17+.66*film;
           #ifdef GRASS
             sheen*=.42-.30*smoothstep(1.,5.,distance(wp,cameraPosition));
           #endif
         #else
-          // Damp wood absorbs light near the soil. Exposed dry fibres
-          // bleach, while only patches of bare wet wood catch the sky.
-          #ifdef FLOOR_CONTACT
-            float groundContact=1.-smoothstep(.025,.31,clearance);
-          #else
-            float groundContact=1.-smoothstep(.025,.31,h);
-          #endif
-          float fibre=dot(color,vec3(.3,.6,.1));
-          float porous=1.-smoothstep(.11,.47,fibre);
-          float soaked=smoothstep(.31,.82,humidity+.29*(patchiness-.5)+.19*(groundContact-.5)+.13*(porous-.5));
-          float film=soaked*smoothstep(.32,.68,patchiness+.15*(porous-.5)+.16*n.y);
           #ifdef DEADWOOD
             film*=1.-.91*lichen;
           #endif
-          float roughness=mix(.88,.39,film);
-          float bleached=(1.-soaked)*(.28+.72*(1.-groundContact));
-          color=mix(color,vec3(fibre),.23*bleached);
-          float stain=.23*soaked+.16*film-.15*bleached;
-          float sheen=.09+.84*film;
+          float roughness=mix(.84,.52,film);
+          float stain=.17*wet+.11*film;
+          float sheen=.17+.58*film;
         #endif
         #ifdef FLOOR_CONTACT
           // Break up the damp edge in world space. Keep the exposed top dry.
@@ -312,10 +297,6 @@ export function material(key,uniforms,maps,localWetness=false){
         #endif
         color*=1.-stain*vec3(1.05,1.,.91);
         vec3 c=lambert(color,n,direct,ao,scatter)+sheen*rainReflection(n,eye,roughness,direct,ao);
-        #if !defined(ROCK) && !defined(PLANT)
-          float shoulder=smoothstep(-.14,.66,n.y)*(1.-.72*clamp(dot(n,eye),0.,1.));
-          c+=film*shoulder*ao*vec3(.066,.081,.099);
-        #endif
       #else
         vec3 c=lambert(color,n,direct,ao,scatter);
         float rim=pow(max(0.,dot(n,normalize(sunVector+eye))),19.);

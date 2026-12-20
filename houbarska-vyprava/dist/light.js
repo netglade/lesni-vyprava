@@ -554,34 +554,26 @@ void main(){
     c=mix(c,stubble*(.62+.31*trough+.17*fleck),meadow);
     leafLayer*=1.-meadow;
     autumnLeaves*=1.-meadow;
+    vec2 road=soil*.585+vec2(.009,-.017)*noise2(q*1.48);
+    vec3 dirt=texture2D(trail,road).rgb;
+    float scuff=smoothstep(.29,.7,.49*trough+.31*grain+.2*clods);
+    dirt=mix(dirt*vec3(1.71,1.56,1.39),rich*vec3(1.06,.96,.85),.16+.31*shoulder);
+    vec3 gravel=textureGrad(surface,fract(soil*.62)*.484+vec2(.508,.008),dFdx(soil)*.30008,dFdy(soil)*.30008).rgb;
+    float stones=(.14+.52*scuff+.12*grain)*(1.-.59*shoulder);
+    dirt=mix(dirt,gravel*vec3(1.05,1.,.96),stones);
+    dirt*=.93+.18*grain-.15*shoulder;
+    // Fine silt gathers in the same hollows that lower the mesh. The
+    // grains at their ragged rims stay rough even on saturated ground.
+    float silt=tread.y+.23*(grain-.5)+.19*(clods-.5)+.17*(fleck-.5);
+    float mud=path*smoothstep(.26,.76,silt);
+    vec3 loam=mix(dirt*vec3(.71,.63,.54),rich*vec3(.91,.78,.69),.42);
+    loam*=.82+.24*fleck+.13*grain;
+    dirt=mix(dirt,loam,mud);
     float swept=smoothstep(.26,.64,.48*clods+.32*gust+.2*fleck);
     vec3 scraps=mix(fall*vec3(1.08,.94,.79),duff,bed*.85);
+    dirt=mix(dirt,scraps,shoulder*(.22+.6*swept));
     c=mix(c,scraps,shoulder*(1.-smoothstep(.52,.86,edge))*swept*(.42+.26*autumn));
-    // Keep derivatives continuous at the verge. Skip the three trail
-    // texture reads and the wet silt blend on the rest of the forest floor.
-    vec2 road=soil*.585+vec2(.009,-.017)*noise2(q*1.48);
-    vec2 rx=dFdx(road),ry=dFdy(road);
-    vec2 bump=mix(baseN,duffN,.1+.11*dry+.79*bed);
-    float silt=0.,mud=0.;
-    if(path>0.){
-      vec3 dirt=textureGrad(trail,road,rx,ry).rgb;
-      float scuff=smoothstep(.29,.7,.49*trough+.31*grain+.2*clods);
-      dirt=mix(dirt*vec3(1.71,1.56,1.39),rich*vec3(1.06,.96,.85),.16+.31*shoulder);
-      vec3 gravel=textureGrad(surface,fract(soil*.62)*.484+vec2(.508,.008),ux*.30008,uy*.30008).rgb;
-      float stones=(.14+.52*scuff+.12*grain)*(1.-.59*shoulder);
-      dirt=mix(dirt,gravel*vec3(1.05,1.,.96),stones);
-      dirt*=.93+.18*grain-.15*shoulder;
-      // Fine silt gathers in the same hollows that lower the mesh.
-      silt=tread.y+.23*(grain-.5)+.19*(clods-.5)+.17*(fleck-.5);
-      mud=path*smoothstep(.26,.76,silt);
-      vec3 loam=mix(dirt*vec3(.71,.63,.54),rich*vec3(.91,.78,.69),.42);
-      loam*=.82+.24*fleck+.13*grain;
-      dirt=mix(dirt,loam,mud);
-      dirt=mix(dirt,scraps,shoulder*(.22+.6*swept));
-      c=mix(c,dirt,path);
-      bump=mix(bump,textureGrad(trailN,road,rx,ry).xy*2.-1.,path*.89);
-      bump*=1.-mud*(.48+.38*smoothstep(.58,.93,silt));
-    }
+    c=mix(c,dirt,path);
     float cushion=reliefBed.x;
     float scoured=reliefBed.y;
     float caught=reliefBed.z;
@@ -598,6 +590,9 @@ void main(){
       c=mix(c,green*vec3(.78,.89,.73),soft*.64);
       c*=1.-contact*vec3(.32,.33,.34);
     #endif
+    vec2 bump=mix(baseN,duffN,.1+.11*dry+.79*bed);
+    bump=mix(bump,texture2D(trailN,road).xy*2.-1.,path*.89);
+    bump*=1.-mud*(.48+.38*smoothstep(.58,.93,silt));
     norm=normalize(norm+vec3(bump.x,0.,-bump.y)*1.31);
     float sun=sunAt(wp,normalize(N));
     #ifdef ROOT_CONTACTS
