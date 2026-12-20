@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.113
+
+- Šumění větru v korunách jsme ztišili na 30 % dosavadní úrovně.
+- Větvičky pod nohama praskají v listí a jehličí desetkrát méně často.
+
 ## v1.0.112
 
 - Mladé houby mají podle druhu vyšší minimální velikost. I nejmenší lišky teď vyčnívají alespoň 2,5 cm nad zem.

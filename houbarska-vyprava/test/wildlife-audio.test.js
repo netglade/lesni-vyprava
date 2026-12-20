@@ -58,7 +58,7 @@ test('Vítr sleduje koruny i po pauze a mezi poryvy se neopakuje',()=>{
   assert.ok(Math.abs(first.offset-3.87)<1e-6)
   assert.equal(first.playbackRate.value,1)
   const fullGust=first.next.gain.value*.55
-  assert.ok(Math.abs(20*Math.log10(fullGust)+6)<1e-6)
+  assert.ok(Math.abs(fullGust/10**(-6/20)-.3)<1e-6)
   assert.ok(!first.loop)
   quietForest() // The title keeps the wind while silencing local sounds.
   ctx.currentTime=.1
@@ -210,10 +210,14 @@ test('Zvuk zvěře sleduje krok, polohu i pozastavení výpravy',()=>{
   assert.deepEqual(load.mock.calls.map(c=>c.arguments[0]).sort(),files.map(f=>'./art/'+f).sort())
 })
 
-test('Došlapy odpovídají ušlé vzdálenosti, povrchu i kontaktu s podrostem',()=>{
-  const world=generate(661,9)
+function footingSamples(world){
   const points={}
   for(let x=-12;x<=12;x++)for(let z=-12;z<=12;z++)points[footing(world,x,z)]={x,z}
+  return points
+}
+
+test('Došlapy odpovídají ušlé vzdálenosti, povrchu i kontaktu s podrostem',()=>{
+  const world=generate(661,9),points=footingSamples(world)
   const walk=footsteps(world,()=>({gap:1}),()=>0)
   for(const ground of ['path','leaves','mud','moss','needles']){
     const before=ctx.played.length
@@ -223,14 +227,11 @@ test('Došlapy odpovídají ušlé vzdálenosti, povrchu i kontaktu s podrostem'
     assert.equal(latest().buffer.path,'./art/step-'+ground+'.mp3')
     assert.equal(latest().duration,.94/2.56)
   }
-  let draw=0
-  const trail=footsteps(world,()=>({gap:0}),()=>draw)
+  const trail=footsteps(world,()=>({gap:0}),()=>0)
   ctx.played=[]
-  for(let i=0;i<3;i++)trail(points.leaves,.94)
-  draw=.9
-  for(let i=0;i<7;i++)trail(points.leaves,.94)
+  for(let i=0;i<10;i++)trail(points.leaves,.94)
   const paths=ctx.played.map(p=>p.buffer.path)
-  assert.deepEqual(paths.filter(k=>k.includes('twig')),['./art/twig-a.mp3','./art/twig-b.mp3'])
+  assert.ok(!paths.some(k=>k.includes('twig')))
   assert.equal(paths.filter(k=>k.includes('brush')).length,2)
   const steps=ctx.played.filter(p=>p.buffer.path.includes('step-'))
   assert.equal(steps.length,10)
@@ -241,6 +242,26 @@ test('Došlapy odpovídají ušlé vzdálenosti, povrchu i kontaktu s podrostem'
   walk({...start,photo:true},.94)
   sound(false);trail(points.leaves,.94)
   assert.equal(ctx.played.length,n)
+})
+
+test('Větvičky praskají po 30–80 došlapech a pak po 70–190 krocích v listí nebo jehličí',()=>{
+  const world=generate(661,9),points=footingSamples(world)
+  for(const [roll,first,gap] of [[0,30,70],[.5,55,130],[.999,80,190]]){
+    const draws=[roll,0,roll,.9,roll]
+    const walk=footsteps(world,()=>({gap:1}),()=>draws.shift())
+    ctx.played=[]
+    const snaps=()=>ctx.played.map(p=>p.buffer.path).filter(path=>path.includes('twig'))
+    for(let i=1;i<first;i++)walk(points.leaves,.94)
+    for(const surface of ['path','mud','moss'])walk(points[surface],.94)
+    assert.deepEqual(snaps(),[])
+    walk(points.needles,.94)
+    assert.equal(latest().buffer.path,'./art/twig-a.mp3')
+    for(let i=1;i<gap;i++)walk(points.needles,.94)
+    assert.deepEqual(snaps(),['./art/twig-a.mp3'])
+    walk(points.leaves,.94)
+    assert.deepEqual(snaps(),['./art/twig-a.mp3','./art/twig-b.mp3'])
+    quietForest()
+  }
 })
 
 test('Při sběru projde čepel třeněm jednou i ve zpomaleném režimu',()=>{

@@ -5,7 +5,7 @@ import {gustAt} from './wind.js'
 // One soundscape continues across camera changes and the start of a trip.
 let ctx,master,wind,buf,timer,enabled=false
 const masterLevel=.55
-const windLevel=10**(-6/20) // −6 dB relative to the stereo recording
+const windLevel=.3*10**(-6/20) // 30% of the previous −6 dB mix
 export function isPlaying(){
   return enabled&&ctx?.state==='running'
 }

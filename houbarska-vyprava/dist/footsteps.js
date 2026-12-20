@@ -20,7 +20,9 @@ export function footing({trees,month},x,z){
 // Trigger one per 94 cm actually travelled, even when running or crouching.
 const spacing=.94,period=spacing/2.56,lead=.105
 export function footsteps(world,fronds,rand=Math.random){
-  let distance=0,index=0,brush=0,untilSnap=3+Math.floor(rand()*6)
+  // Count only steps on leaves or needles. Start partway through a gap.
+  const snapAfter=(min,max)=>min+Math.floor(rand()*(max-min+1))
+  let distance=0,index=0,brush=0,untilSnap=snapAfter(30,80)
   return (player,moved)=>{
     if(player.photo)return
     distance+=moved
@@ -33,7 +35,7 @@ export function footsteps(world,fronds,rand=Math.random){
     if((ground==='leaves'||ground==='needles')&&--untilSnap<=0){
       // The branch gives way 64 ms after the foot starts bearing weight.
       playRecording(rand()<.5?'twig-a':'twig-b',{offset:.48-lead-.064})
-      untilSnap=7+Math.floor(rand()*13)
+      untilSnap=snapAfter(70,190)
     }
     if(--brush<=0&&fronds(x,z).gap<.16){
       // The two halves of the take brush past opposite legs.
