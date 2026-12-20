@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.87
+
+- Zajíce při skocích provází jemné cupitání s krátkými, tichými došlapy.
+
 ## v1.0.86
 
 - Kroky srnky, zajíce a veverky teď uslyšíš po celou dobu útěku. Jak se zvíře vzdaluje, šustění postupně slábne.
