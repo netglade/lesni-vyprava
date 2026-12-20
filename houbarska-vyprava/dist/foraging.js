@@ -6,7 +6,7 @@ const {cos,sin,PI}=Math
 
 // Measure the edge of actual fronds, not the centre of a vegetation patch.
 // Each bit is one direction from which a crouching player could approach.
-function understory({ferns,bilberries}){
+export function understory({ferns,bilberries}){
   const grid=new Map(),cell=(x,z)=>Math.floor(x/1.6)+256*Math.floor(z/1.6)
   for(const [plants,radius] of [[ferns,.39],[bilberries,.22]])for(const {x,z,s} of plants){
     const key=cell(x,z)
@@ -70,8 +70,8 @@ function difficulties(finds,cover,rand){
   return new Map(ranked.map(({f},i)=>[f,i<quarter?'hard':i<ranked.length-quarter?'medium':'easy']))
 }
 
-export function placeFinds(world,plan,layout,sites,seeds){
-  const rand=random(world.seed^0x738a4f),cover=understory(plan)
+export function placeFinds(world,plan,layout,sites,seeds,cover=understory(plan)){
+  const rand=random(world.seed^0x738a4f)
   const levels=difficulties(world.finds,cover,rand)
   const fixed=obstacles(world,plan,layout,sites,seeds),taken=footprints(),placed=[]
   for(const f of world.finds){

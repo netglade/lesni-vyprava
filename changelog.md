@@ -1,5 +1,11 @@
 # Novinky v Lesní výpravě
 
+## v1.0.88
+
+- Kroky znějí jinak na pěšině, v listí, jehličí, mechu i vlhké hlíně. Podrost zašustí a občas pod botou praskne jedna ze dvou větviček.
+- Při průchodu rojem uslyšíš mušky z obou stran. Za tepla se na kraji paseky občas ozve cvrček.
+- Při sběru uslyšíš pohyb rukávů, šustění listí a jeden tichý řez nožem. Cinkání při odpovědích, sběru i dokončení výpravy jsme odstranili.
+
 ## v1.0.87
 
 - Zajíce při skocích provází jemné cupitání s krátkými, tichými došlapy.

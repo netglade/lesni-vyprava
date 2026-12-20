@@ -6,7 +6,7 @@ import {walkPath,obstacles,relativeBearing} from './walk.js'
 import {icon,setupIcons} from './icons.js'
 import {windAt} from './wind.js'
 import {adaptiveResolution} from './resolution.js'
-import {sound,isPlaying,step,chime,slice,setWind,quietForest} from './audio.js'
+import {sound,isPlaying,harvestVoice,setWind,quietForest} from './audio.js'
 const $=q=>document.querySelector(q)
 setupIcons()
 import {conditions,collectible,byId,generate,start,sign,distance,elevation,GOAL,radius,district,months,under} from './ecology.js'
@@ -20,7 +20,7 @@ let releaseBasket=null
 function clearBasket(){releaseBasket?.();releaseBasket=null}
 let page='',updateViewer=()=>{},actionTime=null
 let route=null, barriers=[],scoreUntil=0
-let previous=0,clock=0,quality=1,frames=0,frameTime=0,stepDistance=0,noticeTimer,saveDelay=0
+let previous=0,clock=0,quality=1,frames=0,frameTime=0,noticeTimer,saveDelay=0
 const resolution=adaptiveResolution()
 const showStats=new URLSearchParams(location.search).has('statistika')
 let keys=new Set(),stick={x:0,y:0},drag,movingTouch,duck=false
@@ -226,8 +226,7 @@ function render(dt){
     if(route&&dt>0&&Math.hypot(x-player.x,z-player.z)<.001){
       if((route.stuck+=dt)>.4){route=null;tell('V cestě je překážka. Zkus ji obejít.')}
     }else if(route)route.stuck=0
-    stepDistance+=Math.hypot(x-player.x,z-player.z)
-    if(stepDistance>=.94){step();stepDistance=0}
+    view.walk(player,Math.hypot(x-player.x,z-player.z))
   }
   player.y+=(view.ground(player.x,player.z)+(duck?.55:1.32)-player.y)*Math.min(1,dt*12)
   clock+=dt
@@ -255,7 +254,7 @@ function animate(now){
     actionTime.elapsed+=Math.max(0,Math.min(58,now-actionTime.last))*actionTime.rate
     actionTime.last=now
     const t=Math.min(1,actionTime.elapsed/actionTime.duration)
-    if(t>=.483&&!actionTime.cut){slice();actionTime.cut=true}
+    actionTime.voice.follow(t)
     drawForest(clock+t*actionTime.duration/1000,quality,t)
     if(t>=1)completePick()
   }else if(running){
@@ -314,6 +313,7 @@ function photoMode(on){
   resetInputs()
   forest.classList.toggle('photo',on)
   player.photo=on
+  if(on)quietForest()
   player.zoom=1
   if(on)tell(matchMedia('(pointer:coarse)').matches?'Tažením se rozhlížej. Klepnutím se vrátíš do hry.':'Kolečko přiblíží obraz · Enter uloží snímek · P ukončí focení',2650)
   else $('#notice').hidden=true
@@ -708,7 +708,6 @@ function guess(value){
     history.seen.push(chosen.id);store('history',history)
     if(history.seen.length===species.length)record('atlas_completed')
   }
-  if(value!=='?')chime(value===chosen.id)
   save();inspect()
 }
 function pick(){
@@ -718,9 +717,11 @@ function pick(){
   forest.classList.add('picking')
   view.beginPick(chosen,player)
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
-  actionTime={last:performance.now(),elapsed:0,duration:reduced?350:3270,rate:!reduced&&slowPick?1/3:1,cut:false}
+  const duration=reduced?350:3270,rate=!reduced&&slowPick?1/3:1
+  actionTime={last:performance.now(),elapsed:0,duration,rate,voice:harvestVoice(duration/1000,rate)}
 }
 function completePick(){
+  actionTime.voice.stop()
   clock+=Math.min(actionTime.elapsed,actionTime.duration)/1000
   view.endPick();forest.classList.remove('picking')
   actionTime=null
@@ -728,7 +729,7 @@ function completePick(){
   record('mushroom_picked',{species:chosen.id,weight_g:chosen.weight,count:trip.basket.length,...checkpoint(trip)})
   if(guide===chosen)guide=null
   scoreUntil=clock+2
-  chime();updateScore();save();close();render(0)
+  updateScore();save();close();render(0)
 }
 function basket(){
   record('feature_used',{feature:'basket'})
@@ -787,7 +788,7 @@ function finish(){
   if(!trip.done){
     record('expedition_completed',{count:trip.basket.length,weight_g:total(),...checkpoint(trip)})
     trip.done=true;history.trips++;history.record=Math.max(history.record,total());history.biggest=Math.max(history.biggest,largest.weight)
-    store('history',history);store('trip',null);saved=null;chime()
+    store('history',history);store('trip',null);saved=null
   }
   show('finish',`<section class="trailText">
     ${over('U Tří smrků')}${heading('Výprava splněna')}

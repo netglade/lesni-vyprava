@@ -4,6 +4,7 @@ import {mobile} from './mobile.js'
 export {textures}
 import {windAt} from './wind.js'
 import {forestAmbience} from './audio.js'
+import {footsteps} from './footsteps.js'
 import {Sprigs} from './conifers.js'
 import {plantView,sprigVisibility} from './plant-visibility.js'
 import {forestFloor} from './litter-field.js'
@@ -26,7 +27,7 @@ import {thicket,thicketSeeds} from './thicket.js'
 import {regrowth} from './regrowth.js'
 import {direction,sunlight} from './sunlight.js'
 import {scans,planLandscape,mountLandscape,barkScans} from './details.js'
-import {placeFinds} from './foraging.js'
+import {placeFinds,understory} from './foraging.js'
 import {meadow} from './meadow.js'
 import {settleLogs,deadwood} from './deadwood.js'
 import {localCover,grass} from './groundcover.js'
@@ -349,8 +350,9 @@ export function planForest(base,models,rnd=random(base.seed+336)){
   const seeds=thicketSeeds(base,growth)
   const {sites}=insectHabitats(base,layout.occupied,growth,layout.hosts)
   const plan=regrowth(base,layout.hosts,sites)
-  const finds=placeFinds(base,plan,layout,sites,seeds)
-  return {world:{...base,finds},layout,fungi,seeds,sites,plan}
+  const fronds=understory(plan)
+  const finds=placeFinds(base,plan,layout,sites,seeds,fronds)
+  return {world:{...base,finds},layout,fungi,seeds,sites,plan,fronds}
 }
 
 export async function makeForest(canvas,baseWorld){
@@ -360,7 +362,7 @@ export async function makeForest(canvas,baseWorld){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(67,1,.028,96)
   scene.environment=await environment();scene.environmentIntensity=.54
   const rnd=random(baseWorld.seed+336)
-  const {world,layout,fungi,seeds,sites,plan}=planForest(baseWorld,library.models,rnd)
+  const {world,layout,fungi,seeds,sites,plan,fronds}=planForest(baseWorld,library.models,rnd)
   if(mobile)await new Promise(resolve=>setTimeout(resolve,0))
   const shade=makeShade(world)
   const uniforms={fibreMap:{value:fibreMap},bark:{value:bark},barkN:{value:barkN},ground:{value:ground},groundN:{value:groundN},shade:{value:shade.map},noiseMap:{value:grain()},moss:{value:moss},surface:{value:surface},time:{value:0},autumn:{value:Math.max(0,(world.month-8)/3)},forestMonth:{value:world.month}}
@@ -523,7 +525,7 @@ export async function makeForest(canvas,baseWorld){
   }
   const selector=sight(fruit.items,camera,lens.unobscured)
   return {
-    world,obstacles:objects.obstacles,
+    world,obstacles:objects.obstacles,walk:footsteps(world,fronds),
     ground(x,z){soil.move({x,z});return soil.height(x,z)},
     beginPick(f,player){objects.closeTo(player,f);shadows.on(f);harvest=picking(gear,fruit.items[f.index],f,player)},
     endPick(){if(harvest){objects.closeTo(camera.position);harvest.end();

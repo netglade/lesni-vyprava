@@ -14,6 +14,11 @@
 - GitHub Actions po pushi na `main` pro každý nový commit spustí testy, ověří offline HTML a zveřejní vydání s příslušnými body a souborem ke stažení. Nevytvářej druhý commit pro číslo verze, tag ani HTML. Po pushi zkontroluj výsledek workflow a přílohu vydání.
 - Číslo verze v hlavním menu i v pauze otevírá přehled všech vydání na `https://github.com/netglade/lesni-vyprava/releases`. Odkaz musí fungovat i z offline HTML.
 
+## Zvuky hry
+
+- Používej jen přirozené zvuky prostředí a dění ve hře. Hlasitost, směr a načasování přizpůsob tomu, co hráč vidí a odkud zvuk přichází.
+- Ovládání i herní oznámení zůstávají bez zvukové odezvy. Nepřidávej klikání, pípání, cinkání, znělky ani jiné zvukové signály, a to ani při vyhodnocení odpovědi, uložení houby do košíku nebo dokončení výpravy.
+
 ## Testování hry
 
 - Hru testuj lokálně. Při kontrole produkce používej od prvního otevření `https://lesni-vyprava.netglade.dev/?test=1`. Tento režim vypíná odesílání do PostHogu a odděluje testovací uloženou výpravu od běžné hry.

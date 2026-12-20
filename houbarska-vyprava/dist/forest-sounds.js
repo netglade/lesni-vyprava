@@ -1,4 +1,4 @@
-import {moisture} from './ecology.js'
+import {elevation,moisture} from './ecology.js'
 
 // Distances and heights are in metres. The stereo field recordings already
 // have a left/right bias, so only steer them by the difference in direction.
@@ -10,13 +10,19 @@ export const forestClips={
   drops:{first:[9,24],interval:[36,75],reach:5.5,near:3.5,height:.6,side:0,
     fits:tree=>tree.h>=4&&moisture(tree.x,tree.z)>.6},
   woodpecker:{first:[30,55],interval:[105,190],reach:48,near:36,height:7,side:.58,
-    fits:tree=>tree.h>=12}
+    fits:tree=>tree.h>=12},
+  cricket:{first:[3,9],interval:[44,90],reach:7,near:5,height:.12,side:.42}
 }
 
 // Use the trip clock, so a pause never creates a backlog of sounds.
 export function forestEvents(world,rand=Math.random){
   const between=([a,b])=>a+rand()*(b-a)
   const events=Object.entries(forestClips).map(([name,clip])=>({name,clip,at:between(clip.first)}))
+  // The sunny verge follows the elliptical clearing centred at (0, -8).
+  const verge=world.month>=6&&world.month<=9?Array.from({length:8},(_,i)=>{
+    const a=i*Math.PI/4,x=8*Math.cos(a)/.88,z=8*Math.sin(a)-8
+    return {x,z,y:elevation(x,z)}
+  }):[]
   let next=0,previousWind=0,drummingTree
   function choose(player,{name,clip}){
     const distant=name==='woodpecker'
@@ -26,8 +32,8 @@ export function forestEvents(world,rand=Math.random){
     }
     if(distant&&drummingTree&&inRange(drummingTree))return drummingTree
     let selected,count=0
-    for(const tree of world.trees){
-      if(!inRange(tree)||!clip.fits(tree))continue
+    for(const tree of name==='cricket'?verge:world.trees){
+      if(!inRange(tree)||(clip.fits&&!clip.fits(tree)))continue
       count++
       if(rand()<1/count)selected=tree
     }

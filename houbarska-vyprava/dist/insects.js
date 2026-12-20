@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js'
 import {distance,terrainSurface} from './ecology.js'
 import {forestLight} from './light.js'
 import {insectModels} from './insect-models.js'
-import {insectVoice} from './audio.js'
+import {insectVoice,swarmVoice} from './audio.js'
 
 const settings={
   butterfly:{scale:.0012,alert:2.85,duration:7.9},
@@ -78,7 +78,7 @@ export function insects(scene,world,uniforms,maps,sites){
     const place=new T.Group(),body=new T.Group(),config=settings[kind]
     const {scale}=config
     const state={player:null,distance:Infinity,walk:0,age:100,low:false,across:{x:1,z:0}}
-    const voice=kind==='bee'||kind==='beetle'?insectVoice(kind):null
+    const voice=kind==='midges'?swarmVoice(config):kind==='bee'||kind==='beetle'?insectVoice(kind):null
     const point=new T.Vector3()
     if(voice)voices.push(voice)
     let current=null,cos=1,sin=0,elapsed=0,nextFlight=Infinity
@@ -96,6 +96,7 @@ export function insects(scene,world,uniforms,maps,sites){
       return (terrain(X,Z)-place.position.y)/scale
     }
     function enter(site,player){
+      voice?.stop()
       state.site=current=site
       place.position.set(site.x,terrain(site.x,site.z),site.z)
       body.position.y=kind==='bee'?.439/scale:kind==='midges'?(1.05+.19*Math.sin(site.phase))/scale:0
@@ -141,6 +142,7 @@ export function insects(scene,world,uniforms,maps,sites){
       if(kind==='beetle'&&state.age>config.duration)state.walk+=dt
       state.distance=near
       const source=animate(elapsed,state.age,state)
+      if(kind==='midges')voice.follow(player,site,state.age)
       if(kind==='beetle'){
         voice.follow(player,source.getWorldPosition(point),!player.photo&&!site.bark&&state.age>config.duration)
       }

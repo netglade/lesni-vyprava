@@ -1,8 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readdirSync} from 'node:fs'
 import {FileLoader,Scene} from '../dist/vendor/three.module.min.js'
 import {elevation,generate,start} from '../dist/ecology.js'
-import {forestAmbience,quietForest,sound,wildlifeVoice} from '../dist/audio.js'
+import {forestAmbience,harvestVoice,quietForest,sound,swarmVoice,wildlifeVoice} from '../dist/audio.js'
+import {footsteps,footing} from '../dist/footsteps.js'
 import {forestEvents} from '../dist/forest-sounds.js'
 import {wildlife} from '../dist/wildlife.js'
 
@@ -25,20 +27,28 @@ class Audio {
   createBufferSource(){
     const played=this.played
     return node({playbackRate:param(),
-      start(time,offset){if(this.buffer.path)played.push(this);this.offset=offset},
+      start(time,offset,duration){if(this.buffer.path)played.push(this);this.offset=offset;this.duration=duration},
       stop(){this.stopped=true}
     })
   }
 }
 
-test('Zvuk zvěře sleduje krok, polohu i pozastavení výpravy',async t=>{
-  const ctx=new Audio()
+const ctx=new Audio(),latest=()=>ctx.played.at(-1)
+let load
+test.before(async()=>{
   globalThis.AudioContext=class {constructor(){return ctx}}
-  t.after(()=>{sound(false);delete globalThis.AudioContext})
-  const load=t.mock.method(FileLoader.prototype,'loadAsync',async path=>path)
+  load=test.mock.method(FileLoader.prototype,'loadAsync',async path=>path)
   sound(true)
   await new Promise(resolve=>setImmediate(resolve))
-  const latest=()=>ctx.played.at(-1)
+})
+test.beforeEach(()=>{ctx.played=[];ctx.currentTime=0;sound(true)})
+test.afterEach(()=>sound(false))
+test.after(()=>{
+  delete globalThis.AudioContext
+  load.mock.restore()
+})
+
+test('Zvuk zvěře sleduje krok, polohu i pozastavení výpravy',()=>{
   const p={...start,yaw:-.065,y:elevation(start.x,start.z)+1.32}
   const scene=new Scene(),animals=wildlife(scene,generate(490123,9),{})
   for(const [kind,stride,period] of [['deer',3.14,2.4302/5],['hare',1.76,2.56846/8]]){
@@ -153,7 +163,90 @@ test('Zvuk zvěře sleduje krok, polohu i pozastavení výpravy',async t=>{
   assert.equal(latest().buffer.path,'./art/cone.mp3')
   forest.move(listener,24,0,true)
   assert.ok(latest().stopped)
-  assert.equal(load.mock.callCount(),10)
+  const files=readdirSync(new URL('../dist/art/',import.meta.url)).filter(f=>f.endsWith('.mp3'))
+  assert.deepEqual(load.mock.calls.map(c=>c.arguments[0]).sort(),files.map(f=>'./art/'+f).sort())
+})
+
+test('Došlapy odpovídají ušlé vzdálenosti, povrchu i kontaktu s podrostem',()=>{
+  const world=generate(661,9)
+  const points={}
+  for(let x=-12;x<=12;x++)for(let z=-12;z<=12;z++)points[footing(world,x,z)]={x,z}
+  const walk=footsteps(world,()=>({gap:1}),()=>0)
+  for(const ground of ['path','leaves','mud','moss','needles']){
+    const before=ctx.played.length
+    for(let i=0;i<9;i++)walk(points[ground],.1)
+    assert.equal(ctx.played.length,before)
+    walk(points[ground],.041)
+    assert.equal(latest().buffer.path,'./art/step-'+ground+'.mp3')
+    assert.equal(latest().duration,.94/2.56)
+  }
+  let draw=0
+  const trail=footsteps(world,()=>({gap:0}),()=>draw)
+  ctx.played=[]
+  for(let i=0;i<3;i++)trail(points.leaves,.94)
+  draw=.9
+  for(let i=0;i<7;i++)trail(points.leaves,.94)
+  const paths=ctx.played.map(p=>p.buffer.path)
+  assert.deepEqual(paths.filter(k=>k.includes('twig')),['./art/twig-a.mp3','./art/twig-b.mp3'])
+  assert.equal(paths.filter(k=>k.includes('brush')).length,2)
+  const steps=ctx.played.filter(p=>p.buffer.path.includes('step-'))
+  assert.equal(steps.length,10)
+  assert.equal(new Set(steps.map(p=>p.offset)).size,8)
+  quietForest()
+  assert.ok(ctx.played.every(p=>p.stopped))
+  const n=ctx.played.length
+  walk({...start,photo:true},.94)
+  sound(false);trail(points.leaves,.94)
+  assert.equal(ctx.played.length,n)
+})
+
+test('Při sběru projde čepel třeněm jednou i ve zpomaleném režimu',()=>{
+  for(const [duration,rate] of [[3.27,1],[3.27,1/3],[.35,1]]){
+    const voice=harvestVoice(duration,rate)
+    ctx.played=[]
+    voice.follow(0)
+    const src=latest()
+    assert.equal(src.buffer.path,'./art/harvest.mp3')
+    assert.ok(Math.abs(src.offset+.5205*duration-(.22+.5205*3.27))<1e-6)
+    for(let i=1;i<=80;i++){
+      ctx.currentTime+=duration/(80*rate)
+      voice.follow(i/80)
+      assert.ok(Math.abs(src.playbackRate.value-rate)<1e-6)
+    }
+    assert.equal(ctx.played.length,1)
+    voice.stop()
+    assert.ok(src.stopped)
+  }
+})
+
+test('Roj se rozletí při průchodu, po fotce naváže a u paseky je za tepla slyšet cvrček',()=>{
+  const swarm=swarmVoice({alert:1.12,duration:3.2}),point={x:0,z:0},p={x:.8,z:0,yaw:0}
+  swarm.follow({...p,x:3},point,100)
+  const approach=latest()
+  assert.equal(approach.buffer.path,'./art/midges.mp3')
+  assert.ok(Math.abs(approach.offset+approach.duration-1.64)<1e-6)
+  swarm.follow(p,point,0)
+  const scatter=latest()
+  assert.ok(approach.stopped)
+  assert.equal(scatter.offset,1.64)
+  assert.ok(scatter.next.next.pan.value<0)
+  swarm.follow({...p,x:-.8},point,.25)
+  assert.equal(latest(),scatter)
+  assert.ok(scatter.next.next.pan.value>0)
+  swarm.follow({...p,photo:true},point,.25)
+  assert.ok(scatter.stopped)
+  swarm.follow(p,point,.25)
+  assert.equal(latest().offset,1.64+.25)
+  const resumed=latest()
+  resumed.onended()
+  swarm.follow({...p,x:3},point,3.3)
+  assert.equal(latest(),resumed)
+  swarm.stop()
+  const edge={x:0,z:0},summer=forestEvents({trees:[],month:7},()=>0)
+  assert.equal(summer(start,4,0),undefined)
+  assert.equal(summer(edge,10,0).name,'cricket')
+  assert.equal(summer(edge,25,0),undefined)
+  assert.equal(forestEvents({trees:[],month:11},()=>0)(edge,10,0),undefined)
 })
 
 test('Ruchy lesa respektují poryvy větru, vlhkost, druh stromu a odstup mezi zvuky',()=>{
