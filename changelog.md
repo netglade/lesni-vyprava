@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.102
+
+- Při chůzi a hledání hub se lesní půda vykresluje rychleji. Při focení a sběru zůstává plný detail.
+
 ## v1.0.101
 
 - Při procházce se vzdálené kmeny, kořeny a větve vykreslují jednodušeji. Zblízka a na fotkách uvidíš i drobné větvičky.

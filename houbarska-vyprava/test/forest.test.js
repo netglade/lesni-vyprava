@@ -11,7 +11,45 @@ import {sign,distance,collectible} from '../dist/ecology.js'
 import {horizon} from '../dist/horizon.js'
 import {landscape,readModels} from '../dist/details.js'
 import {warmFauna} from '../dist/forest.js'
+import {groundFiltering} from '../dist/forest-assets.js'
 import {Scene,PerspectiveCamera,Mesh,PlaneGeometry,LOD,Group} from '../dist/vendor/three.module.min.js'
+
+test('Filtry půdy se mění jen při přechodu mezi chůzí a detailem, bez nových textur',()=>{
+  const uniforms={},bindings=new Map(),settings=new Map()
+  for(const name of ['ground','moss','litter','trail','needles','fibreMap','groundN','trailN','needlesN','bark']){
+    uniforms[name]={value:Object.freeze({name,anisotropy:name==='fibreMap'?6:4})}
+  }
+  let bound,calls=0
+  const gl={TEXTURE0:0,TEXTURE_2D:1,texParameterf(target,key,value){
+    assert.equal(target,1);assert.equal(key,2)
+    settings.set(bound,value);calls++
+  }}
+  const renderer={
+    capabilities:{getMaxAnisotropy:()=>8},
+    getContext:()=>gl,extensions:{get:()=>({TEXTURE_MAX_ANISOTROPY_EXT:2})},
+    properties:bindings,
+    initTexture(t){assert.ok(!bindings.has(t));bindings.set(t,{__webglTexture:t.name})},
+    state:{
+      activeTexture(unit){assert.equal(unit,gl.TEXTURE0)},
+      bindTexture(target,handle){assert.equal(target,gl.TEXTURE_2D);bound=handle},
+      unbindTexture(){bound=null}
+    }
+  }
+  const filter=groundFiltering(renderer,uniforms)
+  filter(true);filter(true)
+  assert.equal(calls,9)
+  assert.equal(bound,null)
+  assert.equal(settings.has('bark'),false)
+  for(const [name,value] of settings)assert.equal(value,name.endsWith('N')?1:2)
+  filter(false);filter(false)
+  assert.equal(calls,18)
+  for(const [name,value] of settings)assert.equal(value,uniforms[name].value.anisotropy)
+  filter(true)
+  assert.equal(settings.get('fibreMap'),2)
+  const unsupported=groundFiltering({capabilities:{getMaxAnisotropy:()=>0}},uniforms)
+  unsupported(true);unsupported(false)
+  assert.equal(calls,27)
+})
 
 test('Příprava hmyzu vykreslí oba stupně detailu a obnoví stav i po chybě',async()=>{
   const scene=new Scene(),camera=new PerspectiveCamera(),group=new Group(),lod=new LOD()

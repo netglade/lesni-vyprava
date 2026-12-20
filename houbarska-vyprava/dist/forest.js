@@ -1,5 +1,5 @@
 import {soilSites,nearSoil} from './soil.js'
-import {textures} from './forest-assets.js'
+import {textures,groundFiltering} from './forest-assets.js'
 import {mobile} from './mobile.js'
 export {textures}
 import {windAt} from './wind.js'
@@ -571,6 +571,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
     camera.aspect=w/h;camera.fov=w<h?74:67;camera.updateProjectionMatrix()
   }
   await stream.ready
+  const filterGround=groundFiltering(renderer,uniforms)
   const selector=sight(fruit.items,camera,lens.unobscured)
   return {
     world,obstacles:objects.obstacles,walk:footsteps(world,fronds),
@@ -582,6 +583,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
     render(player,time,quality,progress=0,wind=windAt(time),route){
       resize(player.photo?Math.max(1,quality):quality)
       uniforms.steady.value=!player.photo&&!harvest
+      filterGround(uniforms.steady.value)
       const {x,y,z,yaw,pitch}=player
       soil.move(player)
       camera.position.set(x,y,z)
@@ -642,6 +644,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
     dispose(){
       stream.dispose()
       distant?.dispose()
+      filterGround(false)
       ambience.stop()
       soil.dispose();marker.dispose();duff.dispose();soilGrid.dispose();cones.dispose();matsMoss.dispose();animals.dispose();bugs.dispose();fruit.dispose()
       const mats=new Set()
