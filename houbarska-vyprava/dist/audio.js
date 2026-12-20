@@ -1,3 +1,5 @@
+import {FileLoader} from './vendor/three.module.min.js'
+
 // One soundscape continues across camera changes and the start of a trip.
 let ctx,master,wind,buf,timer,enabled=false
 export function isPlaying(){
@@ -38,6 +40,7 @@ function mix(){
     const a=buf.getChannelData(0)
     for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1
     breeze()
+    for(const name of Object.keys(passes))loadPass(name)
   }
   const t=ctx.currentTime
   master.gain.setTargetAtTime(enabled ? .55 : 0,t,enabled ? .35 : .035)
@@ -46,7 +49,7 @@ function mix(){
 export function sound(on,changed,gesture=false){
   const switching=!ctx||enabled!==on
   enabled=on
-  if(!on)quietInsects()
+  if(!on)quietAnimals()
   if(!ctx){
     if(!on)return
     try{ctx=new AudioContext()}catch{return}
@@ -58,9 +61,79 @@ export function sound(on,changed,gesture=false){
 // One local voice per audible animal. Its source follows the moving model,
 // including while a bee crosses between two flower patches in stereo.
 const voices=new Set()
-export function quietInsects(){
+export function quietAnimals(){
   for(const stop of voices)stop()
 }
+
+// Mono mixes at their closest recorded distance (metres). Stride and climb
+// lengths are seconds in the clip, including the squirrel's leap with the climb.
+const passes={
+  deer:{near:10.285,stride:2.4302/5},
+  hare:{near:10.555,stride:2.56846/8},
+  'squirrel-up':{near:8.237,stride:1.02815/5,climb:2.16557},
+  'squirrel-down':{near:8.237,stride:1.02815/5,climb:2.46478},
+  blackbird:{near:8.623},
+  jay:{near:10.791}
+}
+async function loadPass(name){
+  const clip=passes[name]
+  if(clip.buffer||clip.loading)return
+  clip.loading=true
+  try{
+    const data=await new FileLoader().setResponseType('arraybuffer').loadAsync('./art/'+name+'.mp3')
+    clip.buffer=await ctx.decodeAudioData(data)
+  }catch{
+    // Audio is optional. Retry a failed download at the next encounter.
+  }finally{clip.loading=false}
+}
+
+export function wildlifeVoice(name,{run,climb,pace},strides){
+  const key=climb?(climb.down?'squirrel-down':'squirrel-up'):name
+  const clip=passes[key]
+  if(isPlaying())loadPass(key)
+  // The birds beat their wings at a fixed frequency. Keep their calls at
+  // natural pitch. Ground contacts follow the same whole strides as the pose.
+  const runRate=clip.stride?clip.stride*strides*pace/run:1
+  const climbRate=climb?clip.climb*pace/climb.duration:1
+  const first=climb?.down?climbRate:runRate,second=climb?.down?runRate:climbRate
+  const change=climb?(climb.down?climb.duration:run)/pace:Infinity
+  let source,volume,pan,origin
+  function stop(){
+    if(!source)return
+    const t=ctx.currentTime
+    volume.gain.setTargetAtTime(0,t,.008)
+    source.stop(t+.045)
+    source=volume=pan=null
+    voices.delete(stop)
+  }
+  function follow(player,point,elapsed){
+    if(!master||!isPlaying()||!clip.buffer)return stop()
+    const t=ctx.currentTime,time=elapsed/pace
+    const offset=Math.min(time,change)*first+Math.max(0,time-change)*second
+    if(offset>=clip.buffer.duration)return stop()
+    // Resume at the visible pose after a pause, a late decode or a long frame.
+    if(source&&Math.abs(t-time-origin)>.08)stop()
+    const dx=point.x-player.x,dz=point.z-player.z
+    const d=Math.max(.01,Math.hypot(dx,dz,point.y-player.y))
+    const right=(dx*Math.cos(player.yaw)+dz*Math.sin(player.yaw))/d
+    const balance=2/Math.PI*Math.asin(.76*right)
+    if(!source){
+      origin=t-time
+      source=ctx.createBufferSource();source.buffer=clip.buffer
+      source.playbackRate.value=time<change?first:second
+      if(climb&&time<change)source.playbackRate.setValueAtTime(second,origin+change)
+      volume=ctx.createGain();volume.gain.value=0
+      pan=ctx.createStereoPanner();pan.pan.value=balance
+      source.connect(volume).connect(pan).connect(master)
+      source.start(t,offset)
+      voices.add(stop)
+    }
+    volume.gain.setTargetAtTime(Math.min(1,clip.near/d)**1.62,t,.018)
+    pan.pan.setTargetAtTime(balance,t,.022)
+  }
+  return {follow,stop}
+}
+
 export function insectVoice(kind){
   const bee=kind==='bee',reach=bee?5.8:2.55
   let volume,pan,buzz,next=0

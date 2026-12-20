@@ -5,13 +5,13 @@ import {fileURLToPath} from 'node:url'
 import {gameVersion} from './version.mjs'
 const root=fileURLToPath(new URL('../dist/',import.meta.url))
 const read=(key,encoding='utf8')=>readFileSync(join(root,key),encoding)
-const mime={'.bin':'application/octet-stream','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2','.hdr':'application/octet-stream'}
+const mime={'.bin':'application/octet-stream','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2','.hdr':'application/octet-stream','.mp3':'audio/mpeg'}
 const uri=key=>'data:'+mime[extname(key)]+';base64,'+read(key,'base64')
 const emblem=uri('emblem.svg')
 const atlas=process.argv.includes('--modely')
 const entry=atlas?'modely.js':'app.js',style=atlas?'modely.css':'game.css'
 const files=readdirSync(join(root,'art')).filter(f=>!f.startsWith('.')&&
-  (!atlas||!/(?:^|-)hloubka\.webp$|(?:^|-)koruny\.bin$|(?:^|-)pruchod\.jpg$|^(pesina|hrib|brizy|paseka)\.jpg$/.test(f)))
+  (!atlas||!/\.mp3$|(?:^|-)hloubka\.webp$|(?:^|-)koruny\.bin$|(?:^|-)pruchod\.jpg$|^(pesina|hrib|brizy|paseka)\.jpg$/.test(f)))
 const images=Object.fromEntries(files.map(f=>['./art/'+f,[mime[extname(f)],read('art/'+f,'base64')]]))
 const modules=new Map()
 function collect(key){

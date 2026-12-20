@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js'
 import {elevation,random,sign,radius} from './ecology.js'
 import {lighting} from './light.js'
 import {climbingStem} from './trees.js'
+import {wildlifeVoice} from './audio.js'
 
 const {PI,sin,cos,min,max,sqrt,abs,hypot,floor}=Math,TAU=2*PI
 const strides={deer:3.14,hare:1.76,squirrel:.84}
@@ -729,7 +730,7 @@ function poseEncounter({model,coat,path,route,speed,run,climb,elapsed}){
 
 // Arrival clocks count only time spent moving through the woods. The current
 // crossing, once begun, continues if the player stops to watch. No player
-// collision, picking target, sound cue, marker or reward is registered.
+// collision, picking target, marker or reward is registered.
 export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.seed^0x73c512ad)^floor(Math.random()*0x7fffffff))){
   // Seconds of walking. Give the first outing its own, shorter lead-in.
   const clocks=[
@@ -761,8 +762,10 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
     const encounter=run+(climb?.duration??0)
     const end=route?route.total/speed+(climb?.duration??0):encounter
     const active={model,coat,path,route,speed,run,climb,encounter,end,pace,elapsed:0}
+    active.voice=wildlifeVoice(name,active,strides[name]?Math.round(path.length/strides[name]):0)
     moving.set(kind,active)
     poseEncounter(active)
+    active.voice.follow(p,model.root.position,0)
     last={x:p.x,z:p.z,time}
     return encounter/pace
   }
@@ -771,12 +774,17 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
       const dt=last?time-last.time:0
       const walking=last&&(player.x-last.x)**2+(player.z-last.z)**2>1e-10
       last={x:player.x,z:player.z,time}
-      if(player.photo||paused||dt<=0||dt>.35)return
+      if(player.photo||paused||dt>.35){
+        for(const {voice} of moving.values())voice.stop()
+        return
+      }
+      if(dt<=0)return
       if(walking)for(const clock of clocks)clock.left-=dt
       let crossingNow=false
       for(const [kind,active] of moving){
         active.elapsed+=dt*active.pace
         if(active.elapsed>=active.end){
+          active.voice.stop()
           active.coat.uniforms.visibility.value=0
           active.model.root.visible=false
           moving.delete(kind)
@@ -784,6 +792,7 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
         }
         if(active.elapsed<active.encounter)crossingNow=true
         poseEncounter(active)
+        active.voice.follow(player,active.model.root.position,active.elapsed)
       }
       if(walking&&!crossingNow){
         for(const clock of clocks){
@@ -800,11 +809,15 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
     },
     preview(kind,player,time){
       if(!clocks.some(clock=>clock.kind===kind))return 0
-      for(const {model} of moving.values())model.root.visible=false
+      for(const {model,voice} of moving.values()){
+        model.root.visible=false
+        voice.stop()
+      }
       moving.clear()
       return show(kind,player,time,random(world.seed^crossings[kind].salt))
     },
     dispose(){
+      for(const {voice} of moving.values())voice.stop()
       scene.remove(root)
       const materials=new Set()
       root.traverse(m=>{m.geometry?.dispose();if(m.material)materials.add(m.material)})

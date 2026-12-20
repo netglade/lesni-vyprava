@@ -6,7 +6,7 @@ import {walkPath,obstacles,relativeBearing} from './walk.js'
 import {icon,setupIcons} from './icons.js'
 import {windAt} from './wind.js'
 import {adaptiveResolution} from './resolution.js'
-import {sound,isPlaying,step,chime,slice,setWind,quietInsects} from './audio.js'
+import {sound,isPlaying,step,chime,slice,setWind,quietAnimals} from './audio.js'
 const $=q=>document.querySelector(q)
 setupIcons()
 import {conditions,collectible,byId,generate,start,sign,distance,elevation,GOAL,radius,district,months,under} from './ecology.js'
@@ -250,7 +250,7 @@ function animate(now){
   // Starting a second WebGL renderer here can push Safari over its memory limit.
   const animateMenu=menu&&(!mobile||!view)
   title.frame(now,animateMenu,modal.open,gust)
-  if(!actionTime&&!running){setWind(gust);quietInsects()}
+  if(!actionTime&&!running){setWind(gust);quietAnimals()}
   if(actionTime){
     actionTime.elapsed+=Math.max(0,Math.min(58,now-actionTime.last))*actionTime.rate
     actionTime.last=now
@@ -522,6 +522,13 @@ function help(){
       <div><kbd>P</kbd> Fotorežim</div><div><kbd>Esc</kbd> Pauza</div>
     </div>
     ${warn()}
+    <details class="birdCredits">
+      <summary>Hlasy ptáků</summary>
+      <p>Hlasy <a href="https://commons.wikimedia.org/wiki/File:Blackbird_(Turdus_merula)_alarm_calls_-_Oslo,_Norway_2020-11-13.mp3" target="_blank" rel="noopener noreferrer">kosa</a>
+      a <a href="https://commons.wikimedia.org/wiki/File:Eurasian_Jay_(Garrulus_glandarius)_-_Oslo,_Norway_2020-11-14.mp3" target="_blank" rel="noopener noreferrer">sojky</a>
+      nahrál Ryan Hodnett v Oslu v roce 2020. Nahrávky jsme zkrátili, upravili filtry a doplnili o zvuky křídel. Původní i upravené nahrávky jsou pod licencí
+      <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.</p>
+    </details>
     ${button('close','Zpět','primary')}
   </div>`,'medium')
 }

@@ -1,5 +1,11 @@
 # Novinky v Lesní výpravě
 
+## v1.0.82
+
+- Srnku prozradí tiché šustění listí a zajíce šelest trávy při každém skoku.
+- U veverky uslyšíš jemné škrábání drápků po kůře, seskok i běh po zemi.
+- Kosa a sojku při přeletu poznáš podle hlasu i mávání křídel. Zvuk se pohybuje se zvířaty.
+
 ## v1.0.81
 
 - Při sběru se už podrost za houbou neohýbá jen kvůli přiblížení kamery. Před rukama a nožem se dál rozhrnuje.
