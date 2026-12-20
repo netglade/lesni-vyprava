@@ -28,11 +28,10 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Test the game and verify the offline download
+      - name: Prepare release notes and test the game
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          version=$(node scripts/changelog.mjs --version)
           # On manual dispatch, look back to the previous release, excluding HEAD.
           if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]]; then
             BEFORE=$(git describe --first-parent --tags --match 'v[0-9]*' --abbrev=0 HEAD^ || true)
@@ -40,10 +39,7 @@ jobs:
           node scripts/changelog.mjs --notes "$BEFORE" > "$RUNNER_TEMP/notes.md"
           npm ci --ignore-scripts
           npm test
-          asset="$RUNNER_TEMP/Lesni-vyprava-$version.html"
-          node scripts/offline.mjs "$asset"
-          node --experimental-vm-modules scripts/check-offline.mjs "$asset"
-      - name: Publish the tested commit with its HTML file
+      - name: Publish release notes for the tested commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -52,10 +48,9 @@ jobs:
           if git show-ref --verify --quiet "refs/tags/$version"; then
             test "$(git rev-parse "refs/tags/$version^{commit}")" = "$sha"
           fi
-          asset="$RUNNER_TEMP/Lesni-vyprava-$version.html"
-          if gh release view "$version" --json isDraft,assets > "$RUNNER_TEMP/release.json"; then
-            jq -e --arg file "$(basename "$asset")" '.isDraft == false and any(.assets[]; .name == $file and .size > 0)' "$RUNNER_TEMP/release.json"
+          if draft=$(gh release view "$version" --json isDraft --jq '.isDraft'); then
+            test "$draft" = false
           else
-            gh release create "$version" "$asset" --target "$sha" \
+            gh release create "$version" --target "$sha" \
               --title "Lesní výprava $version" --notes-file "$RUNNER_TEMP/notes.md"
           fi

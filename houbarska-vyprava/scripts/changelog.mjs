@@ -26,7 +26,7 @@ export function addEntry(log,version,lines){
 
 export function releaseNotes(log,version,previousVersion){
   // Use the merged changelog. Intermediate commits can share a version or
-  // skip numbers when two branches meet. Publish only the final download.
+  // skip numbers when two branches meet.
   const entries=log.split(/^## /m).slice(1).map(entry=>entry.trim().split(/\r?\n/))
   const versions=entries.map(([key])=>key)
   const start=versions.indexOf(version)
@@ -42,11 +42,8 @@ export function releaseNotes(log,version,previousVersion){
     if(lines.some(line=>!line.startsWith('- ')))throw Error('Každá novinka musí začínat pomlčkou.')
     for(const line of bullets(lines.map(line=>line.slice(2))))notes.add(line)
   }
-  const name='Lesni-vyprava-'+version+'.html'
   return '## Co je nového\n\n'+[...notes].join('\n')+
-    '\n\n[Hrát online](https://lesni-vyprava.netglade.dev/) · '+
-    '[Stáhnout hru pro hraní offline](https://github.com/netglade/lesni-vyprava/releases/download/'+version+'/'+name+')'+
-    '\n\nStažený soubor HTML otevři v prohlížeči s podporou WebGL 2. K hraní nepotřebuješ internet.\n'
+    '\n\n[Hrát online](https://lesni-vyprava.netglade.dev/)\n'
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){

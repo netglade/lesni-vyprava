@@ -15,8 +15,8 @@
 - Před každým commitem přidej do kořenového `changelog.md` 1–3 stručné české odrážky pro hráče. Z kořene spusť `node houbarska-vyprava/scripts/changelog.mjs "První novinka." "Druhá novinka."` s vlastními texty. Skript sám doplní nadpis příští verze. Commit zůstává anglicky.
 - Těsně před commitem ověř, že číslo nové sekce stále odpovídá počtu commitů na `HEAD` plus jedna. Pokud mezitím commitovalo jiné vlákno, zachovej jeho záznam a přesuň jen vlastní body pod správnou verzi. Do stejného commitu jako úpravy hry zahrň i svůj záznam v `changelog.md`.
 - Související schválené commity odešli společně. Před pushem z kořene ověř celý popis příkazem `node houbarska-vyprava/scripts/changelog.mjs --notes origin/main`. Při slučování zachovej všechny nové body nad poslední vydanou verzí. Číslo výsledné verze vychází z celé historie včetně sloučených větví, proto může přeskočit několik čísel.
-- GitHub Actions po pushi na `main` otestuje výsledný commit, ověří offline HTML a zveřejní jediné vydání se společným přehledem novinek a souborem ke stažení. Nevytvářej druhý commit pro číslo verze, tag ani HTML. Po pushi zkontroluj výsledek workflow, popis a přílohu vydání.
-- Číslo verze v hlavním menu i v pauze otevírá přehled všech vydání na `https://github.com/netglade/lesni-vyprava/releases`. Odkaz musí fungovat i z offline HTML.
+- GitHub Actions po pushi na `main` otestuje výsledný commit a zveřejní jediné vydání se společným přehledem novinek a odkazem na hru online. Při vydávání offline HTML nevytvářej, neověřuj ani nepřikládej. Nevytvářej druhý commit pro číslo verze ani tag. Po pushi zkontroluj výsledek workflow, popis vydání a že k němu není přiložené HTML.
+- Číslo verze v hlavním menu i v pauze otevírá přehled všech vydání na `https://github.com/netglade/lesni-vyprava/releases`.
 
 ## Zvuky hry
 

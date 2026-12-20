@@ -74,9 +74,9 @@ Samostatný [Atlas modelů](http://127.0.0.1:3148/modely.html) čte při místn�
 
 ## Místní spuštění
 
-Je potřeba současný prohlížeč s WebGL 2 a zapnutou hardwarovou akcelerací. Přenosná verze `Lesni-vyprava.html` obsahuje celou hru v jediném souboru. Otevři ji v prohlížeči, který dovoluje spouštění místních skriptů. Před prvním exportem nainstaluj vývojové závislosti příkazem `npm ci`. Příkaz `node scripts/offline.mjs` zabalí i skript pro přípravu hub a hrabanky na pozadí a uloží HTML o úroveň výše.
+Je potřeba současný prohlížeč s WebGL 2 a zapnutou hardwarovou akcelerací. [Vydání na GitHubu](https://github.com/netglade/lesni-vyprava/releases) obsahují přehled novinek a odkaz na [hru na webu](https://lesni-vyprava.netglade.dev/). Při vydávání se samostatné HTML nevytváří.
 
-Pro spuštění zdrojové verze stačí Node.js 20 nebo novější. V adresáři projektu spusť `npm start` a otevři [místní hru](http://127.0.0.1:3148/). Pro jiný port nastav proměnnou `PORT`. Soubor `dist/index.html` na rozdíl od přenosné verze potřebuje HTTP server. Server využívá pouze vestavěné moduly Node.js.
+Pro místní spuštění stačí Node.js 20 nebo novější. V adresáři projektu spusť `npm start` a otevři [místní hru](http://127.0.0.1:3148/). Pro jiný port nastav proměnnou `PORT`. Soubor `dist/index.html` potřebuje HTTP server. Server využívá pouze vestavěné moduly Node.js.
 
 Složka `dist` obsahuje statickou hru včetně knihoven, písem a textur. Výkon závisí na grafickém čipu. Rozlišení se při pomalém vykreslování automaticky sníží. Při zapnutém omezení pohybu v systému je animace sběru zkrácená.
 
@@ -185,8 +185,6 @@ node scripts/scans.mjs /tmp/lesni-scans
 node scripts/pack-scans.mjs /tmp/lesni-scans
 node scripts/hands.mjs
 npm test
-node scripts/offline.mjs
-node --experimental-vm-modules scripts/check-offline.mjs
 ```
 
-Příkaz `node scripts/hands.mjs` obnoví oba povrchy rukavic do `dist/art/hands.bin`. Poslední příkaz porovná zabalená data se zdroji, ověří moduly a načte HDR mapu. Při zkoušce rychlosti vykreslování přidej k místní adrese `?statistika=1`. Ukazatel vypisuje snímky za sekundu a relativní kvalitu automaticky škálovaného obrazu. Pro kontrolu jednotlivých fází animace přidej `?zpomalenySber`. Sběr pak trvá trojnásobek běžné doby. Přednost má nastavení omezeného pohybu v systému.
+Příkaz `node scripts/hands.mjs` obnoví oba povrchy rukavic do `dist/art/hands.bin`. Při zkoušce rychlosti vykreslování přidej k místní adrese `?statistika=1`. Ukazatel vypisuje snímky za sekundu a relativní kvalitu automaticky škálovaného obrazu. Pro kontrolu jednotlivých fází animace přidej `?zpomalenySber`. Sběr pak trvá trojnásobek běžné doby. Přednost má nastavení omezeného pohybu v systému.

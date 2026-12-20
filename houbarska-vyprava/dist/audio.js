@@ -5,6 +5,7 @@ import {gustAt} from './wind.js'
 // One soundscape continues across camera changes and the start of a trip.
 let ctx,master,wind,buf,timer,enabled=false
 const masterLevel=.55
+const windLevel=10**(-6/20) // −6 dB relative to the stereo recording
 export function isPlaying(){
   return enabled&&ctx?.state==='running'
 }
@@ -48,7 +49,7 @@ export function setWind(seconds){
   source.playbackRate.value=rate
   source.connect(volume).connect(master)
   volume.gain.value=0
-  volume.gain.setTargetAtTime(peak/masterLevel,t,.025)
+  volume.gain.setTargetAtTime(windLevel*peak/masterLevel,t,.025)
   wind={source,volume,start,position:offset,last:t}
   source.onended=()=>{if(wind?.source===source)wind=null}
   source.start(t,offset)

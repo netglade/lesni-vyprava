@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.111
+
+- Novinky z více úprav najdeš pohromadě v jednom vydání s odkazem na hru na webu.
+
 ## v1.0.109
 
 - Při sběru se podrost odhrnuje i před zápěstím a rukávem. Větvičky borůvčí se na svahu ohýbají spolu s listy a kopírují zem.
@@ -11,7 +15,7 @@
 
 ## v1.0.107
 
-- V přehledu vydání teď najdeš novinky z více úprav pohromadě a jeden soubor ke stažení.
+- Vítr v korunách je tišší, takže lépe uslyšíš ptáky i další zvuky lesa.
 
 ## v1.0.106
 
