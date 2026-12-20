@@ -1,4 +1,5 @@
 import {livingTitle} from './title.js'
+import {mobile} from './mobile.js'
 import {record,checkpoint,gameOrigin,testMode} from './events.js'
 import {reach} from './aim.js'
 import {walkPath,obstacles,relativeBearing} from './walk.js'
@@ -246,7 +247,10 @@ function animate(now){
   }
   const menu=!home.hidden&&loading.hidden
   const gust=menu&&!modal.open?windAt(now*.001):0
-  title.frame(now,menu,modal.open,gust)
+  // Keep the poster on phones while the forest is cached for instant resume.
+  // Starting a second WebGL renderer here can push Safari over its memory limit.
+  const animateMenu=menu&&(!mobile||!view)
+  title.frame(now,animateMenu,modal.open,gust)
   if(!actionTime&&!running){setWind(gust);quietInsects()}
   if(actionTime){
     actionTime.elapsed+=Math.max(0,Math.min(58,now-actionTime.last))*actionTime.rate

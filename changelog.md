@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.78
+
+- Po návratu z lesa do hlavního menu zůstane na mobilu obrázek bez animace, aby Safari kvůli nedostatku paměti hru znovu nenačetlo.
+
 ## v1.0.77
 
 - Houby rostou častěji jednotlivě, zatímco lišky se dál drží ve skupinkách. První dvojice u rozcestníku zůstává na místě.
