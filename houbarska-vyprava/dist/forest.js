@@ -359,7 +359,8 @@ export function planForest(base,models,rnd=random(base.seed+336)){
 export async function makeForest(canvas,baseWorld,origin=start){
   const [[leaves,moss,surface,bark,barkN,ground,groundN,gloves,glovesN,shoots,fibreMap],library,hands]=await Promise.all([textures(),scans(),handData()])
   const {maps}=library
-  if(!renderer)renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+  // The canvas only receives a full-screen quad. The lens owns the scene depth texture.
+  if(!renderer)renderer=new T.WebGLRenderer({canvas,antialias:false,depth:false,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(67,1,.028,96)
   scene.environment=await environment();scene.environmentIntensity=.54
   const rnd=random(baseWorld.seed+336)

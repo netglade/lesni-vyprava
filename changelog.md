@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.97
+
+- Při rozhlížení po lese hra méně zatěžuje grafickou kartu. Detaily krajiny zůstávají stejné.
+
 ## v1.0.96
 
 - Houby, listí a jehličí se při chůzi připravují na pozadí s předstihem podle směru pohybu a zvolené trasy.
