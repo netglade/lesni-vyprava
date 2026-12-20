@@ -143,12 +143,14 @@ export function insectHabitats(world,wood,cover,hosts=[]){
   // Finish the original seeded layout before adding more visitors. The
   // extra sites also use the other halves of the cross path and outer loop.
   visitors(false)
-  scatter('midges',warm?3:month===10?2:1,3.8,(i,n)=>{
+  const swarmCount=warm?3:month===10?2:1,swarmRange=3.8
+  const damp=p=>(glen(p.x,p.z)>.35||moisture(p.x,p.z)>.61)&&free(p.x,p.z,.78)
+  scatter('midges',swarmCount,swarmRange,(i,n)=>{
     const z=range(-27,5)
     if(!n&&i<60)return {x:-39-.15*z-2*sin(.25*z)+range(-2,2),z}
     const x=range(-33,-7)
     return {x,z:cross(x)+range(-2,2)}
-  },p=>(glen(p.x,p.z)>.35||moisture(p.x,p.z)>.61)&&free(p.x,p.z,.78))
+  },damp)
   visitors(true)
   // Keep the original population draws (including all butterfly positions
   // and phases) independent of searches for better views and longer runs.
@@ -260,6 +262,21 @@ export function insectHabitats(world,wood,cover,hosts=[]){
     if(!site)break
     settleColony(site)
   }
+  // Append the new swarms last so existing insects keep their seeded sites.
+  // Try the far edge of the clearing and the eastern path first. Leave
+  // the western arc of the loop to the original birch and gully swarms.
+  scatter('midges',2*swarmCount,swarmRange,(i,n)=>{
+    if(n===swarmCount&&i<80){
+      const z=range(-24,-10)
+      return {x:trail(z)+range(-.95,.95),z}
+    }
+    if(n===swarmCount+1&&i<160){
+      const x=range(16,48)
+      return {x,z:cross(x)+range(-.95,.95)}
+    }
+    const a=range(-2.2,2.1),r=loopRadius(a)+range(-1.6,1.6)
+    return {x:r*cos(a),z:r*sin(a)}
+  },damp)
   return {sites}
 }
 

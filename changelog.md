@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.84
+
+- V lese je dvakrát tolik rojů mušek. Hledej je i na vlhkých místech u Paseky, v Bučině a cestou k Borovému hřbetu.
+- V protisvětle se muškám o něco víc zalesknou křídla.
+
 ## v1.0.83
 
 - V atlasu můžeš mezi druhy hub listovat šipkami vlevo a vpravo na klávesnici.

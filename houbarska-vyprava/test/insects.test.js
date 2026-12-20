@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {area,clearing,distance,generate,glen,moisture,pathDist,radius,start,terrainSurface} from '../dist/ecology.js'
+import {area,clearing,distance,district,generate,glen,moisture,pathDist,radius,start,terrainSurface} from '../dist/ecology.js'
 import {antPath,insectCover,insectHabitats} from '../dist/insect-habitats.js'
 import {insects} from '../dist/insects.js'
 import {insectModels} from '../dist/insect-models.js'
@@ -12,12 +12,19 @@ import {Scene,Texture,Vector3} from '../dist/vendor/three.module.min.js'
 
 function checkPopulation(sites,month){
   const count=kind=>sites.filter(s=>s.kind===kind).length
-  const expected=month<=9?[8,4,10,3]:month===10?[2,2,6,2]:[0,0,6,1]
+  const expected=month<=9?[8,4,10,6]:month===10?[2,2,6,4]:[0,0,6,2]
   assert.deepEqual(['butterfly','bee','beetle','midges'].map(count),expected)
   assert.ok(count('nest')>=2&&count('nest')<=3)
+  const swarms=sites.filter(s=>s.kind==='midges')
+  const added=swarms.slice(swarms.length/2)
+  for(const s of added){
+    assert.ok(moisture(s.x,s.z)>.61)
+    assert.ok(!['Březový háj','Vlhký žleb'].includes(district(s.x,s.z)))
+    assert.ok(pathDist(s.x,s.z)<1.8)
+  }
 }
 
-test('Počty motýlů, čmeláků a chrobáků se mění s měsícem, sběr stanoviště neposouvá',()=>{
+test('Počty hmyzu se mění s měsícem, sběr stanoviště neposouvá',()=>{
   const keys=new Set(),colonies=new Set()
   for(const seed of [0,42,529,5347,71,8836]){
     const world=generate(seed,9),{sites}=insectHabitats(world)
@@ -47,7 +54,7 @@ test('Počty motýlů, čmeláků a chrobáků se mění s měsícem, sběr stan
   for(const month of [6,7,8,10,11])checkPopulation(insectHabitats(generate(5347,month)).sites,month)
 })
 
-test('Přelety a delší stezky zachovávají všechny motýly a původní počet dělnic',()=>{
+test('Další hmyz zachová polohy původních motýlů a rojů i počet dělnic',()=>{
   const {sites}=insectHabitats(generate(529,9))
   const butterflies=sites.filter(s=>s.kind==='butterfly')
   // Reference locations and population before the longer routes.
@@ -57,7 +64,11 @@ test('Přelety a delší stezky zachovávají všechny motýly a původní poče
   ])
   assert.equal(colonyWorkers(sites.find(s=>s.kind==='nest')).workers.length,155+36)
   assert.ok(sites.filter(s=>s.kind==='bee'&&pathDist(s.x,s.z)<1.9).length>=2)
-  assert.ok(sites.some(s=>s.kind==='midges'&&pathDist(s.x,s.z)<.2))
+  const swarms=sites.filter(s=>s.kind==='midges')
+  assert.deepEqual(swarms.slice(0,3).map(s=>[+s.x.toFixed(5),+s.z.toFixed(5)]),[
+    [-36.02301,-4.52082],[-25.19772,1.63813],[-8.83242,5.47883]
+  ])
+  assert.ok(swarms.some(s=>pathDist(s.x,s.z)<.2))
 })
 
 test('Proud mravenců vede souvisle z pěšiny k jehličnanu a projde jím hráč i mezi kládami',()=>{
@@ -228,6 +239,10 @@ test('Vzlet při přiblížení, pohyb dělnic po stezce, fotorežim a omezení 
   for(const site of sites){
     move(site)
     scene.traverseVisible(o=>assert.ok(o.matrixWorld.elements.every(Number.isFinite)))
+    if(site.kind==='midges'){
+      assert.ok(get('midges').visible)
+      assert.equal(distance(get('midges').position,site),0)
+    }
     if(site.kind!=='nest')continue
     // Only the mound has a ground surface. The route is just moving workers.
     const nest=get('insects').children.find(n=>n.name==='nest'&&n.visible)

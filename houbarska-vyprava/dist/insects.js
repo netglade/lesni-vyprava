@@ -49,8 +49,8 @@ export function insects(scene,world,uniforms,maps,sites){
      reflectedLight.directSpecular*=.25+.75*gap;
      #ifdef MIDGE_WING
        float back=smoothstep(.42,.93,dot(normalize(insectAt-cameraPosition),sunVector));
-       float flash=pow(abs(dot(normal,mat3(viewMatrix)*sunVector)),6.);
-       totalEmissiveRadiance+=vec3(2.4,2.1,1.52)*gap*back*flash;
+       float flash=pow(abs(dot(normal,mat3(viewMatrix)*sunVector)),4.);
+       totalEmissiveRadiance+=vec3(3.,2.625,1.9)*gap*back*flash;
      #endif
      #if defined(WING_SCALES) || defined(BEETLE_SHELL)
        // Both highlights follow the moving canopy shadow and the viewer.
