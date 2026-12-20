@@ -1,4 +1,4 @@
-import {area,clearing,cross,distance,glen,loopRadius,moisture,pathDist,radius,random,sign,start,terrainSurface,trail} from './ecology.js'
+import {area,clearing,cross,distance,glen,loopRadius,moisture,pathDist,placementScale,radius,random,sign,start,terrainSurface,trail} from './ecology.js'
 import {footprints} from './groundcover.js'
 import {Matrix4,Ray,Vector3} from './vendor/three.module.min.js'
 
@@ -38,7 +38,7 @@ export function insectHabitats(world,wood,cover,hosts=[]){
   const sites=[],blocked=footprints(),roots=footprints(),ground=terrainSurface()
   for(const p of [...trees,...rocks])blocked.add(p.x,p.z,p.r)
   for(const t of trees)roots.add(t.x,t.z,t.r*2.35+.19)
-  for(const p of finds)blocked.add(p.x,p.z,.12*p.scale)
+  for(const p of finds)blocked.add(p.x,p.z,.12*placementScale(p))
   blocked.add(sign.x,sign.z,.7)
   const free=(x,z,r)=>!blocked.near(x,z,r)&&!wood?.near(x,z,r)
   const inside=p=>hypot(p.x,p.z)<radius-2&&distance(p,start)>3.8

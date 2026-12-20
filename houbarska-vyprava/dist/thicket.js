@@ -2,7 +2,7 @@ import {soilSampling,floorSampling} from './soil-sampling.js'
 import {distribute,regrowth} from './regrowth.js'
 import {partGrass,footprints} from './groundcover.js'
 import * as T from './vendor/three.module.min.js'
-import {random,moisture,pathDist,clearing,elevation,area,start,sign,nursery,radius} from './ecology.js'
+import {random,moisture,pathDist,clearing,elevation,area,start,sign,nursery,radius,placementScale} from './ecology.js'
 import {lighting} from './light.js'
 import {lodMask} from './vegetation-lod.js'
 
@@ -372,7 +372,7 @@ export function thicketSeeds(world,cover){
   const {add,near}=footprints()
   for(const p of world.trees)add(p.x,p.z,p.r)
   for(const p of world.rocks)add(p.x,p.z,p.r)
-  for(const f of world.finds)add(f.x,f.z,.14+f.scale*.088)
+  for(const f of world.finds)add(f.x,f.z,.14+placementScale(f)*.088)
   function band(kind,low,high){
     const entries=Array.from({length:3},()=>[])
     function add(x,z,size,warm){

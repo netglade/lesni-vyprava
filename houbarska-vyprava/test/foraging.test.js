@@ -10,6 +10,16 @@ import {obstacles,walkPath} from '../dist/walk.js'
 const data=readFileSync(new URL('../dist/art/les.bin',import.meta.url))
 const models=readModels(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
 
+test('Větší mladé houby v uložené výpravě nepřesunou nálezy ani nezmění jejich krytí',()=>{
+  const base=generate(4,9)
+  const original=base.finds.map(({placementScale, ...f})=>({...f,scale:placementScale??f.scale}))
+  const previous=planForest({...base,finds:original},models).world.finds
+  const current=planForest(base,models).world.finds
+  const positions=rows=>rows.map(f=>[f.index,f.x,f.z,f.difficulty])
+  assert.deepEqual(positions(current),positions(previous))
+  assert.ok(current.some(f=>f.condition==='young'&&f.scale>previous[f.index].scale))
+})
+
 function neighbours(finds,id){
   const rows=id?finds.filter(f=>f.id===id):finds
   return rows.filter(f=>rows.some(q=>q!==f&&distance(f,q)<1)).length/rows.length

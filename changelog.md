@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.112
+
+- Mladé houby mají podle druhu vyšší minimální velikost. I nejmenší lišky teď vyčnívají alespoň 2,5 cm nad zem.
+
 ## v1.0.111
 
 - Novinky z více úprav najdeš pohromadě v jednom vydání s odkazem na hru na webu.

@@ -28,8 +28,9 @@ test('Porosty nechávají místo cestám, nálezům, padlým kmenům i mravenců
     const {detail,sites,plan}=prepare(world)
     const gap=windfalls(detail.hosts,seed),fruit=footprints(),wood=footprints()
     for(const f of world.finds){
-      wood.add(f.x,f.z,.32+.14*f.scale)
-      fruit.add(f.x,f.z,distance(f,start)<3?.32+.14*f.scale:.015+.03*f.scale)
+      const scale=f.placementScale??f.scale
+      wood.add(f.x,f.z,.32+.14*scale)
+      fruit.add(f.x,f.z,distance(f,start)<3?.32+.14*scale:.015+.03*scale)
     }
     for(const nest of sites)if(nest.kind==='nest')for(let i=0;i<=48;i++){
       const p=antPath(nest,i/48)

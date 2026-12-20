@@ -1,4 +1,4 @@
-import {distance,fitsHabitat,random,start} from './ecology.js'
+import {distance,fitsHabitat,placementScale,random,start} from './ecology.js'
 import {footprints} from './groundcover.js'
 import {antPath} from './insect-habitats.js'
 
@@ -63,7 +63,7 @@ function difficulties(finds,cover,rand){
   for(const f of finds){
     if(distance(f,start)<3)continue
     const {gap,count}=cover(f.x,f.z)
-    ranked.push({f,score:gap-.045*count+.32*f.scale+.28*rand()})
+    ranked.push({f,score:gap-.045*count+.32*placementScale(f)+.28*rand()})
   }
   ranked.sort((a,b)=>a.score-b.score)
   const quarter=Math.round(ranked.length/4)

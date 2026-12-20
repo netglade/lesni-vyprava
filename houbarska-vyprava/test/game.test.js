@@ -34,13 +34,39 @@ test('Všech šest měsíců, 240 lesů. Každý nález odpovídá povolenému s
       if(f.id==='klouzek')assert.equal(f.host,'borovice')
       if(f.id==='liskovka')assert(moisture(f.x,f.z)>=.51)
       if(f.condition==='mold')assert(['babka','hnedy'].includes(f.id))
-      if(f.condition==='young')assert(f.scale<.53)
+      if(f.condition==='young'){
+        assert(f.scale>f.placementScale&&f.scale<=.52)
+        if(f.id==='liska')assert(f.scale>=.45)
+      }
       if(s.kind!=='jedlá'||['young','mold'].includes(f.condition))assert(!collectible(f))
       kinds.add(f.condition);fruit++
     }
   }
   assert.deepEqual(kinds,new Set(Object.keys(conditions)))
   console.log(fruit+' ověřených plodnic')
+})
+
+test('Nejmenší mladé houby mají nad zemí výšku odpovídající druhu',()=>{
+  // Measure the cap itself, excluding any needles or leaves resting on it.
+  const minimumMM={liska:25,liskovka:20,klouzek:21,babka:23,hnedy:25,smrk:30,
+    zluc:27,kozak:30,kremenac:35,cervena:35,zelena:32,tygrovana:29,bedla:49}
+  const smallest=new Map(),ground=terrainSurface()
+  for(let seed=1;seed<=24;seed++)for(const f of generate(seed,9).finds){
+    if(f.condition==='young'&&f.scale<(smallest.get(f.id)?.scale??Infinity))smallest.set(f.id,f)
+  }
+  assert.equal(smallest.size,Object.keys(byId).length)
+  for(const [id,f] of smallest){
+    const stand=orchard(new Group(),{finds:[f]},()=>.5)
+    stand.move(f)
+    const {root,model}=stand.items[0],g=model.children[0].geometry
+    let top=0
+    for(let i=0;i<g.groups[0].count;i++)
+      top=Math.max(top,g.attributes.position.getY(g.index.getX(i)))
+    const mm=1000*(root.position.y+top*root.scale.y-ground(f.x,f.z))
+    stand.dispose()
+    assert.ok(mm>=minimumMM[id],id+' '+mm+' mm')
+    if(id==='liska')assert.ok(mm<=30)
+  }
 })
 
 test('Z libovolného porostu lze s košíkem dojít zpět k rozcestníku',()=>{

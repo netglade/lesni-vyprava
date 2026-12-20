@@ -43,7 +43,7 @@ import {macroLens} from './lens.js'
 import {litter,sticks} from './features.js'
 import * as T from './vendor/three.module.min.js'
 import {orchard} from './fruit.js'
-import {random, distance,sign,start, elevation as height,pathDist,treadAt,terrainSurface,clearing,moisture,area,nursery} from './ecology.js'
+import {random, distance,sign,start, elevation as height,pathDist,treadAt,terrainSurface,clearing,moisture,area,nursery,placementScale} from './ecology.js'
 import {makeShade,grain,shader,sky} from './light.js'
 
 const {sin,cos,hypot,PI}=Math, TAU=2*PI
@@ -315,7 +315,7 @@ export function sapling(chunk,x,z,h,bearing,rnd,shade){
 }
 // Reproduce the cover used to choose ant trails in saved expeditions.
 export function coniferCover(world,rnd,cover){
-  const obstacles=[...world.trees,...world.rocks,...world.finds.map(f=>({...f,r:f.scale*.24+.14})),{...start,r:2.9},{...sign,r:1.1}]
+  const obstacles=[...world.trees,...world.rocks,...world.finds.map(f=>({...f,r:placementScale(f)*.24+.14})),{...start,r:2.9},{...sign,r:1.1}]
   for(let i=0;i<1180;i++){
     const X=rnd()*144-72,Z=rnd()*144-72
     if(hypot(X,Z)>72||clearing(X,Z)<8.6)continue

@@ -129,6 +129,23 @@ export const inSeason = (s,m)=>s.months[0]<=m && s.months[1]>=m
 // These are probabilities in a teaching game, not abundance estimates.
 // Suitable hosts come first. Topography, soil, light and litter then narrow the search.
 const sizes = {babka:43,smrk:160, hnedy:78, zluc:91, liska:20, liskovka:14, cervena:88, zelena:68,kozak:96,klouzek:55,kremenac:143,bedla:115,tygrovana:62}
+// Calibrated against the young meshes above ground, including the buried foot.
+// The shortest chanterelle is about 25 mm tall. Keep the existing upper limit
+// and spread the rolls across the new range instead of clamping them together.
+const youngMinimum = {
+  liska:.45, liskovka:.46, klouzek:.44, babka:.38,
+  hnedy:.32, smrk:.30, zluc:.30, kozak:.30, kremenac:.28,
+  cervena:.28, zelena:.30, tygrovana:.30, bedla:.28
+}
+function youngSize(id,roll){
+  const low=youngMinimum[id]
+  return {scale:low+(.52-low)*roll,placementScale:.23+.29*roll}
+}
+
+// Plant spacing, insect sites and cover ranking affect later random choices.
+// Retain the old footprints during planning so saved trips keep their finds.
+export const placementScale=f=>f.placementScale??f.scale
+
 export function fitsHabitat(p,id,t,limit=radius){
   if(Math.hypot(p.x,p.z)>limit-1.6 || pathDist(p.x,p.z)<1.1 || distance(sign,p)<2.6)return false
   const wet=moisture(p.x,p.z)
@@ -221,7 +238,7 @@ function originalForest(seed,month) {
       roll<.14?'young':roll<.24+.12*damp?'slug':roll<.35+(dec?.15:.04)+(month-6)*.024?'leaf':'normal'
     if(f.index===0)f.condition=month>=9?'leaf':'normal'
     if(f.index===1)f.condition='slug'
-    if(f.condition==='young')f.scale=.23+shape()*.29
+    if(f.condition==='young')Object.assign(f,youngSize(f.id,shape()))
     else if(f.index===1)f.scale=.76+shape()*.12
     else if(f.index>1)f.scale*=.79+shape()*.34
     f.weight=Math.max(1,Math.round(sizes[f.id]*f.scale**2.6*(.84+.32*shape())*(f.condition==='slug'?.86:1)))
@@ -308,9 +325,9 @@ export function generate(seed,month=9,stands=2){
         const roll=rand(),dec=['buk','briza','dub'].includes(t.type)
         const condition=wet>.59&&['hnedy','babka'].includes(s.id)&&rand()<.11?'mold':
           roll<.14?'young':roll<.24+.12*wet?'slug':roll<.35+(dec?.15:.04)+(month-6)*.024?'leaf':'normal'
-        const scale=condition==='young'?range(.23,.52):range(.68,1.31)
-        const weight=Math.max(1,Math.round(sizes[s.id]*scale**2.6*range(.84,1.16)*(condition==='slug'?.86:1)))
-        finds.push({id:s.id,x,z,tree:t.index,host:t.type,scale,variant:1+Math.floor(rand()*0x7ffffffe),weight,index:finds.length,condition})
+        const size=condition==='young'?youngSize(s.id,rand()):{scale:range(.68,1.31)}
+        const weight=Math.max(1,Math.round(sizes[s.id]*size.scale**2.6*range(.84,1.16)*(condition==='slug'?.86:1)))
+        finds.push({id:s.id,x,z,tree:t.index,host:t.type,...size,variant:1+Math.floor(rand()*0x7ffffffe),weight,index:finds.length,condition})
         if(!j)target--
       }
     }

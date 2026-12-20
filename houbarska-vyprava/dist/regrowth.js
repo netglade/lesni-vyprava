@@ -1,4 +1,4 @@
-import {area,clearing,elevation,glen,moisture,nursery,pathDist,radius,random,sign,start} from './ecology.js'
+import {area,clearing,elevation,glen,moisture,nursery,pathDist,placementScale,radius,random,sign,start} from './ecology.js'
 import {footprints} from './groundcover.js'
 import {antPath} from './insect-habitats.js'
 import {noise} from './light.js'
@@ -41,9 +41,9 @@ export function regrowth(world,hosts,sites){
   // except at the guided pair where the old approach stays open.
   const low=footprints()
   for(const f of world.finds){
-    const space=.32+.14*f.scale
+    const scale=placementScale(f),space=.32+.14*scale
     caps.add(f.x,f.z,space)
-    low.add(f.x,f.z,hypot(f.x-start.x,f.z-start.z)<3?space:.015+.03*f.scale)
+    low.add(f.x,f.z,hypot(f.x-start.x,f.z-start.z)<3?space:.015+.03*scale)
   }
   // Leave the approach to the first caps open, even from a crouch.
   for(const f of world.finds)if(hypot(f.x-start.x,f.z-start.z)<3)for(let i=1;i<=8;i++){
