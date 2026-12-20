@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.104
+
+- Při chůzi lesem se vzdálené jehličí na zemi a pěšiny vykreslují rychleji. Zblízka, při focení i při sběru hub zůstávají všechny detaily.
+
 ## v1.0.103
 
 - Při automatických změnách rozlišení je chůze lesem plynulejší.
