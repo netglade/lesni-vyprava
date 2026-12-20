@@ -133,6 +133,7 @@ function bole(t,wood,at,bark,seed,shade,site){
     const rim=rings.at(-1)
     fracture({wood},[...rim,rim[0]],at(1),vec(0,1,0),r*stemTaper(t,1),phase,sides)
   }
+  wood.distant?.stem(base,rings.length,sides,parts,t.growth?.broken?wood.pos.length/3-1:undefined)
   // Primary axes above the lower bole follow the chords that were
   // actually triangulated. At a thin treetop the analytic curve could
   // otherwise leave the wood between two stations.

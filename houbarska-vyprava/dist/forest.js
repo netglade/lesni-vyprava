@@ -7,6 +7,7 @@ import {forestAmbience} from './audio.js'
 import {footsteps} from './footsteps.js'
 import {Sprigs} from './conifers.js'
 import {plantView,sprigVisibility} from './plant-visibility.js'
+import {DistantWood,selectWood} from './wood-lod.js'
 import {forestFloor} from './litter-field.js'
 import {spray} from './foliage.js'
 import {debris} from './debris.js'
@@ -134,7 +135,8 @@ export class Batch {
         g.setAttribute(name,new T.Float32BufferAttribute(array,size))
     }
     if(this.barkInfo)g.setAttribute('barkInfo',new T.Uint8BufferAttribute(this.barkInfo,4,true))
-    g.setIndex(this.faces)
+    if(this.distant)this.distant.attach(g,this.faces)
+    else g.setIndex(this.faces)
     const m=new T.Mesh(g,material);m.matrixAutoUpdate=false;scene.add(m)
     return m
   }
@@ -458,6 +460,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
   for(const stand of stands.values()){
     for(const t of stand){
       const {wood,crown,fir,pine}=group(t.x,t.z)
+      wood.distant??=new DistantWood()
       crown.baseY=t.y
       const rings=addTree(t,wood,crown,fir,random(world.seed^Math.imul(t.index+1,74287)),uniforms.autumn.value,shade,pine,site)
       if(targets.has(t))(wood.marks??=[]).push(markCentre(t,rings,targets.get(t)))
@@ -512,6 +515,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
       const box=m.geometry.boundingBox
       const distance=frustum.intersectsBox(box)?box.distanceToPoint(camera.position):Infinity
       m.visible=distance<80
+      if(m.visible&&m.geometry.userData.fullWood)selectWood(m.geometry,visible?distance:0)
       if(m.visible&&m.userData.selectSprigs){
         m.userData.selectSprigs(visible,distance)
         m.visible=m.geometry.instanceCount>0

@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.101
+
+- Při procházce se vzdálené kmeny, kořeny a větve vykreslují jednodušeji. Zblízka a na fotkách uvidíš i drobné větvičky.
+
 ## v1.0.100
 
 - Při chůzi a rozhlížení lesem se vzdálené smrky a borovice vykreslují rychleji. Zblízka i při focení si zachovávají všechny detaily.
