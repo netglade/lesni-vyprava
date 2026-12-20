@@ -1,7 +1,9 @@
 import {FileLoader} from './vendor/three.module.min.js'
+import {forestClips,forestEvents} from './forest-sounds.js'
 
 // One soundscape continues across camera changes and the start of a trip.
 let ctx,master,wind,buf,timer,enabled=false
+const masterLevel=.55
 export function isPlaying(){
   return enabled&&ctx?.state==='running'
 }
@@ -40,16 +42,16 @@ function mix(){
     const a=buf.getChannelData(0)
     for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1
     breeze()
-    for(const name of Object.keys(passes))loadPass(name)
+    for(const name of Object.keys(clips))loadClip(name)
   }
   const t=ctx.currentTime
-  master.gain.setTargetAtTime(enabled ? .55 : 0,t,enabled ? .35 : .035)
+  master.gain.setTargetAtTime(enabled ? masterLevel : 0,t,enabled ? .35 : .035)
   if(enabled)timer=setTimeout(birds,1500)
 }
 export function sound(on,changed,gesture=false){
   const switching=!ctx||enabled!==on
   enabled=on
-  if(!on)quietAnimals()
+  if(!on)quietForest()
   if(!ctx){
     if(!on)return
     try{ctx=new AudioContext()}catch{return}
@@ -58,16 +60,16 @@ export function sound(on,changed,gesture=false){
   if(on&&gesture&&ctx.state!=='running')ctx.resume().catch(()=>{})
   if(switching)mix()
 }
-// One local voice per audible animal. Its source follows the moving model,
-// including while a bee crosses between two flower patches in stereo.
+// Local sources stop when the player leaves or pauses the forest.
 const voices=new Set()
-export function quietAnimals(){
+export function quietForest(){
   for(const stop of voices)stop()
 }
 
-// Mono mixes at their closest recorded distance (metres). Stride and climb
-// lengths are seconds in the clip, including the squirrel's leap with the climb.
-const passes={
+// Animal mixes are mono at their closest recorded distance (metres). Stride
+// and climb lengths are seconds in the clip. The climb includes the leap.
+const clips={
+  ...forestClips,
   deer:{near:10.285,stride:2.4302/5},
   hare:{near:10.555,stride:2.56846/8},
   'squirrel-up':{near:8.237,stride:1.02815/5,climb:2.16557},
@@ -75,22 +77,65 @@ const passes={
   blackbird:{near:8.623},
   jay:{near:10.791}
 }
-async function loadPass(name){
-  const clip=passes[name]
-  if(clip.buffer||clip.loading)return
-  clip.loading=true
+const buffers=new Map()
+async function loadClip(name){
+  if(buffers.has(name))return
+  buffers.set(name,null)
   try{
     const data=await new FileLoader().setResponseType('arraybuffer').loadAsync('./art/'+name+'.mp3')
-    clip.buffer=await ctx.decodeAudioData(data)
+    buffers.set(name,await ctx.decodeAudioData(data))
   }catch{
     // Audio is optional. Retry a failed download at the next encounter.
-  }finally{clip.loading=false}
+    buffers.delete(name)
+  }
+}
+
+export function forestAmbience(world,rand){
+  const next=forestEvents(world,rand)
+  let active
+  function stop(){
+    if(!active)return
+    const t=ctx.currentTime
+    active.volume.gain.setTargetAtTime(0,t,.012)
+    active.source.stop(t+.075)
+    active=null
+    voices.delete(stop)
+  }
+  function move(player,time,wind,paused=false){
+    if(paused||player.photo||!master||!isPlaying())return stop()
+    const t=ctx.currentTime
+    if(!active){
+      const point=next(player,time,wind)
+      if(!point)return
+      const clip=clips[point.name],buffer=buffers.get(point.name)
+      if(!buffer){loadClip(point.name);return}
+      const source=ctx.createBufferSource(),volume=ctx.createGain(),pan=ctx.createStereoPanner()
+      source.buffer=buffer
+      volume.gain.value=0
+      source.connect(volume).connect(pan).connect(master)
+      source.onended=()=>{
+        if(active?.source===source){active=null;voices.delete(stop)}
+      }
+      active={source,volume,pan,point,clip}
+      voices.add(stop)
+      source.start(t)
+    }
+    const {point,clip,pan,volume}=active
+    const dx=point.x-player.x,dz=point.z-player.z
+    const d=Math.max(.1,Math.hypot(dx,dz,point.y-player.y))
+    const right=(dx*Math.cos(player.yaw)+dz*Math.sin(player.yaw))/d
+    pan.pan.setTargetAtTime(.55*(right-clip.side),t,.045)
+    // These stereo mixes include the game's master gain. Never exceed the
+    // approved level, even if the player walks right up to the tree.
+    volume.gain.setTargetAtTime(Math.min(1,clip.near/d)**1.62/masterLevel,t,.04)
+  }
+  return {move,stop}
 }
 
 export function wildlifeVoice(name,{run,climb,pace},strides){
   const key=climb?(climb.down?'squirrel-down':'squirrel-up'):name
-  const clip=passes[key]
-  if(isPlaying())loadPass(key)
+  const clip=clips[key]
+  if(isPlaying())loadClip(key)
   // The birds beat their wings at a fixed frequency. Keep their calls at
   // natural pitch. Ground contacts follow the same whole strides as the pose.
   const runRate=clip.stride?clip.stride*strides*pace/run:1
@@ -107,10 +152,11 @@ export function wildlifeVoice(name,{run,climb,pace},strides){
     voices.delete(stop)
   }
   function follow(player,point,elapsed){
-    if(!master||!isPlaying()||!clip.buffer)return stop()
+    const buffer=buffers.get(key)
+    if(!master||!isPlaying()||!buffer)return stop()
     const t=ctx.currentTime,time=elapsed/pace
     const offset=Math.min(time,change)*first+Math.max(0,time-change)*second
-    if(offset>=clip.buffer.duration)return stop()
+    if(offset>=buffer.duration)return stop()
     // Resume at the visible pose after a pause, a late decode or a long frame.
     if(source&&Math.abs(t-time-origin)>.08)stop()
     const dx=point.x-player.x,dz=point.z-player.z
@@ -119,7 +165,7 @@ export function wildlifeVoice(name,{run,climb,pace},strides){
     const balance=2/Math.PI*Math.asin(.76*right)
     if(!source){
       origin=t-time
-      source=ctx.createBufferSource();source.buffer=clip.buffer
+      source=ctx.createBufferSource();source.buffer=buffer
       source.playbackRate.value=time<change?first:second
       if(climb&&time<change)source.playbackRate.setValueAtTime(second,origin+change)
       volume=ctx.createGain();volume.gain.value=0

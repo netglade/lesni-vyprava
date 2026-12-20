@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.85
+
+- Při poryvu větru občas zavrže strom. Pod jehličnany můžeš zaslechnout pád šišky.
+- Ve vlhkých místech dopadají kapky na listí a z dálky se ozývá bubnování datla černého.
+
 ## v1.0.84
 
 - V lese je dvakrát tolik rojů mušek. Hledej je i na vlhkých místech u Paseky, v Bučině a cestou k Borovému hřbetu.

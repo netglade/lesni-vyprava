@@ -3,6 +3,7 @@ import {textures} from './forest-assets.js'
 import {mobile} from './mobile.js'
 export {textures}
 import {windAt} from './wind.js'
+import {forestAmbience} from './audio.js'
 import {Sprigs} from './conifers.js'
 import {plantView,sprigVisibility} from './plant-visibility.js'
 import {forestFloor} from './litter-field.js'
@@ -479,6 +480,7 @@ export async function makeForest(canvas,baseWorld){
       }
     }
   }
+  const ambience=forestAmbience(world)
   const animals=wildlife(scene,world,uniforms,objects.obstacles)
   const bugs=insects(scene,world,uniforms,maps,sites)
   gravel(scene,uniforms,world,null,shade)
@@ -555,6 +557,7 @@ export async function makeForest(canvas,baseWorld){
       // Sample the same clock for the trailing edge, even in a frozen photograph.
       uniforms.windLag.value=windAt(time-.58)
       spores.position.set(.66*sin(time*.27),.42*sin(time*.53),.36*cos(time*.46))
+      ambience.move(player,time,wind,!!harvest)
       animals.move(player,time,!!harvest)
       bugs.move(player,time,!!harvest)
       fruit.move(player)
@@ -585,6 +588,7 @@ export async function makeForest(canvas,baseWorld){
     target:selector.at,
     aimAt:selector.aimAt,
     dispose(){
+      ambience.stop()
       soil.dispose();marker.dispose();duff.dispose();soilGrid.dispose();cones.dispose();matsMoss.dispose();animals.dispose();bugs.dispose();fruit.dispose()
       const mats=new Set()
       scene.traverse(m=>{if(!m.userData.shared)m.geometry?.dispose();if(m.material)for(const mat of [m.material].flat())mats.add(mat)})

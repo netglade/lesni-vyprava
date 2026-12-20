@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {FileLoader,Scene} from '../dist/vendor/three.module.min.js'
 import {elevation,generate,start} from '../dist/ecology.js'
-import {quietAnimals,sound,wildlifeVoice} from '../dist/audio.js'
+import {forestAmbience,quietForest,sound,wildlifeVoice} from '../dist/audio.js'
+import {forestEvents} from '../dist/forest-sounds.js'
 import {wildlife} from '../dist/wildlife.js'
 
 // Keep the game clock and the audio clock independently controllable.
@@ -69,7 +70,7 @@ test('Zvuk zvěře sleduje krok, polohu i pozastavení výpravy',async t=>{
     const src=latest(),rate=src.playbackRate
     assert.equal(src.buffer.path,'./art/squirrel-'+(down?'down':'up')+'.mp3')
     assert.equal(rate.change.time,ctx.currentTime+(down?2.7:1.1)/1.15)
-    quietAnimals()
+    quietForest()
     assert.ok(src.stopped)
     voice.follow(listener,{x:8,y:0,z:0},3)
     assert.equal(latest().playbackRate.value,rate.change.value)
@@ -94,5 +95,48 @@ test('Zvuk zvěře sleduje krok, polohu i pozastavení výpravy',async t=>{
     assert.equal(latest(),src)
     sound(true)
   }
-  assert.equal(load.mock.callCount(),6)
+  const forest=forestAmbience({trees:[{x:2,y:0,z:0,h:18,type:'smrk'}]},()=>0)
+  forest.move(listener,4,.4)
+  const tree=latest()
+  assert.equal(tree.buffer.path,'./art/creak.mp3')
+  const volume=tree.next,pan=volume.next.pan
+  assert.ok(pan.value>0)
+  assert.equal(volume.gain.value*.55,1)
+  forest.move({...listener,x:20},5,.75)
+  assert.ok(pan.value<0&&volume.gain.value*.55<.5)
+  quietForest()
+  assert.ok(tree.stopped)
+  forest.move(listener,13,0)
+  const rain=latest()
+  assert.equal(rain.buffer.path,'./art/drops.mp3')
+  tree.onended()
+  forest.move({...listener,photo:true},14,0)
+  assert.ok(rain.stopped)
+  forest.move(listener,23,0)
+  assert.equal(latest().buffer.path,'./art/cone.mp3')
+  forest.move(listener,24,0,true)
+  assert.ok(latest().stopped)
+  assert.equal(load.mock.callCount(),10)
+})
+
+test('Ruchy lesa respektují poryvy větru, vlhkost, druh stromu a odstup mezi zvuky',()=>{
+  const p={x:0,z:0}
+  const tree=(x,type='buk')=>({x,y:0,z:0,h:15,type})
+  const dry=forestEvents({trees:[tree(-4)]},()=>0)
+  assert.equal(dry(p,3,0),undefined)
+  assert.equal(dry(p,4,.35).name,'creak')
+  assert.equal(dry(p,60,.8),undefined)
+  assert.equal(dry(p,61,0),undefined)
+  assert.equal(dry(p,62,.4).name,'creak')
+  const wet=forestEvents({trees:[tree(2),tree(-4,'borovice'),tree(33),tree(45)]},()=>0)
+  assert.equal(wet(p,9,0).name,'drops')
+  assert.equal(wet(p,16,0),undefined)
+  assert.deepEqual(wet(p,17,0),{name:'cone',x:-4,y:.1,z:0})
+  const first=wet(p,30,0)
+  assert.equal(first.name,'woodpecker')
+  assert.equal(first.x,45)
+  assert.equal(wet(p,50,0).name,'drops')
+  assert.equal(wet(p,90,0).name,'cone')
+  assert.equal(wet(p,100,0).name,'drops')
+  assert.deepEqual(wet({x:1,z:0},135,0),first)
 })
