@@ -284,25 +284,51 @@ export function macroLens(renderer,light,trees){
     }`)
   // Probe one depth texel only after the CPU ray has hit a mushroom. This
   // respects the real alpha cutouts of the ferns as well as trunks and rocks.
-  const pixel=new T.WebGLRenderTarget(1,1,{depthBuffer:false}),result=new Uint8Array(4)
+  const pixel=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
+  const gl=renderer.getContext()
   uniforms.probe={value:new T.Vector3()}
   const check=create(common+`
     uniform vec3 probe;
     void main(){
-      float z=linearDepth(probe.xy);
-      gl_FragColor=vec4(step(probe.z-.004,z),0.,0.,1.);
+      if(linearDepth(probe.xy)<probe.z-.004)discard;
+      gl_FragColor=vec4(1.);
     }`)
-  let previous=-Infinity
-  function unobscured(u,v,d){
-    const p=uniforms.probe.value,now=performance.now()
-    if(p.x===u&&p.y===v&&Math.abs(p.z-d)<.00001&&now-previous<120)return result[0]>0
-    p.set(u,v,d);previous=now
+  let warm=false
+  const pending=new Map()
+  function drawProbe(query){
     const saved=mesh.material
     mesh.material=check
-    renderer.setRenderTarget(pixel);renderer.render(quad,camera)
-    renderer.readRenderTargetPixels(pixel,0,0,1,1,result)
-    renderer.setRenderTarget(null);mesh.material=saved
-    return result[0]>0
+    renderer.setRenderTarget(pixel)
+    if(query)gl.beginQuery(gl.ANY_SAMPLES_PASSED,query)
+    try{renderer.render(quad,camera)}finally{
+      if(query)gl.endQuery(gl.ANY_SAMPLES_PASSED)
+      renderer.setRenderTarget(null);mesh.material=saved
+    }
+  }
+  // Ask whether the single fragment survived. Never read a pixel or wait
+  // for the GPU on the input or animation thread.
+  function unobscured(u,v,d,channel){
+    // At most one outstanding test per ray (hover, reticle click, pointer).
+    pending.get(channel)?.(false)
+    const query=gl.createQuery()
+    if(!query)return Promise.resolve(false)
+    uniforms.probe.value.set(u,v,d)
+    drawProbe(query)
+    return new Promise(resolve=>{
+      function finish(visible){
+        cancelAnimationFrame(frame)
+        pending.delete(channel)
+        gl.deleteQuery(query)
+        resolve(visible)
+      }
+      function poll(){
+        if(gl.isContextLost())finish(false)
+        else if(gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE))finish(gl.getQueryParameter(query,gl.QUERY_RESULT))
+        else frame=requestAnimationFrame(poll)
+      }
+      let frame=requestAnimationFrame(poll)
+      pending.set(channel,finish)
+    })
   }
   // Progressive 8-sample coverage for needles and fine blades in still photos.
   const offsets=[[-7,1],[1,-3],[5,7],[-3,-7],[-5,5],[3,-5],[-1,3],[7,-1]]
@@ -336,6 +362,8 @@ export function macroLens(renderer,light,trees){
       uniforms.focus.value=focus
       uniforms.aperture.value=Math.min(13,size.y*.013)*amount
       renderer.setRenderTarget(target);renderer.render(scene,eye)
+      // Compile the probe with a valid depth texture during the loading frame.
+      if(!warm){drawProbe();warm=true}
       uniforms.world.value=eye.matrixWorld
       uniforms.fov.value.set(1/eye.projectionMatrix.elements[0],1/eye.projectionMatrix.elements[5])
       mesh.material=fog;renderer.setRenderTarget(atmosphere);renderer.render(quad,camera)
@@ -360,6 +388,9 @@ export function macroLens(renderer,light,trees){
         renderer.setRenderTarget(null);renderer.render(quad,camera)
       }
     },
-    dispose(){history.dispose();walking.dispose();present.dispose();uniforms.airMap.value.dispose();check.dispose();pixel.dispose();album.dispose();copy.dispose();target.dispose();atmosphere.dispose();fog.dispose();final.dispose();plane.dispose()}
+    dispose(){
+      for(const finish of pending.values())finish(false)
+      history.dispose();walking.dispose();present.dispose();uniforms.airMap.value.dispose();check.dispose();pixel.dispose();album.dispose();copy.dispose();target.dispose();atmosphere.dispose();fog.dispose();final.dispose();plane.dispose()
+    }
   }
 }

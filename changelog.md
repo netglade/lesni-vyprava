@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.94
+
+- Při míření na houbu můžeš dál plynule otáčet pohledem i jít. Hra při kontrole viditelnosti nečeká na grafickou kartu.
+
 ## v1.0.93
 
 - Po dokončení výpravy můžeš zlatým tlačítkem pokračovat ve sběru nebo tmavě zeleným začít novou výpravu.

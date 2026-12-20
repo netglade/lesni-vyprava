@@ -587,6 +587,7 @@ export async function makeForest(canvas,baseWorld){
         lens.render(scene,camera,player.photo?{focus:-1,amount:Math.min(.83,(player.zoom-1)*.32)}:{focus:.38,amount:0})
       }
     },
+    hover:selector.hover,
     target:selector.at,
     aimAt:selector.aimAt,
     dispose(){

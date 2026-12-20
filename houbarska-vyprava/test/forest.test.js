@@ -12,7 +12,7 @@ import {horizon} from '../dist/horizon.js'
 import {landscape,readModels} from '../dist/details.js'
 import {Scene,PerspectiveCamera,Mesh,PlaneGeometry} from '../dist/vendor/three.module.min.js'
 
-test('Zaměřovač respektuje viditelnost, dosah a okraj zvětšené oblasti houby',()=>{
+test('Zaměřovač respektuje viditelnost, dosah a okraj zvětšené oblasti houby',async()=>{
   const scene=new Scene(),camera=new PerspectiveCamera(65,1,.028,96)
   const f=generate(661,9).finds[0]
   const stand=orchard(scene,{finds:[f]},random(192))
@@ -26,31 +26,31 @@ test('Zaměřovač respektuje viditelnost, dosah a okraj zvětšené oblasti hou
   })
   const focus=picker.aimAt(f)
   camera.lookAt(focus);camera.updateMatrixWorld()
-  assert.equal(picker.at(),f)
+  assert.equal(await picker.at(),f)
   visible=false
-  assert.equal(picker.at(),null)
+  assert.equal(await picker.at(),null)
   visible=true
   // Bisect the expanded silhouette, then move one pixel beyond it.
   let hit=0,miss=.5
   for(let i=0;i<12;i++){
     const x=(hit+miss)*.5
-    if(picker.at(x))hit=x
+    if(await picker.at(x))hit=x
     else miss=x
   }
   assert.ok(hit>0&&hit<.24)
-  assert.equal(picker.at(hit),f)
+  assert.equal(await picker.at(hit),f)
   const probes=tests
-  assert.equal(picker.at(hit+2/1280),null)
+  assert.equal(await picker.at(hit+2/1280),null)
   assert.equal(tests,probes)
   camera.position.z+=3.5;camera.lookAt(focus);camera.updateMatrixWorld()
-  assert.equal(picker.at(),null)
-  assert.equal(picker.at(0,0,8),f)
+  assert.equal(await picker.at(),null)
+  assert.equal(await picker.at(0,0,8),f)
   f.taken=true
-  assert.equal(picker.at(0,0,8),null)
+  assert.equal(await picker.at(0,0,8),null)
   stand.dispose()
 })
 
-test('Oblast zásahu je dvakrát širší i vyšší a kontroluje viditelnost na skutečném povrchu',()=>{
+test('Oblast zásahu je dvakrát širší i vyšší a kontroluje viditelnost na skutečném povrchu',async()=>{
   const camera=new PerspectiveCamera(90,2,.028,96)
   const mesh=new Mesh(new PlaneGeometry(.4,.4))
   mesh.geometry.computeBoundingBox()
@@ -64,20 +64,20 @@ test('Oblast zásahu je dvakrát širší i vyšší a kontroluje viditelnost na
     f.z=mesh.position.z=z
     mesh.updateMatrixWorld()
     const height=.2/-z,width=height/camera.aspect
-    assert.equal(picker.at(1.9*width,0),f)
+    assert.equal(await picker.at(1.9*width,0),f)
     assert.ok(Math.abs(probe.u-(.5+.95*width/2))<1e-6)
     assert.equal(probe.d,-z)
-    assert.equal(picker.at(0,1.9*height),f)
-    assert.equal(picker.at(2.1*width,0),null)
-    assert.equal(picker.at(0,2.1*height),null)
+    assert.equal(await picker.at(0,1.9*height),f)
+    assert.equal(await picker.at(2.1*width,0),null)
+    assert.equal(await picker.at(0,2.1*height),null)
     visible=false
-    assert.equal(picker.at(1.5*width,0),null)
+    assert.equal(await picker.at(1.5*width,0),null)
     visible=true
   }
   mesh.geometry.dispose()
 })
 
-test('Přímý zásah má přednost a při překryvu okrajů vyhraje bližší střed',()=>{
+test('Přímý zásah má přednost a při překryvu okrajů vyhraje bližší střed',async()=>{
   const camera=new PerspectiveCamera(90,1,.028,96)
   const geometry=new PlaneGeometry(.4,.4)
   geometry.computeBoundingBox()
@@ -89,16 +89,52 @@ test('Přímý zásah má přednost a při překryvu okrajů vyhraje bližší s
   const left=item(0),right=item(.5)
   for(const items of [[left,right],[right,left]]){
     const picker=sight(items,camera,()=>true)
-    assert.equal(picker.at(.09),left.f)
-    assert.equal(picker.at(.11),left.f)
-    assert.equal(picker.at(.14),right.f)
-    assert.equal(picker.at(.17),right.f)
+    assert.equal(await picker.at(.09),left.f)
+    assert.equal(await picker.at(.11),left.f)
+    assert.equal(await picker.at(.14),right.f)
+    assert.equal(await picker.at(.17),right.f)
   }
   // The left centre is closer, but the wider right cap is hit directly.
   right.root.scale.x=1.5
   right.root.updateMatrixWorld()
-  assert.equal(sight([left,right],camera,()=>true).at(.11),right.f)
+  assert.equal(await sight([left,right],camera,()=>true).at(.11),right.f)
   geometry.dispose()
+})
+
+test('Zaměřovač nečeká na grafiku a výběr ověří viditelnost nezávisle',async()=>{
+  const camera=new PerspectiveCamera(90,1,.028,96)
+  const mesh=new Mesh(new PlaneGeometry(.4,.4))
+  mesh.geometry.computeBoundingBox()
+  mesh.position.z=-2;mesh.updateMatrixWorld()
+  const f={x:0,z:-2},queries=[]
+  const picker=sight([{f,root:mesh,model:{visible:true,children:[mesh]}}],camera,
+    ()=>new Promise(resolve=>queries.push(resolve)))
+  assert.equal(picker.hover(),null)
+  camera.position.z=.1;camera.updateMatrixWorld()
+  assert.equal(picker.hover(),null)
+  assert.equal(queries.length,1)
+  queries.shift()(true);await Promise.resolve()
+  // Moving forward or backward on the same cap must not flicker.
+  assert.equal(picker.hover(),f)
+  const selection=picker.at()
+  assert.equal(queries.length,2)
+  queries.pop()(false)
+  assert.equal(await selection,null)
+  // Leave and re-enter before the previous hover result arrives.
+  camera.position.x=1;camera.updateMatrixWorld()
+  assert.equal(picker.hover(),null)
+  camera.position.x=0;camera.updateMatrixWorld()
+  assert.equal(picker.hover(),null)
+  queries.shift()(true);await Promise.resolve()
+  assert.equal(picker.hover(),null)
+  queries.shift()(true);await Promise.resolve()
+  assert.equal(picker.hover(),f)
+  const late=picker.at()
+  f.taken=true
+  queries.pop()(true)
+  assert.equal(await late,null)
+  assert.equal(picker.hover(),null)
+  mesh.geometry.dispose();mesh.material.dispose()
 })
 
 test('Okruh, nízké porosty a původní uložené nálezy zůstávají na svém místě',()=>{
