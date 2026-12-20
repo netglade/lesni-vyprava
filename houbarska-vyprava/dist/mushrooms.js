@@ -802,11 +802,10 @@ function sculpt(id, variant, condition, part='whole', {cover,site}={}) {
     section(true);
     humus();
     for(let j=1;j<S.p.length;j+=3)S.p[j]*=tall;
-    const base=new THREE.Mesh(S.finish(),material(.83));
-    base.geometry.userData.stipe=[0,stemVertices];
-    base.geometry.userData.stipeHeight=stemTop*tall*.001;
-    base.castShadow=base.receiveShadow=true;
-    return base;
+    const geometry=S.finish();
+    geometry.userData.stipe=[0,stemVertices];
+    geometry.userData.stipeHeight=stemTop*tall*.001;
+    return {geometry,roughness:.83};
   }
 
   S.strip(segments, slug ? 46 : 34, (u,t) => {
@@ -1140,11 +1139,46 @@ function sculpt(id, variant, condition, part='whole', {cover,site}={}) {
   const geo = S.finish();
   geo.userData.stipe=[firstStipe,lastStipe];
   geo.userData.stipeHeight=stemTop*tall*.001;
-  const mat = material(mold ? .93 : rough);
   geo.addGroup(0,capCount,0);
   geo.addGroup(capCount,(part==='picked'?S.i.length:outerEnd)-capCount,1);
   geo.userData.cut={x:axis.x*.001,z:axis.z*.001,height:level*tall*.001,lower:stemStart+row*78*6,bodyCount,dirtStart,dirtEnd};
-  return new THREE.Mesh(geo,[mat,material(.83)]);
+  return {geometry:geo,roughness:mold ? .93 : rough};
+}
+
+// The worker sculpts only buffers. The atlas and pooled PBR materials have
+// a single owner on the rendering thread.
+function validCondition(id,condition) {
+  if(!Object.hasOwn(forms,id))throw new RangeError('Neznámý druh houby: '+id);
+  if(!['slug','leaf','young','mold'].includes(condition)||
+    (condition==='mold'&&!['babka','smrk','hnedy','zluc'].includes(id)))return 'normal';
+  return condition;
+}
+
+export function fruitGeometry(id,variant,condition,part,options) {
+  if(part!=='base')condition=validCondition(id,condition);
+  return sculpt(id,variant>>>0,condition,part,options);
+}
+
+function bodyMesh({geometry,roughness}) {
+  return new THREE.Mesh(geometry,[material(roughness),material(.83)]);
+}
+
+export function liveModel(id,data) {
+  return modelGroup(id,bodyMesh(data));
+}
+
+function modelGroup(id,body) {
+  const result=new THREE.Group();
+  result.name=body.name=id;
+  body.receiveShadow=body.castShadow=true;
+  result.add(body);
+  return result;
+}
+
+export function baseMesh(geometry) {
+  const base=new THREE.Mesh(geometry,material(.83));
+  base.castShadow=base.receiveShadow=true;
+  return base;
 }
 
 // Ground litter touches the broadest part of the foot, allowing for the
@@ -1155,7 +1189,7 @@ export function footRadius(f) {
 }
 
 export function cutBase(f,site) {
-  return sculpt(f.id,f.variant,f.condition,'base',{site});
+  return baseMesh(fruitGeometry(f.id,f.variant,f.condition,'base',{site}).geometry);
 }
 
 // Switch only the index ranges at the instant of separation. The live mesh,
@@ -1173,28 +1207,19 @@ export function sever(model) {
 // atlas and picking. Live geometry is owned by its forest, never by the atlas
 // LRU: evicting an atlas thumbnail cannot invalidate a visible specimen.
 export function mushroom(id, variant=0, condition='normal', live=false, picked=false, cover=null, site=null) {
-  if(!Object.hasOwn(forms,id))throw new RangeError('Neznámý druh houby: '+id);
-  const v=variant>>>0;
-  if(!['slug','leaf','young','mold'].includes(condition)||
-    (condition==='mold'&&!['babka','smrk','hnedy','zluc'].includes(id)))condition='normal';
-  const key=id+'-'+v+'-'+condition+(picked?'-picked':'');
   const part=picked?'picked':'whole';
-  let body;
-  if(live)body=sculpt(id,v,condition,part,{cover,site});
-  else {
-    let source=displayModels.get(key);
-    if(!source){
-      source=sculpt(id,v,condition,part);
-      if(displayModels.size>=21){
-        const first=displayModels.keys().next().value;
-        displayModels.get(first).geometry.dispose();displayModels.delete(first);
-      }
-    }else displayModels.delete(key);
-    displayModels.set(key,source);body=source.clone();
-  }
-  const result=new THREE.Group();
-  result.name=body.name=id;
-  body.receiveShadow=body.castShadow=true;
-  result.add(body);
-  return result;
+  if(live)return liveModel(id,fruitGeometry(id,variant,condition,part,{cover,site}));
+  const v=variant>>>0;
+  condition=validCondition(id,condition);
+  const key=id+'-'+v+'-'+condition+(picked?'-picked':'');
+  let source=displayModels.get(key);
+  if(!source){
+    source=bodyMesh(sculpt(id,v,condition,part));
+    if(displayModels.size>=21){
+      const first=displayModels.keys().next().value;
+      displayModels.get(first).geometry.dispose();displayModels.delete(first);
+    }
+  }else displayModels.delete(key);
+  displayModels.set(key,source);
+  return modelGroup(id,source.clone());
 }

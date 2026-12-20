@@ -135,6 +135,7 @@ function tube(s,points,radii,sides,socket,broken){
   const phase=socket?.phase??(p.x*11+p.z*31)
   const u0=.13+.067*sin(phase),span=min(.79,.014+3.46*radii[0])
   let v=1.38+abs(p.y)*.376
+  const base=wood.pos.length/3
   if(socket)collar(s,socket,radii[0],sides,u0,span,v)
   const first=wood.pos.length/3,axis=vec(),down=vec(),across=vec(),normal=vec()
   if(socket)across.set(-sin(socket.a),0,cos(socket.a))
@@ -173,6 +174,7 @@ function tube(s,points,radii,sides,socket,broken){
     }
   }
   if(broken)fracture(s,rim,points[last],axis,radii[last],phase,sides)
+  wood.distant?.branch(base,first,last,sides,radii[0],broken?wood.pos.length/3-1:undefined)
 }
 
 // Subdivide long spans with a cubic midpoint. Children use the actual

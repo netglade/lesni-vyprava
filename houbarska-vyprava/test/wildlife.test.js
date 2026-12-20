@@ -9,7 +9,20 @@ function checkSquirrelRange(p,{x,z}){
   const d=Math.hypot(x-p.x,z-p.z)
   assert.ok(d>=7&&d<=9,`Veverka je ${d} m od hráče`)
 }
-test('Zvěř vzniká až při průchodu, klid, focení a sběr nespouštějí nové setkání',()=>{
+test('Příprava zvěře nespustí setkání a při příchodu se použije stejný model',()=>{
+  const scene=new Scene(),p=player(),fauna=wildlife(scene,generate(490123,9),{})
+  const root=fauna.prepare(),deer=root.getObjectByName('deer')
+  assert.deepEqual(root.children.map(m=>m.name).sort(),['blackbird','deer','hare','jay','squirrel'])
+  assert.ok(root.children.every(m=>!m.visible))
+  assert.equal(fauna.prepare(),root)
+  assert.ok(fauna.preview('deer',p,0)>0)
+  assert.equal(root.children.length,5)
+  assert.deepEqual(root.children.filter(m=>m.visible),[deer])
+  fauna.dispose()
+  assert.equal(scene.children.length,0)
+})
+
+test('Bez předpřípravy vzniká zvěř až při průchodu, klid, focení a sběr nespouštějí nové setkání',()=>{
   const scene=new Scene(),p=player(),fauna=wildlife(scene,generate(5563,9),{})
   const creatures=scene.children[0]
   for(let i=0;i<120000;i++){

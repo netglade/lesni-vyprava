@@ -26,7 +26,7 @@ let previous=0,clock=0,quality=1,frames=0,frameTime=0,noticeTimer,saveDelay=0
 const resolution=adaptiveResolution()
 const showStats=new URLSearchParams(location.search).has('statistika')
 let keys=new Set(),stick={x:0,y:0},drag,movingTouch,duck=false
-let activeUntil=0
+let activeUntil=0,selection=0
 function activity(){activeUntil=performance.now()+60000}
 const slowPick=new URLSearchParams(location.search).has('zpomalenySber')
 const finishRadius=3.15
@@ -74,6 +74,7 @@ function tell(message,ms=3200){
   noticeTimer=setTimeout(()=>n.hidden=true,ms)
 }
 function resetInputs(){
+  selection++
   keys.clear();route=null;stick.x=stick.y=0;drag=movingTouch=null
   $('#joystick div').style.transform=''
 }
@@ -135,7 +136,7 @@ async function begin(resume,month=9){
     const base=generate(trip.seed,trip.month,trip.stands??1)
     for(const id of trip.basket)base.finds[id].taken=true
     view?.dispose();view=null;actionTime=null
-    view=await makeForest(canvas,base)
+    view=await makeForest(canvas,base,trip.player)
     world=view.world
     barriers=[...obstacles(world),...view.obstacles]
     player={...start,yaw:-.065,pitch:-.274,...trip.player}
@@ -175,7 +176,7 @@ function updateScore(){
 const action=$('#action'),reticle=$('#reticle'),waypoint=$('#waypoint'),walkKey=$('#waypoint kbd'),pack=$('#loadpack')
 function projectAction(){
   const atSign=trip.basket.length>=GOAL&&distance(sign,player)<finishRadius&&(!trip.continuing||!guide||guide===sign)
-  const selected=player.photo?null:view.target()??(atSign?sign:null)
+  const selected=player.photo?null:view.hover()??(atSign?sign:null)
   if(focus===selected&&action.hidden===!selected)return
   focus=selected
   reticle.classList.toggle('onFruit',!!focus&&focus!==sign)
@@ -210,7 +211,7 @@ function updateNav(){
 function drawForest(time,resolution,progress=0){
   const wind=windAt(time)
   setWind(player.photo?null:time)
-  view.render(player,time,resolution,progress,wind)
+  view.render(player,time,resolution,progress,wind,route?.points)
 }
 function render(dt){
   const held=code=>keys.has(code)?1:0
@@ -308,7 +309,34 @@ function animate(now){
   }else if(modal.open)updateViewer(now)
 }
 requestAnimationFrame(animate)
-function act(item=focus){
+async function select(pointer){
+  // Submit both rays against the frame that was clicked. Mouse clicks prefer
+  // the reticle. Touches use only the finger position, including auto-walk.
+  const id=++selection,locked=pointer&&mouse.locked()
+  if((!pointer||locked)&&focus===sign){act(sign);return}
+  const centered=!pointer||locked||pointer.pointerType==='mouse'?view.target(0,0,locked&&!focus?8:reach):null
+  let pointed=null
+  if(pointer&&!locked){
+    const bounds=canvas.getBoundingClientRect()
+    const x=(pointer.clientX-bounds.left)/bounds.width*2-1,y=1-(pointer.clientY-bounds.top)/bounds.height*2
+    pointed=view.target(x,y,8,'pointer')
+  }
+  const target=(await centered)??(await pointed)
+  if(id!==selection||!running||player.photo)return
+  if(!target&&pointer){
+    if(!locked&&pointer.pointerType==='mouse'&&canvas.requestPointerLock){
+      $('#notice').hidden=true
+      lockMouse()
+    }
+    return
+  }
+  if(target&&distance(target,player)>reach){
+    if(pointer){guide=target;walkTo(target)}
+    return
+  }
+  act(target)
+}
+function act(item){
   if(item===sign&&trip.basket.length>=GOAL){finish();return}
   if(!item||item.taken){tell('Přijdi blíž a namiř bílou tečku na houbu.',1900);return}
   chosen=item
@@ -378,8 +406,7 @@ canvas.addEventListener('mousemove',e=>{
 canvas.addEventListener('click',e=>{
   if(!running||!mouse.locked()||e.button!==0)return
   if(player.photo){photoMode(false);return}
-  if(focus)act()
-  else approach(view.target(0,0,8))
+  select(e)
 })
 canvas.addEventListener('pointerdown',e=>{
   if(!running||drag||e.button!==0||mouse.locked())return
@@ -400,22 +427,8 @@ canvas.addEventListener('pointerup',e=>{
   drag=null
   if(!tap||mouse.locked())return
   if(player.photo){photoMode(false);return}
-  // The reticle is the only pointer visible over the forest with a mouse.
-  if(e.pointerType==='mouse'&&focus&&focus!==sign){act(focus);return}
-  const bounds=canvas.getBoundingClientRect()
-  const target=view.target((e.clientX-bounds.left)/bounds.width*2-1,1-(e.clientY-bounds.top)/bounds.height*2,8)
-  if(!target&&e.pointerType==='mouse'&&canvas.requestPointerLock){
-    $('#notice').hidden=true
-    lockMouse()
-    return
-  }
-  approach(target)
+  select(e)
 })
-function approach(target){
-  if(!target)return
-  if(distance(target,player)>reach){guide=target;walkTo(target);return}
-  act(target)
-}
 canvas.addEventListener('pointercancel',resetInputs)
 const joystick=$('#joystick')
 function moveStick(e){
@@ -485,7 +498,7 @@ function dispatch(action,value){
     case 'duck':crouch();break
     case 'guide':if(page==='pause')close();guideToFind();break
     case 'walk':walkTo(guide);break
-    case 'act':act();break
+    case 'act':select();break
     case 'pause':pause();break
     case 'home':goHome();break
     case 'close':back();break

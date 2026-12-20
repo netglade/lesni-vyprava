@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {adaptiveResolution} from '../dist/resolution.js'
+import {adaptiveResolution,forestViewport} from '../dist/resolution.js'
 import {motionFilter} from '../dist/motion-filter.js'
 import {shoots} from '../dist/thicket.js'
 import {plantView,sprigVisibility} from '../dist/plant-visibility.js'
@@ -15,6 +15,36 @@ function run(control,fps,seconds){
   }
   return steps
 }
+
+test('Změny kvality škálují scénu bez změny plátna, zorného úhlu a přiblížení',()=>{
+  const calls=[],renderer={setDrawingBufferSize(...args){calls.push(args)}}
+  const eye=new PerspectiveCamera(),resize=forestViewport(renderer,eye)
+  const frame=q=>resize(1920,848,2,q)
+  assert.deepEqual(frame(1),{x:2306,y:1018})
+  assert.equal(eye.aspect,1920/848)
+  assert.equal(eye.fov,67)
+  eye.fov=36;eye.updateProjectionMatrix()
+  const projection=eye.projectionMatrix.clone()
+  for(const [q,x,y] of [[.91,2099,927],[.83,1914,845],[.76,1753,774],[.69,1591,702],[1,2306,1018]]){
+    assert.deepEqual(frame(q),{x,y})
+    assert.ok(eye.projectionMatrix.equals(projection))
+  }
+  assert.deepEqual(calls,[[1920,848,Math.sqrt(2350000/(1920*848))]])
+})
+
+test('Změna velikosti okna nebo hustoty displeje upraví plátno právě jednou',()=>{
+  const calls=[],renderer={setDrawingBufferSize(...args){calls.push(args)}}
+  const eye=new PerspectiveCamera(),resize=forestViewport(renderer,eye)
+  assert.deepEqual(resize(393,852,3),{x:668,y:1448})
+  assert.equal(eye.fov,74)
+  resize(393,852,2,.83)
+  assert.deepEqual(resize(393,852,1,.69),{x:271,y:587})
+  assert.deepEqual(resize(852,393,1),{x:852,y:393})
+  assert.equal(eye.fov,67)
+  assert.equal(eye.aspect,852/393)
+  assert.deepEqual(calls,[[393,852,1.7],[393,852,1],[852,393,1]])
+  assert.deepEqual(resize(1,1,1,.69),{x:1,y:1})
+})
 
 test('Po delším zpomalení se rozlišení vrací po stupních, i při limitu 30 snímků',()=>{
   const control=adaptiveResolution()
@@ -133,6 +163,32 @@ test('Výběr rostlin pokryje i okraje obrazu po malém kroku a otočení kamery
   eye.fov=35
   eye.updateProjectionMatrix()
   assert.notEqual(select(eye),reversed)
+})
+
+test('Detail jehličí se přepíná s rezervou i při stejném výhledu a bez nového přenosu dat',()=>{
+  const batch=new Sprigs(false),meshes=[]
+  batch.add('lower',new Vector3(1,2,-3),.2,.7,.1,.4,-.02,.16,[.6,.7,.8])
+  batch.flush(undefined,new Scene(),meshes)
+  const g=meshes[0].geometry,select=sprigVisibility(g),visible=()=>true
+  const {near,middle,far,offset}=g.userData.sprigDetail
+  const buffer=g.attributes.sprigRoot.data,version=buffer.version
+  const detail=(distance,start,count)=>{
+    select(visible,distance+offset)
+    assert.deepEqual(g.drawRange,{start,count})
+  }
+  detail(11,0,near)
+  detail(13,near,middle)
+  detail(11,near,middle)
+  detail(27,near+middle,far)
+  detail(25,near+middle,far)
+  detail(23,near,middle)
+  detail(9,0,near)
+  detail(60,near+middle,far)
+  select(null,60)
+  assert.deepEqual(g.drawRange,{start:0,count:near})
+  assert.equal(buffer.version,version)
+  assert.equal(g.instanceCount,1)
+  g.dispose();meshes[0].material.dispose()
 })
 
 test('Výběr jehličí zachová pořadí, barvy a vítr a pro focení vrátí všechny větvičky',()=>{

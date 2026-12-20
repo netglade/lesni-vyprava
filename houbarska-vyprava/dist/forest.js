@@ -1,5 +1,6 @@
 import {soilSites,nearSoil} from './soil.js'
-import {textures} from './forest-assets.js'
+import {textures,groundFiltering} from './forest-assets.js'
+import {forestViewport} from './resolution.js'
 import {mobile} from './mobile.js'
 export {textures}
 import {windAt} from './wind.js'
@@ -7,10 +8,12 @@ import {forestAmbience} from './audio.js'
 import {footsteps} from './footsteps.js'
 import {Sprigs} from './conifers.js'
 import {plantView,sprigVisibility} from './plant-visibility.js'
+import {DistantWood,selectWood} from './wood-lod.js'
 import {forestFloor} from './litter-field.js'
 import {spray} from './foliage.js'
 import {debris} from './debris.js'
 import {forestDuff} from './duff.js'
+import {geometryStream} from './geometry-stream.js'
 import {mossBeds} from './epiphytes.js'
 import {rhizosphere} from './roots.js'
 import {brackets} from './brackets.js'
@@ -20,6 +23,7 @@ import {wildlife} from './wildlife.js'
 import {insects} from './insects.js'
 import {insectCover,insectHabitats} from './insect-habitats.js'
 import {horizon} from './horizon.js'
+import {standImpostors} from './impostors.js'
 import {sight} from './aim.js'
 import {thumbPad,thumbJoint} from './mushrooms.js'
 import {handData} from './glove.js'
@@ -132,7 +136,8 @@ export class Batch {
         g.setAttribute(name,new T.Float32BufferAttribute(array,size))
     }
     if(this.barkInfo)g.setAttribute('barkInfo',new T.Uint8BufferAttribute(this.barkInfo,4,true))
-    g.setIndex(this.faces)
+    if(this.distant)this.distant.attach(g,this.faces)
+    else g.setIndex(this.faces)
     const m=new T.Mesh(g,material);m.matrixAutoUpdate=false;scene.add(m)
     return m
   }
@@ -355,10 +360,31 @@ export function planForest(base,models,rnd=random(base.seed+336)){
   return {world:{...base,finds},layout,fungi,seeds,sites,plan,fronds}
 }
 
-export async function makeForest(canvas,baseWorld){
+// Draw the actual materials and instance attributes once, without starting
+// an encounter. None of these models need to be in the player's view yet.
+export async function warmFauna(renderer,scene,camera,groups){
+  const hidden=[],culled=[],levels=[]
+  for(const group of groups)group.traverse(node=>{
+    if(!node.visible){hidden.push(node);node.visible=true}
+    if(node.isMesh&&node.frustumCulled){culled.push(node);node.frustumCulled=false}
+    // Let both the close and distant bee and flower meshes reach the GPU.
+    if(node.isLOD&&node.autoUpdate){levels.push(node);node.autoUpdate=false}
+  })
+  try{
+    await Promise.all(groups.map(group=>renderer.compileAsync(group,camera,scene)))
+    renderer.render(scene,camera)
+  }finally{
+    for(const node of hidden)node.visible=false
+    for(const node of culled)node.frustumCulled=true
+    for(const node of levels)node.autoUpdate=true
+  }
+}
+
+export async function makeForest(canvas,baseWorld,origin=start){
   const [[leaves,moss,surface,bark,barkN,ground,groundN,gloves,glovesN,shoots,fibreMap],library,hands]=await Promise.all([textures(),scans(),handData()])
   const {maps}=library
-  if(!renderer)renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+  // The canvas only receives a full-screen quad. The lens owns the scene depth texture.
+  if(!renderer)renderer=new T.WebGLRenderer({canvas,antialias:false,depth:false,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(67,1,.028,96)
   scene.environment=await environment();scene.environmentIntensity=.54
   const rnd=random(baseWorld.seed+336)
@@ -383,7 +409,7 @@ export async function makeForest(canvas,baseWorld){
   const groves=terrain(scene,mats.ground,world.trees,heights,soil)
   const soilGrid=new T.DataTexture(heights,721,721,T.RedFormat,T.FloatType)
   soilGrid.needsUpdate=true
-  const chunks={}
+  const chunks={},treeGroups=new Map()
   function group(x,z){
     const key=Math.floor(x/16)+':'+Math.floor(z/16)
     if(chunks[key])return chunks[key]
@@ -393,8 +419,9 @@ export async function makeForest(canvas,baseWorld){
   }
   // Convert one stand at a time. This bounds the temporary JS arrays, and
   // culling is always per whole stand, never a trunk separate from its crown.
-  function flush(){
+  function flush(trees=true){
     for(const [k,chunk] of Object.entries(chunks)){
+      const first=groves.length
       for(const [name,b] of Object.entries(chunk)){
         let material=mats[name]
         if(b.marks){
@@ -405,11 +432,15 @@ export async function makeForest(canvas,baseWorld){
         const mesh=b.mesh(material,scene)
         if(mesh)groves.push(mesh)
       }
+      if(trees&&!mobile){
+        if(!treeGroups.has(k))treeGroups.set(k,[])
+        treeGroups.get(k).push(...groves.slice(first))
+      }
       delete chunks[k]
     }
   }
   const matsMoss=mossBeds(scene,uniforms,library,world.seed),site=rhizosphere(world,matsMoss)
-  const duff=forestDuff(scene,world,uniforms,beds)
+  const duff=forestDuff(scene,world,uniforms,beds,true)
   Object.assign(mats.ground.uniforms,duff.contact)
   mats.ground.defines.FLOOR_CONTACT=1
   // Soil displacement and contact shadows bring the ground to 17 samplers.
@@ -430,6 +461,7 @@ export async function makeForest(canvas,baseWorld){
   for(const stand of stands.values()){
     for(const t of stand){
       const {wood,crown,fir,pine}=group(t.x,t.z)
+      wood.distant??=new DistantWood()
       crown.baseY=t.y
       const rings=addTree(t,wood,crown,fir,random(world.seed^Math.imul(t.index+1,74287)),uniforms.autumn.value,shade,pine,site)
       if(targets.has(t))(wood.marks??=[]).push(markCentre(t,rings,targets.get(t)))
@@ -448,7 +480,11 @@ export async function makeForest(canvas,baseWorld){
   const objects=mountLandscape(scene,world,shade,{...uniforms,soilGrid:{value:soilGrid}},library,layout,duff)
   const shelves=fungi.mesh(scene,uniforms)
   sticks(world,group,shade,null,duff);litter(scene,world,uniforms)
-  flush()
+  flush(false)
+  // All obstacles are known now. Overlap the first neighbourhood with the
+  // remaining forest bake and wait for it before showing even a saved game.
+  const fruit=orchard(scene,world,random(world.seed^941328),uniforms,true)
+  const stream=geometryStream(fruit,duff,origin)
   beds.shelter(sites)
   for(const s of sites)if(s.kind==='nest')shade.shadow(s.x,s.z,.63,.64)
   deadwood(scene,world,objects,matsMoss,shade,uniforms,maps,plan,sites)
@@ -469,18 +505,24 @@ export async function makeForest(canvas,baseWorld){
     // Leave room for swaying tips and the subpixel offsets of the photo lens.
     m.geometry.boundingBox.expandByScalar(.26)
   }
+  const distant=mobile?null:standImpostors(renderer,scene,treeGroups)
   const frustum=new T.Frustum(),viewProjection=new T.Matrix4(),plantSelection=plantView()
   function cull(visible=null){
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     soil.cull(frustum)
+    distant?.select(camera,frustum,!!visible)
     for(const m of groves){
+      if(m.userData.standView?.active){m.visible=false;continue}
       const box=m.geometry.boundingBox
-      m.visible=frustum.intersectsBox(box)&&box.distanceToPoint(camera.position)<80
+      const distance=frustum.intersectsBox(box)?box.distanceToPoint(camera.position):Infinity
+      m.visible=distance<80
+      if(m.visible&&m.geometry.userData.fullWood)selectWood(m.geometry,visible?distance:0)
       if(m.visible&&m.userData.selectSprigs){
-        m.userData.selectSprigs(visible)
+        m.userData.selectSprigs(visible,distance)
         m.visible=m.geometry.instanceCount>0
       }
     }
+    distant?.capture(camera)
   }
   const ambience=forestAmbience(world)
   const animals=wildlife(scene,world,uniforms,objects.obstacles)
@@ -491,7 +533,6 @@ export async function makeForest(canvas,baseWorld){
   scene.add(new T.HemisphereLight(0xf3f7ff,0x857754,.95))
   const sun=new T.DirectionalLight(0xffe5bf,1.81);sun.position.copy(direction);scene.add(sun)
   const spores=pollen(scene,rnd)
-  const fruit=orchard(scene,world,random(world.seed^941328),uniforms)
   mats.ground.defines.ROOT_CONTACTS=fruit.contacts.roots.value.length
   Object.assign(mats.ground.uniforms,fruit.contacts)
   const cover=localCover(scene,world,uniforms,true)
@@ -510,19 +551,21 @@ export async function makeForest(canvas,baseWorld){
   for(const node of scene.children)if(node!==gear.root&&!node.isLight&&node.visible){
     hidden.push(node);node.visible=false
   }
-  renderer.setRenderTarget(warmup);renderer.render(scene,camera)
-  renderer.setRenderTarget(null);warmup.dispose()
-  for(const node of hidden)node.visible=true
-  shadows.off();gear.root.visible=false
-  let w,h,ratio,harvest,photoTime
-  function resize(quality=1){
-    const width=canvas.clientWidth||innerWidth,hh=canvas.clientHeight||innerHeight
-    const density=Math.min(Math.max(1,devicePixelRatio),1.7,Math.sqrt(2350000/(width*hh)))*quality
-    if(w===width&&h===hh&&ratio===density)return
-    w=width;h=hh;ratio=density
-    renderer.setPixelRatio(density);renderer.setSize(w,h,false)
-    camera.aspect=w/h;camera.fov=w<h?74:67;camera.updateProjectionMatrix()
+  renderer.setRenderTarget(warmup)
+  try{
+    renderer.render(scene,camera)
+    // Walking uses the forest light without the hand's close-up shadow.
+    gear.root.visible=false;sun.castShadow=false
+    await warmFauna(renderer,scene,camera,[bugs.root,animals.prepare()])
+  }finally{
+    renderer.setRenderTarget(null);warmup.dispose()
+    for(const node of hidden)node.visible=true
+    shadows.off();gear.root.visible=false
   }
+  let harvest,photoTime
+  const resize=forestViewport(renderer,camera)
+  await stream.ready
+  const filterGround=groundFiltering(renderer,uniforms)
   const selector=sight(fruit.items,camera,lens.unobscured)
   return {
     world,obstacles:objects.obstacles,walk:footsteps(world,fronds),
@@ -530,16 +573,17 @@ export async function makeForest(canvas,baseWorld){
     beginPick(f,player){objects.closeTo(player,f);shadows.on(f);harvest=picking(gear,fruit.items[f.index],f,player)},
     endPick(){if(harvest){objects.closeTo(camera.position);harvest.end();
       thumbPad.set(0,-100,0);thumbJoint.copy(thumbPad)
-      contact.clear();shadows.off();harvest=null;camera.fov=w<h?74:67;camera.updateProjectionMatrix()}},
-    render(player,time,quality,progress=0,wind=windAt(time)){
-      resize(player.photo?Math.max(1,quality):quality)
+      contact.clear();shadows.off();harvest=null;camera.fov=camera.aspect<1?74:67;camera.updateProjectionMatrix()}},
+    render(player,time,quality,progress=0,wind=windAt(time),route){
+      const size=resize(canvas.clientWidth||innerWidth,canvas.clientHeight||innerHeight,devicePixelRatio,player.photo?1:quality)
       uniforms.steady.value=!player.photo&&!harvest
+      filterGround(uniforms.steady.value)
       const {x,y,z,yaw,pitch}=player
       soil.move(player)
       camera.position.set(x,y,z)
       camera.rotation.set(pitch,-yaw,0,'YXZ')
       if(!harvest){
-        const field=w<h?74:67
+        const field=camera.aspect<1?74:67
         const angle=player.photo?2*Math.atan(Math.tan(field*PI/360)/player.zoom)*180/PI:field
         if(Math.abs(camera.fov-angle)>.0001){camera.fov=angle;camera.updateProjectionMatrix()}
         camera.updateMatrixWorld()
@@ -548,6 +592,7 @@ export async function makeForest(canvas,baseWorld){
       uniforms.focusEye.value.copy(camera.position)
       for(const m of shelves)m.visible=m.geometry.boundingBox.distanceToPoint(camera.position)<21.5
       cover.move(player);objects.move(player,false,visible,!!harvest);scrub.move(player,false,visible)
+      stream.move(player,route)
       matsMoss.move(player);duff.move(player);cones.move(player)
       for(const m of groundChunks){
         const {leafSplit,drawDistance}=m.userData
@@ -572,7 +617,7 @@ export async function makeForest(canvas,baseWorld){
         contact.update(gear,optics.amount)
         camera.updateMatrixWorld()
         cull()
-        lens.render(scene,camera,optics)
+        lens.render(scene,camera,optics,size)
       }else{
         gear.root.visible=!!player.knife&&!player.photo
         if(player.knife){
@@ -584,12 +629,16 @@ export async function makeForest(canvas,baseWorld){
           holdKnife(hand,camera.aspect,time)
         }
         cull(visible)
-        lens.render(scene,camera,player.photo?{focus:-1,amount:Math.min(.83,(player.zoom-1)*.32)}:{focus:.38,amount:0})
+        lens.render(scene,camera,player.photo?{focus:-1,amount:Math.min(.83,(player.zoom-1)*.32)}:{focus:.38,amount:0},size)
       }
     },
+    hover:selector.hover,
     target:selector.at,
     aimAt:selector.aimAt,
     dispose(){
+      stream.dispose()
+      distant?.dispose()
+      filterGround(false)
       ambience.stop()
       soil.dispose();marker.dispose();duff.dispose();soilGrid.dispose();cones.dispose();matsMoss.dispose();animals.dispose();bugs.dispose();fruit.dispose()
       const mats=new Set()

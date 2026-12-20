@@ -276,7 +276,7 @@ export function macroLens(renderer,light,trees){
   const present=create(`varying vec2 v;uniform sampler2D displayMap;
     void main(){gl_FragColor=vec4(texture2D(displayMap,v).rgb,1.);}`)
   uniforms.displayMap={value:null}
-  const plane=new T.PlaneGeometry(2,2),mesh=new T.Mesh(plane,fog),size=new T.Vector2()
+  const plane=new T.PlaneGeometry(2,2),mesh=new T.Mesh(plane,fog)
   const copy=create(`varying vec2 v;uniform sampler2D photo;
     void main(){
       gl_FragColor=vec4(texture2D(photo,v).rgb,1.);
@@ -284,25 +284,51 @@ export function macroLens(renderer,light,trees){
     }`)
   // Probe one depth texel only after the CPU ray has hit a mushroom. This
   // respects the real alpha cutouts of the ferns as well as trunks and rocks.
-  const pixel=new T.WebGLRenderTarget(1,1,{depthBuffer:false}),result=new Uint8Array(4)
+  const pixel=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
+  const gl=renderer.getContext()
   uniforms.probe={value:new T.Vector3()}
   const check=create(common+`
     uniform vec3 probe;
     void main(){
-      float z=linearDepth(probe.xy);
-      gl_FragColor=vec4(step(probe.z-.004,z),0.,0.,1.);
+      if(linearDepth(probe.xy)<probe.z-.004)discard;
+      gl_FragColor=vec4(1.);
     }`)
-  let previous=-Infinity
-  function unobscured(u,v,d){
-    const p=uniforms.probe.value,now=performance.now()
-    if(p.x===u&&p.y===v&&Math.abs(p.z-d)<.00001&&now-previous<120)return result[0]>0
-    p.set(u,v,d);previous=now
+  let warm=false
+  const pending=new Map()
+  function drawProbe(query){
     const saved=mesh.material
     mesh.material=check
-    renderer.setRenderTarget(pixel);renderer.render(quad,camera)
-    renderer.readRenderTargetPixels(pixel,0,0,1,1,result)
-    renderer.setRenderTarget(null);mesh.material=saved
-    return result[0]>0
+    renderer.setRenderTarget(pixel)
+    if(query)gl.beginQuery(gl.ANY_SAMPLES_PASSED,query)
+    try{renderer.render(quad,camera)}finally{
+      if(query)gl.endQuery(gl.ANY_SAMPLES_PASSED)
+      renderer.setRenderTarget(null);mesh.material=saved
+    }
+  }
+  // Ask whether the single fragment survived. Never read a pixel or wait
+  // for the GPU on the input or animation thread.
+  function unobscured(u,v,d,channel){
+    // At most one outstanding test per ray (hover, reticle click, pointer).
+    pending.get(channel)?.(false)
+    const query=gl.createQuery()
+    if(!query)return Promise.resolve(false)
+    uniforms.probe.value.set(u,v,d)
+    drawProbe(query)
+    return new Promise(resolve=>{
+      function finish(visible){
+        cancelAnimationFrame(frame)
+        pending.delete(channel)
+        gl.deleteQuery(query)
+        resolve(visible)
+      }
+      function poll(){
+        if(gl.isContextLost())finish(false)
+        else if(gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE))finish(gl.getQueryParameter(query,gl.QUERY_RESULT))
+        else frame=requestAnimationFrame(poll)
+      }
+      let frame=requestAnimationFrame(poll)
+      pending.set(channel,finish)
+    })
   }
   // Progressive 8-sample coverage for needles and fine blades in still photos.
   const offsets=[[-7,1],[1,-3],[5,7],[-3,-7],[-5,5],[3,-5],[-1,3],[7,-1]]
@@ -313,29 +339,35 @@ export function macroLens(renderer,light,trees){
   quad.add(mesh)
   return {
     unobscured,
-    render(scene,eye,{focus,amount}){
-      renderer.getDrawingBufferSize(size)
+    render(scene,eye,{focus,amount},size){
       const still=focus<0
+      // When picking at reduced resolution, keep the expensive blur at scene
+      // size too. Reuse the photo buffer in place of the two walking buffers.
+      const scaledPick=!still&&!light.steady.value&&
+        (size.x!==renderer.domElement.width||size.y!==renderer.domElement.height)
       const time=light.time.value,delta=time-lastTime,dt=T.MathUtils.clamp(delta,0,.1)
       lastTime=time
       uniforms.exposure.value=adaptExposure(uniforms.exposure.value,eye.position.x,eye.position.z,dt)
-      if(!light.steady.value)history.reset(still)
+      if(!light.steady.value)history.reset(still||scaledPick)
       if(still){
         const p=eye.position,r=eye.rotation
         const current=[p.x,p.y.toFixed(5),p.z,r.x,r.y,eye.fov,size.x,size.y].join(',')
         if(current!==last){last=current;samples=0}
         if(samples===offsets.length){show();return}
-        album.setSize(size.x,size.y)
         const [u,v]=offsets[samples]
         eye.projectionMatrix.elements[8]+=u/(8*size.x)
         eye.projectionMatrix.elements[9]+=v/(8*size.y)
-      }else if(last){last='';samples=0;album.setSize(1,1)}
+      }else if(last){last='';samples=0}
+      if(still||scaledPick)album.setSize(size.x,size.y)
+      else if(album.width!==1||album.height!==1)album.setSize(1,1)
       target.setSize(size.x,size.y)
       atmosphere.setSize(Math.ceil(size.x*.5),Math.ceil(size.y*.5))
       uniforms.pixel.value.set(1/size.x,1/size.y)
       uniforms.focus.value=focus
       uniforms.aperture.value=Math.min(13,size.y*.013)*amount
       renderer.setRenderTarget(target);renderer.render(scene,eye)
+      // Compile the probe with a valid depth texture during the loading frame.
+      if(!warm){drawProbe();warm=true}
       uniforms.world.value=eye.matrixWorld
       uniforms.fov.value.set(1/eye.projectionMatrix.elements[0],1/eye.projectionMatrix.elements[5])
       mesh.material=fog;renderer.setRenderTarget(atmosphere);renderer.render(quad,camera)
@@ -349,17 +381,21 @@ export function macroLens(renderer,light,trees){
       mesh.material=final
       uniforms.weight.value=still?1/(samples+1):1
       final.transparent=still
-      if(still){
-        eye.updateProjectionMatrix()
+      if(still||scaledPick){
+        if(still)eye.updateProjectionMatrix()
         renderer.setRenderTarget(album)
         const prev=renderer.autoClear
-        renderer.autoClear=samples===0
+        renderer.autoClear=!still||samples===0
         renderer.render(quad,camera);renderer.autoClear=prev
-        samples++;show()
+        if(still)samples++
+        show()
       }else{
         renderer.setRenderTarget(null);renderer.render(quad,camera)
       }
     },
-    dispose(){history.dispose();walking.dispose();present.dispose();uniforms.airMap.value.dispose();check.dispose();pixel.dispose();album.dispose();copy.dispose();target.dispose();atmosphere.dispose();fog.dispose();final.dispose();plane.dispose()}
+    dispose(){
+      for(const finish of pending.values())finish(false)
+      history.dispose();walking.dispose();present.dispose();uniforms.airMap.value.dispose();check.dispose();pixel.dispose();album.dispose();copy.dispose();target.dispose();atmosphere.dispose();fog.dispose();final.dispose();plane.dispose()
+    }
   }
 }

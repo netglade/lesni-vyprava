@@ -1,5 +1,53 @@
 # Novinky v Lesní výpravě
 
+## v1.0.106
+
+- Chůze a rozhlížení po lese jsou plynulejší i v hustém porostu. Při focení a sběru hub zůstávají stromy i lesní půda v plném detailu.
+- Při míření na houbu můžeš dál plynule otáčet pohledem i jít. Hra při kontrole viditelnosti nečeká na grafickou kartu.
+- Hra se méně zadrhává při změně rozlišení i při prvním setkání se zvířaty. Houby, listí a jehličí se připravují předem podél tvé trasy.
+
+## v1.0.104
+
+- Při chůzi lesem se vzdálené jehličí na zemi a pěšiny vykreslují rychleji. Zblízka, při focení i při sběru hub zůstávají všechny detaily.
+
+## v1.0.103
+
+- Při automatických změnách rozlišení je chůze lesem plynulejší.
+
+## v1.0.102
+
+- Při chůzi a hledání hub se lesní půda vykresluje rychleji. Při focení a sběru zůstává plný detail.
+
+## v1.0.101
+
+- Při procházce se vzdálené kmeny, kořeny a větve vykreslují jednodušeji. Zblízka a na fotkách uvidíš i drobné větvičky.
+
+## v1.0.100
+
+- Při chůzi a rozhlížení lesem se vzdálené smrky a borovice vykreslují rychleji. Zblízka i při focení si zachovávají všechny detaily.
+
+## v1.0.99
+
+- Při prvním setkání s motýlem, chrobákem nebo lesní zvěří se obraz méně zadrhává.
+
+## v1.0.98
+
+- Na počítači je chůze a rozhlížení po lese plynulejší díky jednoduššímu vykreslování vzdálených stromů.
+- Při focení a sběru hub zůstávají stromy v plném detailu.
+
+## v1.0.97
+
+- Při rozhlížení po lese hra méně zatěžuje grafickou kartu. Detaily krajiny zůstávají stejné.
+
+## v1.0.96
+
+- Houby, listí a jehličí se při chůzi připravují na pozadí s předstihem podle směru pohybu a zvolené trasy.
+- Po návratu do uložené výpravy je okolí připravené už při prvním pohledu do lesa.
+
+## v1.0.95
+
+- Souběžné úpravy hry teď připravujeme odděleně, aby se rozpracované změny nemíchaly.
+
 ## v1.0.94
 
 - Poryv větru teď uslyšíš přecházet korunami stromů zleva doprava. Dozní v nižších větvích.

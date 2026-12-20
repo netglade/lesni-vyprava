@@ -352,6 +352,7 @@ ${leafLight}
 #ifdef GROUND
 ${rainReflection}
 uniform sampler2D fibreMap;
+uniform bool steady;
 #ifdef FLOOR_CONTACT
   uniform sampler2D seams;
   uniform vec2 seamCentre;
@@ -368,15 +369,16 @@ varying vec4 habitat;
 
 // Two rotated copies of the needle scan. The alpha channel represents
 // loose needles above the compacted layers and determines their overlap.
-vec4 crossedFibres(vec2 uv,vec2 gx,vec2 gy,mat2 turn,float fusion,out vec2 rake){
+vec4 crossedFibres(vec2 uv,vec2 gx,vec2 gy,mat2 turn,float fusion,float detail,out vec2 rake){
+  vec4 a=textureGrad(fibreMap,uv,gx,gy);
+  rake=vec2(0.);
+  if(detail==0.)return a;
   vec2 rotated=turn*(uv+vec2(.352,.685))*1.12;
   vec2 rx=turn*gx,ry=turn*gy;
-  vec4 a=textureGrad(fibreMap,uv,gx,gy);
   vec4 b=textureGrad(fibreMap,rotated,rx,ry);
   float pick=smoothstep(.24,.76,fusion+(a.a-b.a)*.39);
   vec2 ds=vec2(.00133,0.);
   // Only the visible layer needs its two offset height samples.
-  rake=vec2(0.);
   if(pick>.001){
     vec2 h=vec2(textureGrad(fibreMap,uv+ds.xy,gx,gy).g,textureGrad(fibreMap,uv+ds.yx,gx,gy).g);
     rake+=pick*(a.g-h);
@@ -385,7 +387,8 @@ vec4 crossedFibres(vec2 uv,vec2 gx,vec2 gy,mat2 turn,float fusion,out vec2 rake)
     vec2 h=vec2(textureGrad(fibreMap,rotated+ds.xy,rx,ry).g,textureGrad(fibreMap,rotated+ds.yx,rx,ry).g);
     rake+=(1.-pick)*((b.g-h)*turn);
   }
-  return mix(b,a,pick);
+  rake*=detail;
+  return mix(a,mix(b,a,pick),detail);
 }
 #endif
 #ifdef WOOD
@@ -427,8 +430,9 @@ void main(){
     vec2 pineUV=(soil-warp)*.484+vec2(.23,.52);
     vec2 fx=dFdx(firUV)*.81,fy=dFdy(firUV)*.81;
     vec2 px=dFdx(pineUV)*.86,py=dFdy(pineUV)*.86;
-    vec3 firNeedles=textureGrad(needles,firUV,fx,fy).rgb;
-    vec3 pineNeedles=textureGrad(needles,pineUV,px,py).rgb;
+    vec3 firNeedles=vec3(0.),pineNeedles=vec3(0.);
+    if(pine<1.)firNeedles=textureGrad(needles,firUV,fx,fy).rgb;
+    if(pine>0.)pineNeedles=textureGrad(needles,pineUV,px,py).rgb;
     vec3 fresh=mix(firNeedles,pineNeedles,pine);
     float tufts=noise2(q*.76)*.52+tex.y*.43+noise2(q*3.8)*.16+green.g*.18;
     float mossFactor=smoothstep(.43,.75,tufts+.12*dell)*(1.-.92*meadow);
@@ -480,7 +484,8 @@ void main(){
     // Unbias the scanned tangent normals. The relief of the older floor
     // remains underneath the needles, even on the unlit side of a trunk.
     vec2 fineN=textureGrad(needlesN,firUV,fx,fy).xy*2.-1.1;
-    vec2 longN=textureGrad(needlesN,pineUV,px,py).xy*2.-1.1;
+    vec2 longN=vec2(0.);
+    if(pine>0.)longN=textureGrad(needlesN,pineUV,px,py).xy*2.-1.1;
     vec2 baseN=texture2D(groundN,bedUV).xy*2.-1.;
     vec2 duffN=mix(fineN*turn,longN,pine)*(1.08-.55*wornThrough)+baseN*(.26+.63*wornThrough);
     float relief=dot(duffN,vec2(-.49,.77));
@@ -513,17 +518,20 @@ void main(){
     vec2 ux=vec2(u.x,-u.y),uy=vec2(v.x,-v.y);
     float bed=settled,bedMoss=0.;
     if(settled>.001){
+      // Beyond the mushroom shadows, fade out the second needle layer and
+      // its fine relief. Keep the same world-space scan under the transition.
+      float detail=steady?1.-smoothstep(6.5,9.,distance(q,cameraPosition.xz)):1.;
       // A varying UV scale would stretch distant materials into stripes
       // between species. Crossfade two stationary, metric fields instead.
       float fusion=smoothstep(.35,.66,.58*trough+.42*grain);
       vec4 mat=vec4(0.);
       vec2 rake=vec2(0.);
       if(pine<.999){
-        mat=crossedFibres(soil*.911+streak,(ux*.911+sx)*.74,(uy*.911+sy)*.74,turn,fusion,rake);
+        mat=crossedFibres(soil*.911+streak,(ux*.911+sx)*.74,(uy*.911+sy)*.74,turn,fusion,detail,rake);
       }
       if(pine>.001){
         vec2 pineRake;
-        vec4 longMat=crossedFibres(soil*.476+streak,(ux*.476+sx)*.74,(uy*.476+sy)*.74,turn,fusion,pineRake);
+        vec4 longMat=crossedFibres(soil*.476+streak,(ux*.476+sx)*.74,(uy*.476+sy)*.74,turn,fusion,detail,pineRake);
         float k=clamp(pine+(longMat.a-mat.a)*pine*(1.-pine),0.,1.);
         mat=mix(mat,longMat,k);
         rake=mix(rake,pineRake,k);
@@ -576,23 +584,29 @@ void main(){
     leafLayer*=1.-meadow;
     autumnLeaves*=1.-meadow;
     vec2 road=soil*.585+vec2(.009,-.017)*noise2(q*1.48);
+    // Keep implicit gradients for both trail maps, even at the verge.
+    // Only the gravel atlas uses the explicit soil gradients from above.
     vec3 dirt=texture2D(trail,road).rgb;
-    float scuff=smoothstep(.29,.7,.49*trough+.31*grain+.2*clods);
-    dirt=mix(dirt*vec3(1.71,1.56,1.39),rich*vec3(1.06,.96,.85),.16+.31*shoulder);
-    vec3 gravel=textureGrad(surface,fract(soil*.62)*.484+vec2(.508,.008),dFdx(soil)*.30008,dFdy(soil)*.30008).rgb;
-    float stones=(.14+.52*scuff+.12*grain)*(1.-.59*shoulder);
-    dirt=mix(dirt,gravel*vec3(1.05,1.,.96),stones);
-    dirt*=.93+.18*grain-.15*shoulder;
-    // Fine silt gathers in the same hollows that lower the mesh. The
-    // grains at their ragged rims stay rough even on saturated ground.
+    vec2 trailNormal=texture2D(trailN,road).xy*2.-1.;
     float silt=tread.y+.23*(grain-.5)+.19*(clods-.5)+.17*(fleck-.5);
     float mud=path*smoothstep(.26,.76,silt);
-    vec3 loam=mix(dirt*vec3(.71,.63,.54),rich*vec3(.91,.78,.69),.42);
-    loam*=.82+.24*fleck+.13*grain;
-    dirt=mix(dirt,loam,mud);
     float swept=smoothstep(.26,.64,.48*clods+.32*gust+.2*fleck);
     vec3 scraps=mix(fall*vec3(1.08,.94,.79),duff,bed*.85);
-    dirt=mix(dirt,scraps,shoulder*(.22+.6*swept));
+    vec2 bump=mix(baseN,duffN,.1+.11*dry+.79*bed);
+    if(path>0.){
+      float scuff=smoothstep(.29,.7,.49*trough+.31*grain+.2*clods);
+      dirt=mix(dirt*vec3(1.71,1.56,1.39),rich*vec3(1.06,.96,.85),.16+.31*shoulder);
+      vec3 gravel=textureGrad(surface,fract(soil*.62)*.484+vec2(.508,.008),ux*.30008,uy*.30008).rgb;
+      float stones=(.14+.52*scuff+.12*grain)*(1.-.59*shoulder);
+      dirt=mix(dirt,gravel*vec3(1.05,1.,.96),stones);
+      dirt*=.93+.18*grain-.15*shoulder;
+      vec3 loam=mix(dirt*vec3(.71,.63,.54),rich*vec3(.91,.78,.69),.42);
+      loam*=.82+.24*fleck+.13*grain;
+      dirt=mix(dirt,loam,mud);
+      dirt=mix(dirt,scraps,shoulder*(.22+.6*swept));
+      bump=mix(bump,trailNormal,path*.89);
+    }
+    // Scraps extend beyond the worn core, even where path is already zero.
     c=mix(c,scraps,shoulder*(1.-smoothstep(.52,.86,edge))*swept*(.42+.26*autumn));
     // Compute both finishes from the same soil. Do not warm the needles twice.
     vec3 august=c;
@@ -633,8 +647,6 @@ void main(){
       c=mix(c,green*vec3(.78,.89,.73),soft*.64);
       c*=1.-contact*vec3(.32,.33,.34);
     #endif
-    vec2 bump=mix(baseN,duffN,.1+.11*dry+.79*bed);
-    bump=mix(bump,texture2D(trailN,road).xy*2.-1.,path*.89);
     bump*=1.-mud*(.48+.38*smoothstep(.58,.93,silt));
     norm=normalize(norm+vec3(bump.x,0.,-bump.y)*1.31);
     float sun=sunAt(wp,normalize(N));

@@ -368,6 +368,7 @@ export function growRoots(t,wood,flutes,rings,uv,shade,bark,site){
     }
     const first=wood.pos.length/3,branch=shoulderPatch(t,rows,az,f,site,habit)
     pushRib(wood,rows,f.normals,tex,bark,shade,site,rng,wet,branch,exposed)
+    wood.distant?.root(first,steps,parts)
     if(arch)underside(wood,rows,first,bark)
     if(branch)pushShoulder(wood,branch,bark,shade,wet)
   }

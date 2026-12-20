@@ -743,18 +743,22 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
   const root=group(scene),models=new Map(),moving=new Map()
   root.name='Lesní zvěř'
   let nextDown=true
+  function modelFor(name){
+    if(!models.has(name)){
+      const coat=surface(uniforms)
+      const model=animalModel(root,coat,name,clip((world.month-8)/3))
+      model.root.name=name;model.root.visible=false
+      models.set(name,{model,coat})
+    }
+    return models.get(name)
+  }
   function show(kind,p,time,rnd){
     const crossingPath=crossing(world,obstacles,p,kind,rnd,nextDown)
     if(!crossingPath)return 0
     const {path,route,climb}=crossingPath
     if(climb)nextDown=!climb.down
     const name=kind==='bird'?(rnd()<.58?'jay':'blackbird'):kind
-    if(!models.has(name)){
-      const coat=surface(uniforms)
-      const model=animalModel(root,coat,name,clip((world.month-8)/3))
-      model.root.name=name;models.set(name,{model,coat})
-    }
-    const {model,coat}=models.get(name)
+    const {model,coat}=modelFor(name)
     model.root.visible=true;coat.uniforms.visibility.value=0
     const speed=mix(...crossings[kind].speed,rnd())
     const run=path.length/speed
@@ -770,6 +774,10 @@ export function wildlife(scene,world,uniforms,obstacles=[],rand=random((world.se
     return encounter/pace
   }
   return {
+    prepare(){
+      for(const name of ['deer','hare','squirrel','jay','blackbird'])modelFor(name)
+      return root
+    },
     move(player,time,paused=false){
       const dt=last?time-last.time:0
       const walking=last&&(player.x-last.x)**2+(player.z-last.z)**2>1e-10

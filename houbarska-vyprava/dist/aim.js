@@ -31,20 +31,42 @@ export function sight(items,camera,clear){
     }
     return best
   }
+  function candidate(x,y,range){
+    if(Math.abs(x)>1||Math.abs(y)>1)return null
+    nearby.length=0
+    for(const item of items){
+      const {model,root,f}=item
+      if(!model||!root.visible||!model.visible||f.taken)continue
+      if((f.x-camera.position.x)**2+(f.z-camera.position.z)**2<=range**2)nearby.push(item)
+    }
+    // A direct hit always wins over a neighbour's expanded outline.
+    return trace(x,y,false)??trace(x,y,true)
+  }
+  // Keep the last confirmed state only while pointing at this same find.
+  // An old query can finish after we have moved on to another mushroom.
+  let tracking=null
   return {
-    at(x=0,y=0,range=reach){
-      if(Math.abs(x)>1||Math.abs(y)>1)return null
-      nearby.length=0
-      for(const item of items){
-        const {model,root,f}=item
-        if(!model||!root.visible||!model.visible||f.taken)continue
-        if((f.x-camera.position.x)**2+(f.z-camera.position.z)**2<=range**2)nearby.push(item)
+    hover(){
+      const f=candidate(0,0,reach)
+      if(!f){tracking=null;return null}
+      if(tracking?.f!==f)tracking={f,visible:false,pending:false,time:-Infinity}
+      const h=tracking
+      if(!h.pending){
+        const d=-point.applyMatrix4(camera.matrixWorldInverse).z,now=performance.now()
+        if(now-h.time>=120||h.x!==probe.x||h.y!==probe.y||Math.abs(h.d-d)>.00001){
+          h.pending=true;h.x=probe.x;h.y=probe.y;h.d=d;h.time=now
+          clear(h.x*.5+.5,h.y*.5+.5,d,'hover').then(visible=>{
+            h.visible=visible;h.pending=false
+          })
+        }
       }
-      // A direct hit always wins over a neighbour's expanded outline.
-      const best=trace(x,y,false)??trace(x,y,true)
-      if(!best)return null
+      return h.visible?f:null
+    },
+    async at(x=0,y=0,range=reach,channel='center'){
+      const f=candidate(x,y,range)
+      if(!f)return null
       const d=-point.applyMatrix4(camera.matrixWorldInverse).z
-      return clear(probe.x*.5+.5,probe.y*.5+.5,d)?best:null
+      return await clear(probe.x*.5+.5,probe.y*.5+.5,d,channel)&&!f.taken?f:null
     },
     // The top ring of the stem is inside the cap, even on an asymmetric
     // specimen. Guide the optional auto-walk towards this actual 3D point.
