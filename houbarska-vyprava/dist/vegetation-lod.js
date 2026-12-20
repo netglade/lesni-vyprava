@@ -8,9 +8,14 @@ export const lodCoverage=`
     return steady?1.-.86*max(4.*fade.x*(1.-fade.x),fade.y):1.;
   }
 `
-export const lodMask=lodCoverage+`
+export const screenRank=`
+  float screenRank(){
+    return fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  }
+`
+export const lodMask=lodCoverage+screenRank+`
   float maskLOD(vec2 fade){
-    float rank=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    float rank=screenRank();
     if((rank<fade.x)!=(LOW_DETAIL==1)||rank<fade.y)discard;
     return transitionCoverage(fade);
   }

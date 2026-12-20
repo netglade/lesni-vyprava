@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.112
+
+- Vzdálené stromy při chůzi méně problikávají. Větvičky smrků a borovic se při přibližování a vzdalování mění postupně.
+
 ## v1.0.111
 
 - Novinky z více úprav najdeš pohromadě v jednom vydání s odkazem na hru na webu.
