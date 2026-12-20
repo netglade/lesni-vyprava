@@ -841,6 +841,7 @@ function sculpt(id, variant, condition, part='whole', {cover,site}={}) {
   });
   const upperHole = pierce ? bore(S,opening,0) : null;
   const capCount = S.i.length;
+  const capVertices = S.p.length/3;
 
   S.strip(segments, slug ? 24 : 18, (u,t) => {
     const a = u*TAU, r = lower(t).x;
@@ -1138,6 +1139,7 @@ function sculpt(id, variant, condition, part='whole', {cover,site}={}) {
   section(false);
   for (let j=1; j<S.p.length; j+=3) S.p[j]*=tall;
   const geo = S.finish();
+  geo.userData.capVertices=capVertices;
   geo.userData.stipe=[firstStipe,lastStipe];
   geo.userData.stipeHeight=stemTop*tall*.001;
   const mat = material(mold ? .93 : rough);

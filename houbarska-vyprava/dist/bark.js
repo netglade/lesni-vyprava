@@ -145,15 +145,14 @@ vec3 treeColour(vec3 norm,float ao){
   vec3 triplanar=N*N;
   triplanar*=triplanar;
   triplanar/=max(dot(triplanar,vec3(1.)),.00001);
-  vec3 mineral=wp*1.126;
-  vec3 baseWood=texture2D(bark,mineral.zy).rgb*triplanar.x
-               +texture2D(bark,mineral.xz).rgb*triplanar.y
-               +texture2D(bark,mineral.xy).rgb*triplanar.z;
-  c=mix(c,c*.26+baseWood*mix(vec3(.771,.707,.65),vec3(.737,.78,.797),beech),rootTurn);
   if(rootTurn>.001){
-    // Use real-scale relief on the sides as well as on the crest. Project
-    // the perturbation into the local tangent plane to preserve the ridge.
-    vec3 gx3=dpX*1.126,gy3=dpY*1.126;
+    // Sample both root maps only at the foot. Explicit gradients keep
+    // their mip levels matched where the trunk meets the root.
+    vec3 mineral=wp*1.126,gx3=dpX*1.126,gy3=dpY*1.126;
+    vec3 baseWood=textureGrad(bark,mineral.zy,gx3.zy,gy3.zy).rgb*triplanar.x
+                 +textureGrad(bark,mineral.xz,gx3.xz,gy3.xz).rgb*triplanar.y
+                 +textureGrad(bark,mineral.xy,gx3.xy,gy3.xy).rgb*triplanar.z;
+    c=mix(c,c*.26+baseWood*mix(vec3(.771,.707,.65),vec3(.737,.78,.797),beech),rootTurn);
     vec2 sideX=textureGrad(barkN,mineral.zy,gx3.zy,gy3.zy).xy*2.-1.;
     vec2 topY=textureGrad(barkN,mineral.xz,gx3.xz,gy3.xz).xy*2.-1.;
     vec2 sideZ=textureGrad(barkN,mineral.xy,gx3.xy,gy3.xy).xy*2.-1.;
@@ -163,16 +162,19 @@ vec3 treeColour(vec3 norm,float ao){
   float damp=foot.y;
   float abrasion=smoothstep(.58,.8,norm.y)*rootTurn*(1.-damp*.65);
   c=mix(c,vec3(.475,.389,.286)*(.53+.81*ragged),abrasion*.43);
-  vec3 patchPos=wp*1.43;
-  vec3 mossColor=texture2D(moss,patchPos.zy).rgb*triplanar.x
-                +texture2D(moss,patchPos.xz).rgb*triplanar.y
-                +texture2D(moss,patchPos.xy).rgb*triplanar.z;
   float wisp=noise2(sideGrain*12.+.21*scale);
-  float fleck=.47*ragged+.21*scale+.23*wisp+.09*mossColor.g;
-  float mossy=smoothstep(.607,.954,damp*.56+fleck*.81+.079*norm.y)*smoothstep(.085,.37,damp);
+  float mossy=0.;
   c=mix(c,c*vec3(.74,.805,.57),damp*.65);
-  vec3 cushion=(mossColor*vec3(.94,1.01,.82)+vec3(.072,.086,.029))*(.77+.39*scale+.14*wisp);
-  c=mix(c,cushion,mossy*.95);
+  if(damp>.085){
+    vec3 patchPos=wp*1.43,gx3=dpX*1.43,gy3=dpY*1.43;
+    vec3 mossColor=textureGrad(moss,patchPos.zy,gx3.zy,gy3.zy).rgb*triplanar.x
+                  +textureGrad(moss,patchPos.xz,gx3.xz,gy3.xz).rgb*triplanar.y
+                  +textureGrad(moss,patchPos.xy,gx3.xy,gy3.xy).rgb*triplanar.z;
+    float fleck=.47*ragged+.21*scale+.23*wisp+.09*mossColor.g;
+    mossy=smoothstep(.607,.954,damp*.56+fleck*.81+.079*norm.y)*smoothstep(.085,.37,damp);
+    vec3 cushion=(mossColor*vec3(.94,1.01,.82)+vec3(.072,.086,.029))*(.77+.39*scale+.14*wisp);
+    c=mix(c,cushion,mossy*.95);
+  }
   float dust=smoothstep(.674,.799,ragged*.28+scale*.47+wisp*.25);
   c=mix(c,vec3(.674,.704,.615),dust*(.24+.32*beech)*(1.-birch)*age);
   norm=normalize(mix(norm,normalize(N),mossy*.66));
@@ -180,10 +182,13 @@ vec3 treeColour(vec3 norm,float ao){
     // The root and stem vertices already carry local humidity, exposure
     // and height falloff. Runoff follows the grain, across the UV seam.
     float runoff=noise2(wp.xz*9.+vec2(.73,-.51)*wp.y+bend*.39);
-    float wet=smoothstep(.12,.59,damp+.29*(runoff-.5)+.19*(ragged-.5))*(1.-limb);
-    float film=wet*(1.-.94*mossy)*(1.-.74*crust)*(1.-.65*dust);
-    float roughness=mix(.81,.51-.16*beech,film);
-    c*=1.-wet*(.21+.11*runoff-.13*mossy)*vec3(1.05,1.,.92);
+    float channels=.58*runoff+.24*wisp+.18*ragged;
+    float wet=smoothstep(.19,.62,damp+.46*(channels-.5))*(1.-limb);
+    float footSoak=smoothstep(.39,.89,damp+.36*(channels-.5))*(1.-limb);
+    float film=wet*smoothstep(.23,.71,channels+.17*footSoak);
+    film*=(1.-.94*mossy)*(1.-.74*crust)*(1.-.65*dust);
+    float roughness=mix(.83,.42-.09*beech,film);
+    c*=1.-(wet*(.15+.09*runoff)+.22*footSoak)*(1.-.66*mossy)*vec3(1.05,1.,.92);
   #endif
   #ifdef WAYMARKS
     for(int i=0;i<WAYMARKS;i++)c=trailPaint(c,marks[i],scale,bump);
@@ -193,7 +198,10 @@ vec3 treeColour(vec3 norm,float ao){
   c=lambert(c,norm,sun,occlusion,.04);
   c*=.93+.14*norm.y+.105*(scale-.5);
   #ifndef MODEL_STUDIO
-    c+=film*rainReflection(norm,eye,roughness,sun,occlusion);
+    vec3 smoothBark=normalize(mix(norm,normalize(N),.29*film));
+    c+=film*rainReflection(smoothBark,eye,roughness,sun,occlusion);
+    float flank=smoothstep(.04,.31,ndv)*(1.-.76*ndv);
+    c+=film*flank*occlusion*vec3(.037,.045,.054);
   #endif
   return c;
 }

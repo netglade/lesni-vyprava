@@ -1,5 +1,11 @@
 # Novinky v Lesní výpravě
 
+## v1.0.70
+
+- Když se skloníš k vlhké houbě, uvidíš na klobouku jemný odraz oblohy.
+- U pat stromů a na padlých kmenech snáz rozeznáš nasáklou kůru od suchého dřeva.
+- V mokrých prohlubních na pěšině jsou odlesky hladší a při chůzi méně blikají.
+
 ## v1.0.69
 
 - Mladé listnáče mají lehce zakřivený kmínek, nepravidelně rozložené větve a drobné listy na vrcholku.
