@@ -261,7 +261,7 @@ function render(dt){
     if(route&&dt>0&&Math.hypot(x-player.x,z-player.z)<.001){
       if((route.stuck+=dt)>.4){route=null;tell('V cestě je překážka. Zkus ji obejít.')}
     }else if(route)route.stuck=0
-    view.walk(player,Math.hypot(x-player.x,z-player.z))
+    view.walk(player,player.x-x,player.z-z,dt)
   }
   player.y+=(view.ground(player.x,player.z)+(duck?.55:1.32)-player.y)*Math.min(1,dt*12)
   clock+=dt

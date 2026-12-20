@@ -29,7 +29,7 @@ import {sight} from './aim.js'
 import {thumbPad,thumbJoint} from './mushrooms.js'
 import {handData} from './glove.js'
 import {thicket,thicketSeeds} from './thicket.js'
-import {regrowth} from './regrowth.js'
+import {coniferRadius,regrowth} from './regrowth.js'
 import {direction,sunlight} from './sunlight.js'
 import {scans,planLandscape,mountLandscape,barkScans} from './details.js'
 import {placeFinds,understory} from './foraging.js'
@@ -259,12 +259,12 @@ export function sapling(chunk,x,z,h,bearing,rnd,shade){
   shade.shadow(x,z,scale*1.41,.63)
   // Both species consume four draws per branch from the shared understory
   // stream. Extra shoots between whorls must not move any neighbouring trees.
+  const radius=coniferRadius(x,z,h,pine)
   if(pine){
-    const spread=.94+.2*sin(x*2+z)
     for(let i=0;i<branches;i++){
       const heading=rnd(),extent=rnd(),slope=rnd(),u=i/branches
       const az=bearing+(i*2.39+.38*heading)
-      const l=scale*spread*(.64+.66*extent)*(1-u*.81)*(.94+.14*sin(u*25+bearing))
+      const l=radius*(.64+.66*extent)*(1-u*.81)*(.94+.14*sin(u*25+bearing))
       const rise=l*(u*.69-.12-slope*.28)
       const py=y+h*(.12+.85*u+.012*sin(25*u+az))
       const tint=.92+u*.36+rnd()*.22
@@ -277,7 +277,6 @@ export function sapling(chunk,x,z,h,bearing,rnd,shade){
   // lives at the foot of the crown so the tip narrows towards one bud.
   const warm=.89+.16*cos(x+z*2)
   const layers=Math.max(5,Math.round(branches/6.1))
-  const radius=Math.min(.39*h,.215+h*.28)*(.97+.095*sin(x*2+z))
   const top=.924-.008*cos(bearing),whorl=5
   const at=v=>stem((v*h+.04)/(h+.04))
   const tint=k=>[k*.85*warm,k*.95,k*.92/warm]
@@ -570,10 +569,15 @@ export async function makeForest(canvas,baseWorld,origin=start){
   await stream.ready
   const filterGround=groundFiltering(renderer,uniforms)
   const selector=sight(fruit.items,camera,lens.unobscured)
-  const step=footsteps(world,fronds),brush=saplingBrush(plan.saplings)
+  const step=footsteps(world,fronds),brush=saplingBrush(plan)
   return {
     world,obstacles:objects.obstacles,
-    walk(player,moved){step(player,moved);brush(player,moved)},
+    walk(player,dx,dz,dt){
+      const moved=Math.hypot(dx,dz)
+      if(!moved||dt<=0)return
+      step(player,moved)
+      brush(player,dx/moved,dz/moved,moved/dt)
+    },
     ground(x,z){soil.move({x,z});return soil.height(x,z)},
     beginPick(f,player){objects.closeTo(player,f);shadows.on(f);harvest=picking(gear,fruit.items[f.index],f,player,soil.height,barriers)},
     endPick(){if(harvest){objects.closeTo(camera.position);harvest.end();

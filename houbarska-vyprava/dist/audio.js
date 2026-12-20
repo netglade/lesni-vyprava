@@ -102,8 +102,10 @@ const clips={
   blackbird:{near:8.623},
   jay:{near:10.791}
 }
+export const leafBrushes=['sapling-a','sapling','sapling-c','sapling-d']
+export const needleBrushes=['spruce-a','spruce-b','spruce-c','spruce-d']
 const recordings=['step-path','step-leaves','step-needles','step-moss','step-mud',
-  'twig-a','twig-b','brush','sapling','harvest','midges','wind']
+  'twig-a','twig-b','brush',...leafBrushes,...needleBrushes,'harvest','midges','wind']
 const buffers=new Map()
 async function loadClip(name){
   if(buffers.has(name))return
@@ -119,7 +121,7 @@ async function loadClip(name){
 
 // Stereo recordings already include the master level. Play only the requested
 // part, with short ramps at edit points and on interruption by a menu or mute.
-export function playRecording(name,{offset=0,duration,rate=1,spatial=false,balance=0}={}){
+export function playRecording(name,{offset=0,duration,rate=1,spatial=false,balance=0,gain=1}={}){
   if(!master||!isPlaying())return
   const buffer=buffers.get(name)
   if(!buffer){loadClip(name);return}
@@ -135,7 +137,7 @@ export function playRecording(name,{offset=0,duration,rate=1,spatial=false,balan
   }
   else volume.connect(master)
   volume.gain.value=0
-  if(!spatial)volume.gain.setTargetAtTime(1/masterLevel,t,.003)
+  if(!spatial)volume.gain.setTargetAtTime(gain/masterLevel,t,.003)
   function stop(){
     if(!voices.delete(stop))return
     const now=ctx.currentTime

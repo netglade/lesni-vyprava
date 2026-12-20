@@ -6,6 +6,7 @@ import {elevation,generate,start} from '../dist/ecology.js'
 import {forestAmbience,harvestVoice,quietForest,setWind,sound,swarmVoice,wildlifeVoice} from '../dist/audio.js'
 import {gustAt} from '../dist/wind.js'
 import {footsteps,footing,saplingBrush} from '../dist/footsteps.js'
+import {coniferRadius} from '../dist/regrowth.js'
 import {forestEvents} from '../dist/forest-sounds.js'
 import {wildlife} from '../dist/wildlife.js'
 
@@ -245,31 +246,79 @@ test('Došlapy odpovídají ušlé vzdálenosti, povrchu i kontaktu s podrostem'
 })
 
 test('Listnáč zašustí jen jednou při průchodu a na straně dotyku',()=>{
-  const pass=saplingBrush([{x:0,z:0,s:1}])
+  const brush=saplingBrush({saplings:[{x:0,z:0,s:1}],conifers:[]})
+  const pass=(player,speed=2.56)=>brush(player,0,-1,speed)
   const left={x:.31,z:.49,yaw:0},edge={...left,z:.68},outside={...left,z:.92}
-  pass({...left,photo:true},.1)
+  pass({...left,photo:true})
   pass(left,0)
-  pass(edge,.1)
+  pass(edge)
   assert.equal(ctx.played.length,0)
-  pass(left,.1)
+  pass(left)
   assert.equal(latest().buffer.path,'./art/sapling.mp3')
   assert.ok(Math.abs(latest().next.gain.value*.55-1)<1e-6)
   assert.equal(latest().next.next.pan,undefined)
-  pass(edge,.1)
-  pass(left,.1)
+  pass(edge)
+  pass(left)
   assert.equal(ctx.played.length,1)
-  pass(outside,.1)
-  pass({...left,yaw:Math.PI},.1)
+  pass(outside)
+  pass({...left,yaw:Math.PI})
   assert.equal(ctx.played.length,2)
   assert.ok(latest().next.next.pan.value>.7)
   quietForest()
   assert.ok(ctx.played.every(p=>p.stopped))
-  pass(outside,.1)
+  pass(outside)
   sound(false)
-  pass(left,.1)
+  pass(left)
   sound(true)
-  pass(left,.1)
+  pass(left)
   assert.equal(ctx.played.length,2)
+})
+
+test('Síla otření závisí na výšce i hloubce průchodu, i při chůzi bokem',()=>{
+  for(const needles of [false,true]){
+    const names=needles?['spruce-a','spruce-b','spruce-c','spruce-d']:['sapling-a','sapling','sapling-c','sapling-d']
+    function cross(s,edge,speed=2.56){
+      const tree={x:0,z:0,s},r=needles?.20+.90*coniferRadius(0,0,s):.29+.39*s
+      const brush=saplingBrush({saplings:needles?[]:[tree],conifers:needles?[tree]:[]})
+      const before=ctx.played.length
+      for(let x=-2;x<=2;x+=speed/60)brush({x,z:r*edge,yaw:Math.PI/2},1,0,speed)
+      const hits=ctx.played.slice(before)
+      assert.equal(hits.length,edge>=1?0:1)
+      return hits[0]
+    }
+    cross(3,1.02)
+    for(const [i,edge] of [.87,.63,.36,.1].entries()){
+      const hit=cross(3,edge)
+      assert.equal(hit.buffer.path,'./art/'+names[i]+'.mp3')
+      assert.ok(hit.offset>=0&&hit.offset<.3)
+      if(i===0){
+        assert.ok(hit.next.gain.value*.55<.9)
+        if(needles)assert.ok(hit.next.next.pan.value<-.7)
+      }
+    }
+    // At the same relative depth a seedling gives way more quietly.
+    for(const speed of [1.38,4.6]){
+      assert.equal(cross(.52,.1,speed).buffer.path,'./art/'+names[1]+'.mp3')
+      assert.equal(cross(3,.1,speed).buffer.path,'./art/'+names[3]+'.mp3')
+    }
+  }
+})
+
+test('Když se běžec na okraji koruny stočí stranou, jen zavadí o listy',()=>{
+  const brush=saplingBrush({saplings:[{x:0,z:0,s:1.86}],conifers:[]})
+  brush({x:0,z:.99,yaw:0},0,-1,4.6)
+  assert.equal(ctx.played.length,0)
+  brush({x:.07,z:.99,yaw:0},1,0,4.6)
+  assert.equal(latest().buffer.path,'./art/sapling-a.mp3')
+})
+
+test('Dvě překrývající se koruny se ozvou každá jednou a při návratu znovu',()=>{
+  const brush=saplingBrush({saplings:[{x:0,z:0,s:1.4}],conifers:[{x:.08,z:-1,s:1.8}]})
+  for(const sign of [-1,1]){
+    for(let i=0;i<=100;i++)brush({x:.3,z:-.5+sign*(i-50)*.05,yaw:0},0,sign,2.56)
+  }
+  assert.deepEqual(ctx.played.map(p=>p.buffer.path.split('/').pop().split(/[-.]/)[0]),
+    ['sapling','spruce','spruce','sapling'])
 })
 
 test('Větvičky praskají po 30–80 došlapech a pak po 70–190 krocích v listí nebo jehličí',()=>{

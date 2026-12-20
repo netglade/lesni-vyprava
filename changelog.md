@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.115
+
+- Listnáče i jehličnany mají po čtyřech zvucích. Záleží na velikosti stromku a na tom, jak blízko projdeš kolem kmínku.
+
 ## v1.0.114
 
 - Když zavadíš o mladý listnáč, uslyšíš, jak se ti listy otřou o rukáv.
