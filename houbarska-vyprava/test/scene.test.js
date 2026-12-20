@@ -149,6 +149,24 @@ test('Na suchém podkladu nepřibude kolem houby mech, na vlhkém se trsy obnov�
   detail.dispose()
 })
 
+test('Mladý listnáč si v dálce zachová nasazení a špičky listů včetně vrcholového výhonu',()=>{
+  function endpoints(geo){
+    const {position,uv}=geo.attributes,points=[]
+    for(let i=0;i<uv.count;i++){
+      const u=uv.getX(i)
+      if((u===0||u===1)&&uv.getY(i)===0)points.push([u,position.getX(i),position.getY(i),position.getZ(i)])
+    }
+    return points
+  }
+  for(const seed of [2093,329400,53132]){
+    const near=shoots('sapling',seed),far=shoots('sapling',seed,true)
+    const points=endpoints(near)
+    assert.ok(points.some(([u,,y])=>u===0&&y>1.35))
+    assert.deepEqual(endpoints(far),points)
+    assert.ok(far.index.count<near.index.count/5)
+  }
+})
+
 test('Stromek přechází do dálky a zpět se stejnou polohou, velikostí a barvou',()=>{
   const scene=new Scene(),scrub=thicket(scene,generate(123,10),{shadow(){}},{})
   scrub.move({x:0,z:25,yaw:0})

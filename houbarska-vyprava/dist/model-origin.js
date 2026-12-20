@@ -53,7 +53,7 @@ const terrain={
 
 const studies={
   bilberry:['Keřík s pěti výhony.','Mění se výška keříku, délka a směr výhonů i velikost, sklon a odstín listů.'],
-  sapling:['Stromek se šestnácti větvemi.','Mění se výška a náklon kmínku, délka a směr větví i velikost, sklon a barva listů.'],
+  sapling:['Stromek s mírně zakřiveným kmínkem a drobnými listy na vrcholu.','Mění se ohyb kmínku, počet a směr hlavních větví i velikost, sklon a barva listů. Mezi větvemi vyrůstají kratší výhony.'],
   tuft:['Trs z 34 stébel.','Mění se výška trsu, rozmístění, délka, šířka a ohyb stébel i podíl suchých stébel.'],
   blades:['Trs ze šesti stébel.','Klíč vybere nové místo na svahu. Mění se velikost, natočení a jas trsu i délka, šířka a směr stébel.'],
   sedge:['Trs z jednotlivých listů.','Mění se počet listů (8–16), jejich délka, šířka, směr, sklon, zkroucení a barva.'],

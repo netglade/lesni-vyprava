@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.69
+
+- Mladé listnáče mají lehce zakřivený kmínek, nepravidelně rozložené větve a drobné listy na vrcholku.
+- V ostrůvcích borůvčí teď roste téměř dvakrát tolik keříků. Pěšiny i prostor kolem hub zůstávají volné.
+
 ## v1.0.68
 
 - V podřepu lépe uvidíš vystouplé polštáře mechu a mělké prohlubně mezi kořeny.

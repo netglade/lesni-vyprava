@@ -53,6 +53,21 @@ test('Porosty nechávají místo cestám, nálezům, padlým kmenům i mravenců
   }
 })
 
+test('Borůvčí se zahustí uvnitř ostrůvků a výběžky nezakládají další generaci',()=>{
+  const {plan,detail}=prepare(generate(661,9,2))
+  // This expedition had 9,094 bushes before adding the short runners.
+  const bushes=plan.bilberries,original=9094
+  assert.ok(bushes.length>1.9*original&&bushes.length<=2*original)
+  const patches=footprints(),stems=footprints()
+  for(const [i,{x,z,s}] of bushes.entries()){
+    if(i<original)patches.add(x,z,.32*s)
+    else assert.ok(patches.near(x,z,0))
+    assert.ok(!stems.near(x,z,.066*s))
+    stems.add(x,z,.066*s)
+  }
+  detail.dispose()
+})
+
 test('Kapradiny, borůvčí a stromky používají polohy z jednoho plánu bez zásahu do výpravy',()=>{
   const world=generate(661,9,2),before=structuredClone(world)
   const {scene,detail,plan,shade,seeds}=prepare(world)

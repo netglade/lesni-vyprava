@@ -11,6 +11,82 @@ const at=(p,a,r,h)=>[p[0]+r*cos(a),p[1]+h,p[2]+r*sin(a)]
 const lerp=(p,q,t)=>p.map((x,i)=>x+t*(q[i]-x))
 const scale=(c,k)=>c.map(x=>x*k)
 
+function youngBroadleaf(rnd,twig,leaf){
+  const az=TAU*rnd(),sign=rnd()<.5?-1:1,lean=.115+.212*rnd()
+  const foot=[0,-.022,0],stem=[foot],height=1.38,offset=.149+.101*rnd()
+  // The topmost growth turns upward after reaching into a gap.
+  const segments=7,radius=k=>.0023+.014*(1-k/segments)**1.37
+  for(let i=1;i<=segments;i++){
+    const t=i/segments,bend=.054*sin(5*t)*sign
+    const p=at(foot,az,lean*t**1.4,height*t)
+    const q=at(p,az+PI*.5,bend+.026*(rnd()-.5),0)
+    twig(stem[i-1],q,radius(i-1),radius(i))
+    stem.push(q)
+  }
+  // Attach each fork to a segment of the bent stem.
+  function onStem(t){
+    const k=Math.min(segments-1,floor(segments*t))
+    return lerp(stem[k],stem[k+1],segments*t-k)
+  }
+  function leafSpray(base,tip,a,count,light,length,pitch){
+    const hand=rnd()<.5?1:-1
+    for(let j=0;j<count;j++){
+      const t=.08+.905*(j+.21*rnd())/(count-.71)
+      const node=lerp(base,tip,t)
+      const side=j%2?hand:-hand
+      const d=a+side*(1.25-.41*t+(rnd()-.5)*.51)
+      const len=length*(.77+.39*rnd())*(.78+.25*sin(PI*t))
+      const c=scale(rnd()<.022?[.478,.323,.105]:[.246+.078*t,.402+.051*t,.121],light*(.74+.37*rnd())*(.89+.16*t))
+      leaf(node,d,len,pitch-.52+.59*t+.73*(rnd()-.5),c)
+    }
+    leaf(tip,a+.2*rnd(),length*(.65+.24*rnd()),pitch+.11,[.335*light,.488*light,.14*light])
+  }
+  const count=10+floor(3*rnd()),bias=.18+.19*rnd()
+  let a=az+1.1
+  for(let i=0;i<count;i++){
+    const t=(i+.76*rnd())/count
+    const u=offset+(.886-offset)*t
+    a+=sign*(2.41+(rnd()-.5)*1.24)
+    const span=(.325+.197*rnd())*(.84+.37*sin(PI*t)-.49*t*t)*(1+bias*cos(a-az))
+    const h=span*(.135+.348*rnd()+.48*t*t)
+    const base=onStem(u),turn=(rnd()-.5)*.95
+    const knee=at(base,a,span*.362,h*.37-.017)
+    const bend=at(knee,a+turn,span*.363,h*.26)
+    const end=at(bend,a+turn*.55,span*.275,h*.37+.017)
+    const r=.0049-.0022*t
+    twig(base,knee,r,r*.75);twig(knee,bend,r*.75,.0022);twig(bend,end,.0022,.00052)
+    const gain=.76+.25*t+.104*rnd(),len=.103+.035*rnd()
+    leafSpray(knee,bend,a+turn,3,gain,len,.005)
+    leafSpray(bend,end,a+turn*.55,4,gain+.07,len,.17)
+    const side=rnd()<.5?-1:1
+    for(const s of [-1,1]){
+      const v=side===s?.42+.36*rnd():1.23+.46*rnd()
+      const p=v<1?lerp(base,knee,v):lerp(knee,bend,v-1)
+      const d=a+s*(.73+.61*rnd())+turn*.42
+      const l=span*(.34+.31*rnd())
+      const q=at(p,d,l,l*(.012+.54*rnd())-.018)
+      twig(p,q,.0021,.00058)
+      leafSpray(p,q,d,l>.226?6:4,gain,len*.97,.06)
+    }
+  }
+  // A series of smaller leaves follows the last kink in the leader.
+  leafSpray(stem[segments-1],stem[segments],az,6,1.08,.099,.46)
+  for(const s of [-1,1]){
+    const p=onStem(.89+.054*rnd()),a=az+s*(.92+.83*rnd())
+    const q=at(p,a,.11+.049*rnd(),.118+.064*rnd())
+    twig(p,q,.002,.00068);leafSpray(p,q,a,5,1.03,.099,.37)
+  }
+  // Short, lower shoots break up the intervals between long limbs.
+  const short=17-count
+  for(let i=0;i<short;i++){
+    const u=offset+.056+.61*(i+.33*rnd())/short
+    const d=az+1.83+i*2.39+.72*rnd()
+    const p=onStem(u),q=at(p,d,.113+.102*rnd(),.035+.115*rnd())
+    twig(p,q,.0024,.00064)
+    leafSpray(p,q,d,4,.86+.18*u,.092+.018*rnd(),-.04)
+  }
+}
+
 // Template sizes are in metres. Blueberry twigs, young deciduous leaders and
 // arching tufts all have a dark base, a ridge and a distinct tip silhouette.
 export function shoots(kind,seed,far=false){
@@ -22,6 +98,16 @@ export function shoots(kind,seed,far=false){
     if(far&&r<.002)return
     const base=pos.length/3
     const axis=new T.Vector3(q[0]-p[0],q[1]-p[1],q[2]-p[2]).normalize()
+    // Distant twig tips need only a tapered triangle between the same nodes.
+    if(far&&kind==='sapling'&&r<=.00325){
+      const cross=new T.Vector3(-axis.z,0,axis.x).normalize().multiplyScalar(1.28*r)
+      const tone=[.229,.177,.09]
+      point([p[0]-cross.x,p[1],p[2]-cross.z],tone)
+      point([p[0]+cross.x,p[1],p[2]+cross.z],tone)
+      point(q,tone)
+      faces.push(base,base+1,base+2)
+      return
+    }
     const turn=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),axis)
     for(let i=0;i<3;i++){
       const a=TAU*i/3
@@ -32,6 +118,7 @@ export function shoots(kind,seed,far=false){
       faces.push(k,l,k+1,k+1,l,l+1)
     }
   }
+  const droop=kind==='sapling'?.057:0
   function leaf(p,a,len,slope,c){
     const w=len*(.235+.118*rnd()),roll=(rnd()-.5)*1.21
     if(far){
@@ -41,15 +128,15 @@ export function shoots(kind,seed,far=false){
       const mid=at(p,a,len*.46,len*(slope*.46+.096))
       for(const side of [-1,1])
         point(at(mid,a+side*PI*.5,w*1.14*cos(roll),w*(side*sin(roll)-.15)),scale(c,.89+side*.08),.46,side)
-      point(at(p,a,len,len*slope),scale(c,1.04),1,0)
+      point(at(p,a,len,len*(slope-droop)),scale(c,1.04),1,0)
       faces.push(k,k+1,k+2,k+1,k+3,k+2)
       return
     }
     if(kind==='sapling'){
       let prev
       for(let j=0;j<=5;j++){
-        const t=j/5,arch=sin(PI*t),r=w*arch**.84*(1.12-.32*t)
-        const q=at(p,a,len*t,len*(slope*t+.104*arch))
+        const t=j/5,arch=sin(PI*t),r=w*arch**.76*(1.09-.13*t)*(.965+.047*cos(t*16+a))
+        const q=at(p,a,len*t,len*(slope*t+.124*arch-droop*t*t))
         const b=point(q,scale(c,.67+.46*t+.12*arch),t,0)
         for(const sign of [-1,1]){
           const edge=at(q,a+sign*PI*.5,r*cos(roll),r*(sign*sin(roll)-.15+.09*sin(t*16+a)))
@@ -92,34 +179,23 @@ export function shoots(kind,seed,far=false){
         if(j){const b=k+(far?j-1:j)*2;faces.push(b-2,b-1,b);if(j<3)faces.push(b-1,b+1,b)}
       }
     }
+  }else if(kind==='sapling'){
+    youngBroadleaf(rnd,twig,leaf)
   }else{
-    const tall=kind==='sapling'
-    const foot=[0,-.022,0],head=at(foot,TAU*rnd(),tall?.17:.036,tall?1.35:.07)
-    twig(foot,head,tall?.014:.006,.002)
-    const n=tall?16:5
-    for(let i=0;i<n;i++){
-      const u=i/n,angle=i*2.4+rnd()*.76
-      const base=tall?lerp(foot,head,.22+u*.71):head
-      const span=tall?(.25+.49*rnd())*(1.-u*.53):.052+.161*rnd()
-      const h=tall?.12+.25*rnd():.123+.19*rnd()
-      const mid=at(base,angle,span*.68,.40*h),tip=at(mid,angle-.34+.64*rnd(),span*.32,.60*h)
-      twig(base,mid,tall?.005:.0028,tall?.003:.0019)
-      twig(mid,tip,tall?.003:.0019,.00085)
-      const count=tall?10:7
-      for(let j=0;j<count;j++){
-        const t=.14+j*.85/(count-1),side=j%2?1:-1
-        const stalk=t<.44?lerp(base,mid,t/.44):lerp(mid,tip,(t-.44)/.56)
+    const foot=[0,-.022,0],head=at(foot,TAU*rnd(),.036,.07)
+    twig(foot,head,.006,.002)
+    for(let i=0;i<5;i++){
+      const angle=i*2.4+rnd()*.76,span=.052+.161*rnd(),h=.123+.19*rnd()
+      const mid=at(head,angle,span*.68,.40*h),tip=at(mid,angle-.34+.64*rnd(),span*.32,.60*h)
+      twig(head,mid,.0028,.0019)
+      twig(mid,tip,.0019,.00085)
+      for(let j=0;j<7;j++){
+        const t=.14+j*.85/6,side=j%2?1:-1
+        const stalk=t<.44?lerp(head,mid,t/.44):lerp(mid,tip,(t-.44)/.56)
         const d=angle+side*(.57+rnd()*.94)
-        const green=tall?[.286,.409,.132]:[.237,.356,.128]
-        const c=scale(rnd()<.034?[.487,.306,.102]:green,(.67+.55*rnd())*(.73+.37*t))
-        const len=(tall?.102:.052)*(.74+.56*rnd())
+        const c=scale(rnd()<.034?[.487,.306,.102]:[.237,.356,.128],(.67+.55*rnd())*(.73+.37*t))
+        const len=.052*(.74+.56*rnd())
         leaf(stalk,d,len,-.55+t*.54+.59*rnd(),c)
-        if(tall&&j%3===0){
-          const end=at(stalk,d,len*1.03,len*.21)
-          twig(stalk,end,.0019,.00068)
-          leaf(end,d-.44,len*.84,-.32+rnd()*.53,c)
-          leaf(end,d+.67,len*.88,-.39+rnd()*.57,c)
-        }
       }
     }
   }
@@ -167,7 +243,7 @@ export function material(uniforms,near,far,kind,low=false){
       vec3 tip=mat3(instanceMatrix)*blade;
       float phase=time*1.43+root.x*.94+root.z*.49;
       #ifdef SAPLING
-        // Every attachment on the single-segment stem must undergo the
+        // Every attachment along the curved stem must undergo the
         // same shear as its endpoints. Varying the phase or clipping the
         // amplitude by vertex height would pull branches off the stem.
         float gust=sin(phase)+.31*cos(3.1*time+root.z*2.);

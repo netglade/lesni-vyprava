@@ -140,6 +140,22 @@ export function regrowth(world,hosts,sites){
       shoots.add(x,z,r*.49)
     }
   }
+  // Fill the existing patches after all other plants have claimed their sites.
+  // Each original bush can send out one runner. Keep its leaves overlapping
+  // its neighbours while leaving room between the stems.
+  const runners=random(world.seed^0x592ca),original=bilberries.length
+  for(let i=0;i<original;i++){
+    const parent=bilberries[i],s=Math.min(1.62,parent.s*(.84+.28*runners()))
+    const r=.22*s,heading=tau*runners()
+    for(let j=0;j<6;j++){
+      const a=heading+j*2.4,d=(.19+.13*runners())*parent.s
+      const x=parent.x+d*cos(a),z=parent.z+d*sin(a)
+      if(shoots.near(x,z,r*.3)||!free(x,z,r,.7+.68*r))continue
+      bilberries.push({x,z,s})
+      shoots.add(x,z,r*.3)
+      break
+    }
+  }
   return {conifers,saplings,ferns,bilberries}
 }
 
