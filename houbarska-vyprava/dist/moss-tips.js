@@ -33,8 +33,11 @@ export function mossTips(scene,uniforms,seed){
         float a=fract(dot(root.xz,vec2(73.281,94.161)))*6.283;
         float c=cos(a),s=sin(a);
         float fade=1.-smoothstep(1.05,1.96,distance(root.xz,soilEye));
-        vec3 p=position*root.w*fade;
-        wp=root.xyz+vec3(c*p.x-s*p.z,p.y-.004*(1.-fade),s*p.x+c*p.z);
+        // Thin out complete triangles, keeping each shoot rooted at full size.
+        float rank=fract(a+float(gl_VertexID/3)*.618034);
+        if(rank>=fade){gl_Position=vec4(2.,2.,2.,1.);return;}
+        vec3 p=position*root.w;
+        wp=root.xyz+vec3(c*p.x-s*p.z,p.y,s*p.x+c*p.z);
         col=tone*(.84+.27*root.w);
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,

@@ -14,7 +14,7 @@ function setup(){
   soil.register(-40,20,tile)
   const f=world.finds[372]
   sites.roots(f.x+.62,f.z,.4,9731)
-  return {f,soil,scene,tile,texture:uniforms.soilMap.value}
+  return {f,soil,scene,tile,texture:uniforms.soilMap.value,field:uniforms.mossGrid.value}
 }
 
 test('Jemná síť zachová oba trojúhelníky podloží, společné hrany i původní terén po odchodu',()=>{
@@ -113,7 +113,25 @@ test('Polštáře a prohlubně mají centimetry a okolí řezu zůstává na pů
   }
   assert.ok(high>.036&&high<=.078)
   assert.ok(low<-.009&&low>=-.038)
-  assert.equal(soil.height(f.x-4,f.z),base(f.x-4,f.z))
+  assert.equal(soil.height(f.x,f.z),base(f.x,f.z))
+  soil.dispose()
+})
+
+test('Výška mechových polštářů zůstává při příchodu i odchodu stejná až na jemné záhyby',()=>{
+  const {f,soil,field}=setup(),base=terrainSurface()
+  soil.move(f)
+  const version=field.version,peaks=[]
+  for(let i=-62;i<=62;i++)for(let j=-62;j<=62;j++){
+    if(Math.hypot(i,j)>=62)continue
+    const x=f.x+i/n,z=f.z+j/n,h=soil.height(x,z)
+    if(h-base(x,z)>.045)peaks.push({x,z,h})
+  }
+  assert.ok(peaks.length>30)
+  for(const distance of [6,3,2.7,2.4,2.1,1.8,0,6]){
+    soil.move({x:f.x+distance,z:f.z})
+    for(const {x,z,h} of peaks)assert.ok(Math.abs(soil.height(x,z)-h)<.005)
+    assert.equal(field.version,version)
+  }
   soil.dispose()
 })
 

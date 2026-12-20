@@ -1,10 +1,21 @@
-// One texel per vertex. Keep the whole picking area and the moss tips
-// at full height, then blend back into the original forest floor.
+// Only the fine creases and litter move through the local texture.
 export const resolution=36, span=7, fullRadius=2, fadeRadius=2.67
+export const gridSize=720, mossScale=.072
 export const soilSampling=`
+uniform sampler2D mossGrid;
 uniform sampler2D soilMap;
 uniform vec2 soilEye;
 const float cellsPerMetre=${resolution}.;
+// Four corners per texel keep the permanent mound to one fetch even
+// for the leaves and needles resting on the terrain's two triangles.
+float mossHeight(vec2 q){
+  vec2 p=q*6.,i=floor(p),f=p-i;
+  ivec2 cell=clamp(ivec2(i)+ivec2(${gridSize/2}),ivec2(0),ivec2(${gridSize-1}));
+  vec4 h=texelFetch(mossGrid,cell,0);
+  bool upper=f.x+f.y>1.;
+  float corner=upper?h.a:h.r;
+  return ${mossScale}*(corner+dot(h.gb-corner,upper?1.-f.yx:f));
+}
 float soilFade(vec2 q){
   return 1.-smoothstep(${fullRadius.toFixed(2)},${fadeRadius},distance(q,soilEye));
 }
@@ -15,12 +26,17 @@ vec4 soilVertex(vec2 index){
 // Use the same diagonal as the indexed terrain and the shadow receiver.
 // Bilinear sampling can leave short needles suspended over a sharp fold.
 float soilLift(vec2 q){
+  float moss=mossHeight(q);
+  #if defined(LOW_DETAIL) && LOW_DETAIL == 1
+  return moss;
+  #else
   float fade=soilFade(q);
-  if(fade==0.)return 0.;
+  if(fade==0.)return moss;
   vec2 p=q*cellsPerMetre,i=floor(p),f=p-i;
   float corner=step(1.,f.x+f.y);
   vec2 w=mix(f,1.-f.yx,corner);
-  return fade*dot(vec3(soilVertex(i+corner).r,soilVertex(i+vec2(1.,0.)).r,
+  return moss+fade*dot(vec3(soilVertex(i+corner).r,soilVertex(i+vec2(1.,0.)).r,
     soilVertex(i+vec2(0.,1.)).r),vec3(1.-w.x-w.y,w));
+  #endif
 }
 `

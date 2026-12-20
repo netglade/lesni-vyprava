@@ -98,6 +98,13 @@ export function material(key,uniforms,maps,localWetness=false){
     ${uniforms.soilMap?soilSampling:''}
     ${partGrass}
     void main(){
+      #ifdef MOSS
+        // Thin out individual sprigs before sampling the ground. Each
+        // surviving sprig stays at full size and at the same height.
+        float rank=fract(dot(instanceMatrix[3].xz,vec2(73.281,94.161)));
+        float fade=smoothstep(1.12,1.81,distance(instanceMatrix[3].xz,focusEye.xz));
+        if(rank<fade){gl_Position=vec4(2.,2.,2.,1.);return;}
+      #endif
       tex=uv; N=normalize(mat3(instanceMatrix)*normal);
       wp=(instanceMatrix*vec4(position,1.)).xyz;
       ${uniforms.soilMap&&(plant||key==='twig')?'wp.y+=soilLift(instanceMatrix[3].xz);':''}
@@ -135,24 +142,24 @@ export function material(key,uniforms,maps,localWetness=false){
         float sink=smoothstep(6.6,8.98,distance(instanceMatrix[3].xz,focusEye.xz));
         wp.y-=sink*(.12+max(.0,wp.y-instanceMatrix[3].y));
       #endif
-      #ifdef PLANT
+      #if defined(PLANT) && !defined(MOSS)
         // Draw an outer margin of geometry. Visibility fades per vertex well
         // inside that margin, not when the CPU next refreshes the instance list.
         float viewDist=distance(instanceMatrix[3].xz,focusEye.xz);
-        #ifdef MOSS
-          float fade=smoothstep(1.12,1.81,viewDist);
-        #elif defined(SORREL)
+        #ifdef SORREL
           float fade=smoothstep(5.4,8.2,viewDist);
         #elif defined(GRASS)
           float fade=smoothstep(8.5,11.4,viewDist);
         #else
           float fade=smoothstep(12.,17.3,viewDist);
         #endif
-        #if defined(MOSS) || defined(SORREL)
+        #ifdef SORREL
           wp=mix(wp,instanceMatrix[3].xyz-vec3(0.,.005,0.),fade);
         #else
           wp.y-=fade*(max(.0,wp.y-instanceMatrix[3].y)+.063);
         #endif
+      #endif
+      #ifdef PLANT
         float sway=sin(time*1.72+wp.z*1.31+wp.x);
         wp.xz+=vec2(.106,.044)*h*h*(.16*sway+windStrength*(1.37+1.13*sway));
         #if defined(GRASS) || defined(FERN)
@@ -292,6 +299,9 @@ export function material(key,uniforms,maps,localWetness=false){
                       texture2D(moss,wp.zy*.62).rgb*weights.x;
           color=mix(color,velvet*vec3(.78,.89,.73),contact*growth*.77);
           float grit=1.-smoothstep(.0,.012+.011*edgeNoise,clearance);
+          #ifdef ROCK
+            contact*=.825;
+          #endif
           color*=1.-contact*(vec3(.29,.27,.25)+grit*vec3(.20,.22,.24));
           sheen*=1.-.86*contact;
         #endif
@@ -546,9 +556,9 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
     return parts.map(a=>new Float32Array(a))
   }
   let lastBed=null
-  function closeTo(p,picked){
-    if(!picked&&lastBed&&p.x===lastBed.x&&p.z===lastBed.z)return
-    lastBed=picked?null:{x:p.x,z:p.z}
+  function closeTo(p,picked,visible=null){
+    if(!picked&&lastBed&&p.x===lastBed.x&&p.z===lastBed.z&&visible===lastBed.visible)return
+    lastBed=picked?null:{x:p.x,z:p.z,visible}
     const cells=coverCells(p,world.seed,1.25,cellRadius)
     if(picked)for(const [key,cell] of coverCells(picked,world.seed,1.25,cellRadius))cells.set(key,cell)
     for(const key of beds.keys())if(!cells.has(key))beds.delete(key)
@@ -571,6 +581,8 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
         for(let j=0;j<a.length;j+=stride){
           const x=a[j+12],z=a[j+14]
           if((x-p.x)**2+(z-p.z)**2>drawRadius**2&&(!picked||(x-picked.x)**2+(z-picked.z)**2>drawRadius**2))continue
+          // Allow space for the lifted bed and the largest tilted sprig.
+          if(visible&&!visible(x,a[j+13],z,.31))continue
           for(let k=0;k<16;k++)o.instanceMatrix.array[n*16+k]=a[j+k]
           for(let k=0;k<3;k++)o.instanceColor.array[n*3+k]=a[j+16+k]
           n++
@@ -592,7 +604,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
       const yaw=p.yaw??0,dx=sin(yaw),dz=-cos(yaw)
       if(!all&&last&&last.visible===visible&&distance(p,last)<.33&&Math.abs(last.yaw-yaw)<.21)return
       // beginPick already included the moss around both the player and the mushroom.
-      if(!all&&!picking)closeTo(p)
+      if(!all&&!picking)closeTo(p,null,visible)
       last=all?null:{x:p.x,z:p.z,yaw,visible}
       for(const {o,list,low,high,hasFar,extent} of meshes){
         let n=0

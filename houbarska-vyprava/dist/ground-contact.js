@@ -71,7 +71,7 @@ export function contactMap(){
       centre.set(x,z);data.fill(0)
       for(const pockets of tiles)for(const {edge,key,r} of pockets){
         if(!edge)continue
-        const width=key==='twig'?3:key==='stick'?max(1.7,r*165):7
+        const width=key==='twig'?3:key==='stick'?max(1.7,r*165):key==='block'?5.75:7
         for(let i=0;i<edge.length;i+=2)stamp(edge[i],edge[i+1],width)
       }
       map.needsUpdate=true

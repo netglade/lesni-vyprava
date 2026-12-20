@@ -60,27 +60,31 @@ export function coverCells(player,seed,size,range){
 }
 function patch(cell,mat,month,trees,stems){
   const rand=random(cell.variant^93031),p=[],idx=[],col=[],soil=[],tone=new T.Color()
+  const rank=random(cell.variant^0x5d1a7),uv=[]
   let baseHeight=0
-  const vert=(x,y,z,k)=>{
+  const vert=(x,y,z,k,u=0,v=0)=>{
     p.push(x,y,z);soil.push(baseHeight-.009);col.push(tone.r*k,tone.g*k,tone.b*k)
+    uv.push(u,v)
   }
   function strip(a,b,c,d){idx.push(a,b,d,b,c,d)}
-  function stem(x,y,z,l,a,d,w,k){
+  function stem(x,y,z,l,a,d,w,k,moss=false){
     const base=p.length/3,dx=cos(a),dz=sin(a)
+    // Moss has no leaf veins. Use its UV pair for a stable visibility
+    // threshold shared by every vertex of a shoot.
+    const tag=moss?-1:0,threshold=moss?rank():0
     for(let i=0;i<4;i++){
       const u=i/3,X=x+d*dx*u*u,Z=z+d*dz*u*u,W=w*(1-u*.97),
         h=y+l*(u-(Math.abs(d)>l*.7?.5:.2)*u*u),color=k*(.51+u*.88)
       baseHeight=ground(X,Z)
-      vert(X+dz*W,h,Z-dx*W,color)
-      vert(X,h+W*.6,Z,color*1.25)
-      vert(X-dz*W,h,Z+dx*W,color*.74)
+      vert(X+dz*W,h,Z-dx*W,color,tag,threshold)
+      vert(X,h+W*.6,Z,color*1.25,tag,threshold)
+      vert(X-dz*W,h,Z+dx*W,color*.74,tag,threshold)
       if(i){
         const j=base+i*3
         strip(j-3,j-2,j+1,j);strip(j-2,j-1,j+2,j+1)
       }
     }
   }
-  const veins=[]
   function leaflet(x,y,z,l,a,t,k,herb){
     const dx=cos(a),dz=sin(a),base=p.length/3,notch=.16+herb()*.16
     baseHeight=ground(x,z)
@@ -89,8 +93,7 @@ function patch(cell,mat,month,trees,stems){
       for(let j=0;j<=4;j++){
         const w=(j-2)/2,offset=W*w,r=l*(u-(1-Math.abs(w))*u**5*notch)
         const h=y+t*u+.17*l*u*u+.0045*Math.abs(w)*sin(PI*u)+.0014*w*sin(u*6+a)+.0007*cos(2*w+u*5)
-        veins.push(p.length/3,u,w)
-        vert(x+r*dx+offset*dz,h,z+r*dz-offset*dx,k*(.57+u*.44)*(1+.26*w+(j===2?.08:0)))
+        vert(x+r*dx+offset*dz,h,z+r*dz-offset*dx,k*(.57+u*.44)*(1+.26*w+(j===2?.08:0)),u+1,w)
         if(i&&j){const q=base+i*5+j;strip(q-6,q-5,q,q-1)}
       }
     }
@@ -109,7 +112,7 @@ function patch(cell,mat,month,trees,stems){
       const l=length*(1-r*6)*(.62+.51*rand())
       tone.setHex(cover[Math.floor(rand()*cover.length)])
       const heightScale=stems.near(cell.x+dx,cell.z+dz,0)?.27:1
-      stem(dx,ground(dx,dz)-.002,dz,l*heightScale,b,.002+rand()*.006,.00067+l*.029,.71+.54*rand())
+      stem(dx,ground(dx,dz)-.002,dz,l*heightScale,b,.002+rand()*.006,.00067+l*.029,.71+.54*rand(),true)
     }
     // A taller tuft or a wood sorrel plant can reach into the cut. Only
     // suppress that shoot, keeping all other plants on their own seed.
@@ -131,10 +134,8 @@ function patch(cell,mat,month,trees,stems){
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(p,3))
   geo.setAttribute('color',new T.Float32BufferAttribute(col,3))
-  const uv=new Float32Array(p.length/3*2)
-  for(let i=0;i<veins.length;i+=3){uv[veins[i]*2]=veins[i+1]+1;uv[veins[i]*2+1]=veins[i+2]}
   geo.setAttribute('sod',new T.Float32BufferAttribute(soil,1))
-  geo.setAttribute('sorrel',new T.BufferAttribute(uv,2))
+  geo.setAttribute('sorrel',new T.Float32BufferAttribute(uv,2))
   geo.setIndex(idx);geo.computeVertexNormals()
   const mesh=new T.Mesh(geo,mat)
   mesh.position.set(cell.x,floor,cell.z)
@@ -147,6 +148,7 @@ export function localCover(scene,world,light,inForest=false){
   mat.onBeforeCompile=shader=>{
     if(light.soilMap){
       shader.uniforms.soilMap=light.soilMap;shader.uniforms.soilEye=light.soilEye
+      shader.uniforms.mossGrid=light.mossGrid
       shader.vertexShader=soilSampling+shader.vertexShader
     }
     shader.uniforms.pressLeft=light.pressLeft;shader.uniforms.pressRight=light.pressRight
@@ -156,10 +158,14 @@ export function localCover(scene,world,light,inForest=false){
       patchPoint=(modelMatrix*vec4(transformed,1.)).xyz;
       ${light.soilMap?'float lift=soilLift(patchPoint.xz);patchPoint.y+=lift;':''}
       float pressure=1.-smoothstep(.056,.116,min(distance(patchPoint,pressLeft),distance(patchPoint,pressRight)));
-      transformed.y=mix(transformed.y-pressure*.041,sod,smoothstep(1.28,2.52,distance(cameraPosition.xz,patchPoint.xz)));
+      float fade=smoothstep(1.28,2.52,distance(cameraPosition.xz,patchPoint.xz));
+      transformed.y-=pressure*.041;
+      if(sorrel.x<0.)veinUV.y-=fade;
+      else transformed.y=mix(transformed.y,sod,fade);
       ${light.soilMap?'transformed.y+=lift;':''}
     `)
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      if(veinUV.x<0.&&veinUV.y<0.)discard;
       if(veinUV.x>.5){
         float u=veinUV.x-1.,w=abs(veinUV.y);
         float rim=smoothstep(.88,1.,w);

@@ -3,7 +3,7 @@ import {terrainSurface,random} from './ecology.js'
 import {mossTips} from './moss-tips.js'
 import {noise,mossCover} from './light.js'
 import {antPath} from './insect-habitats.js'
-import {resolution as n,span,fullRadius,fadeRadius} from './soil-sampling.js'
+import {resolution as n,span,fullRadius,fadeRadius,gridSize,mossScale} from './soil-sampling.js'
 
 const {min,max,floor,cos,sin,hypot}=Math
 const {smoothstep}=T.MathUtils
@@ -11,6 +11,7 @@ const width=n*span,half=(span-1)/2,step=n/6
 const wrap=(i,size)=>(i%size+size)%size
 const texel=(i,j)=>4*(wrap(j,width)*width+wrap(i,width))
 const key=(x,z)=>x+256*z
+const reach=Math.SQRT2/6
 
 // Accumulate the actual gaps between buttresses and short drifts on the
 // sheltered side of boulders. Keep the original root and rock meshes fixed.
@@ -24,7 +25,8 @@ export function soilSites(world){
     }
   }
   function guard({x,z},r,margin=.13){
-    add({x,z,r,margin},r+margin)
+    // A coarse triangle can extend into a protected footprint.
+    add({x,z,r,margin},r+margin+reach)
   }
   function bank(x,z,a,length,breadth,depth,seed){
     const patch={x,z,a,length,breadth,depth,seed,dx:cos(a),dz:sin(a)}
@@ -57,15 +59,12 @@ export function soilSites(world){
   }
 }
 
-// R stores signed relief in half millimetres. G, B and A follow raised
-// moss, scoured hollows and deep needles. No noise depends on camera time.
-function stamp(data,i,j,green,needles,trail,sites){
-  const x=i/n,z=j/n,k=texel(i,j)
+function relief(x,z,green,trail,sites,pad){
   let amount=smoothstep(trail,.68,1.08),dip=0,drift=0
   if(sites)for(const p of sites){
     const u=x-p.x,v=z-p.z
     if(p.r!==undefined){
-      amount=min(amount,smoothstep(hypot(u,v),p.r,p.r+p.margin))
+      amount=min(amount,smoothstep(hypot(u,v)-pad,p.r,p.r+p.margin))
     }else{
       const a=(u*p.dx+v*p.dz)/p.length
       const curl=p.depth>0?.4*p.length*a*a:0
@@ -81,14 +80,62 @@ function stamp(data,i,j,green,needles,trail,sites){
   const tip=noise(12.37*u-.62*lobe,10.43*v+.73*broad)
   const broken=.45*broad+.37*lobe+.18*tip
   const moss=green*smoothstep(broken,.285,.655)*(1-smoothstep(dip,.001,.018))
-  const nap=moss*(.039+.017*broad+.009*lobe+.006*tip)
+  return {amount,moss,broken,broad,lobe,tip,dip,drift}
+}
+
+// R stores only fine relief in half millimetres. G also supplies the
+// close-up moss normals without lifting the whole bed a second time.
+function stamp(data,i,j,green,needles,trail,sites){
+  const k=texel(i,j)
+  const {amount,moss,broken,lobe,tip,dip,drift}=relief(i/n,j/n,green,trail,sites,0)
   const bank=needles*drift*(.49+.51*lobe)
-  const fold=(broken-.49)*.026+.003*(tip-.5)
-  const y=amount*(fold+nap+.021*bank-dip)
+  const fold=((broken-.49)*.026+.003*(tip-.5))*(1-.85*green)
+  const y=amount*(fold+.021*bank-dip)
   data[k]=Math.round(80+2000*max(-.038,min(.078,y)))
   data[k+1]=Math.round(amount*moss*255)
   data[k+2]=Math.round(amount*min(1,dip*31+max(0,.42-broken))*255)
   data[k+3]=Math.round(amount*bank*255)
+}
+
+// Bake once after all tree roots, ant trails and picking sites are known.
+// The same triangles remain under the player when a fine tile is recycled.
+function mossField(tiles,world,sites,uniforms){
+  const size=gridSize,mid=size/2,rgba=new Uint8Array(4*size*size)
+  const map=new T.DataTexture(rgba,size,size)
+  uniforms.mossGrid={value:map}
+  const green=new Uint8Array((size+1)**2)
+  const index=(i,j)=>(j+mid)*(size+1)+i+mid
+  function bake(){
+    const heights=new Uint8Array(green.length)
+    for(const {attributes:{position,uv}} of tiles.values()){
+      const ox=position.getX(0)*6,oz=position.getZ(0)*6
+      for(let j=0;j<=120;j++)for(let i=0;i<=120;i++){
+        const u=ox+i,v=oz+j
+        if(u*u+v*v>=(mid-1)**2)continue
+        const x=u/6,z=v/6,k=index(u,v)
+        const cover=mossCover(x,z,world.month,world.trees)
+        green[k]=Math.round(cover*255)
+        if(!cover)continue
+        const near=sites.cells.get(key(floor(x),floor(z)))
+        const {amount,moss,broad,lobe,tip}=relief(x,z,cover,uv.getX(j*121+i),near,reach)
+        heights[k]=Math.round(255/mossScale*amount*moss*(.039+.017*broad+.009*lobe+.006*tip))
+      }
+    }
+    for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+      const k=j*(size+1)+i,t=4*(j*size+i)
+      rgba[t]=heights[k];rgba[t+1]=heights[k+1]
+      rgba[t+2]=heights[k+size+1];rgba[t+3]=heights[k+size+2]
+    }
+    map.needsUpdate=true
+  }
+  function height(x,z){
+    const i=floor(6*x),j=floor(6*z),u=6*x-i,v=6*z-j
+    if(i< -mid||j< -mid||i>=mid||j>=mid)return 0
+    const k=4*((j+mid)*size+i+mid),upper=u+v>1
+    const h=rgba[upper?k+3:k]
+    return (h+(rgba[k+1]-h)*(upper?1-v:u)+(rgba[k+2]-h)*(upper?1-u:v))*mossScale/255
+  }
+  return {bake,height,cover:(i,j)=>green[index(i,j)]/255,dispose:()=>map.dispose()}
 }
 
 // Split each of the original triangles into 6 × 6 smaller triangles,
@@ -100,6 +147,7 @@ export function nearSoil(scene,world,sites,uniforms){
   const eye=new T.Vector2()
   uniforms.soilMap={value:map};uniforms.soilEye={value:eye}
   const tiles=new Map(),active=new Map(),free=[],base=terrainSurface()
+  const field=mossField(tiles,world,sites,uniforms)
   const attributes=[['position',3],['normal',3],['uv',2],['tone',3],['stand',1],['wear',2],['grove',4]]
   // All tiles share the same diagonal, barycentric weights and source
   // offsets. Compute these once rather than rebuilding them along the walk.
@@ -162,7 +210,7 @@ export function nearSoil(scene,world,sites,uniforms){
       attrs[name].needsUpdate=true
     }
     for(let j=0;j<=6;j++)for(let i=0;i<=6;i++)
-      green[j*7+i]=mossCover(x+i/6,z+j/6,world.month,world.trees)
+      green[j*7+i]=field.cover(x*6+i,z*6+j)
     for(let j=0;j<n;j++)for(let i=0;i<n;i++){
       const k=j*(n+1)+i,{o,d,b0,bx,bz}=samples[k]
       const moss=green[d?o+8:o]*b0+green[o+1]*bx+green[o+7]*bz
@@ -174,12 +222,13 @@ export function nearSoil(scene,world,sites,uniforms){
   }
   const tips=mossTips(scene,uniforms,world.seed)
   const velvet=(u,v)=>data[texel(u,v)+1]/255
-  let material
+  let material,baked=false
   // A disk slides through the wrapping texture without two cells ever
   // sharing a slot. Leave half a tile diagonal plus a three-texel normal
   // border beyond the fade. A step now brings in individual tiles, not rows.
   const radius2=(span/2-.01)**2
   function move({x,z}){
+    if(!baked){field.bake();baked=true}
     if(eye.x===x&&eye.y===z&&active.size)return
     eye.set(x,z)
     const X=floor(x),Z=floor(z)
@@ -202,12 +251,13 @@ export function nearSoil(scene,world,sites,uniforms){
     }
   }
   function height(x,z,full=false){
-    if(!full&&hypot(x-eye.x,z-eye.y)>=fadeRadius)return base(x,z)
+    const ground=base(x,z)+field.height(x,z)
+    if(!full&&hypot(x-eye.x,z-eye.y)>=fadeRadius)return ground
     const i=floor(n*x),j=floor(n*z),u=n*x-i,v=n*z-j,far=u+v>1
     const a=far?1-v:u,b=far?1-u:v
     const lift=(u,v)=>(data[texel(u,v)]-80)*.0005*
       (full?1:1-smoothstep(hypot(u/n-eye.x,v/n-eye.y),fullRadius,fadeRadius))
-    return base(x,z)+(far?lift(i+1,j+1):lift(i,j))*(1-a-b)+lift(i+1,j)*a+lift(i,j+1)*b
+    return ground+(far?lift(i+1,j+1):lift(i,j))*(1-a-b)+lift(i+1,j)*a+lift(i,j+1)*b
   }
   return {
     register(x,z,mesh){
@@ -220,6 +270,6 @@ export function nearSoil(scene,world,sites,uniforms){
         if(tips)tips.visible=m.visible&&tips.geometry.instanceCount>0
       }
     },
-    move,height,dispose(){map.dispose()}
+    move,height,dispose(){map.dispose();field.dispose()}
   }
 }

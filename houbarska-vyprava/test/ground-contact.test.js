@@ -39,6 +39,18 @@ test('Průnik se svahem drží členitý okraj i po posunu lokální mapy',()=>{
   assert.equal(contactTrace({geometry,mat},ground).length,0)
 })
 
+test('Kámen má užší kontaktní stín než pařez, přímo u hrany zůstává ukotvený',()=>{
+  const map=contactMap(),{data,width}=map.uniforms.seams.value.image
+  const edge=new Float32Array([.5/96,.5/96])
+  map.move({x:0,z:0},[[{edge,key:'block'},{edge:new Float32Array([edge[0]+1,edge[1]]),key:'stump'}]])
+  const centre=(width+1)*width/2
+  assert.ok(data[centre]>200)
+  assert.ok(data[centre+5]>0)
+  assert.equal(data[centre+6],0)
+  assert.ok(data[centre+96+6]>0)
+  map.dispose()
+})
+
 test('Zachycený opad dorůstá na stejném místě a nezůstává po odchodu v paměti',()=>{
   const ground=terrainSurface(),x=9.49,z=26.68
   const scene=new T.Scene(),trees=[{type:'smrk',x:x+1,z,r:.39,h:17}]

@@ -423,7 +423,7 @@ const split=5,limit=11
 function material(uniforms,low=0){
   return new T.ShaderMaterial({side:T.DoubleSide,uniforms,defines:{LOW_DETAIL:low},
     vertexShader:`
-      ${!low&&uniforms.soilMap?soilSampling:''}
+      ${uniforms.soilMap?soilSampling:''}
       uniform vec4 reach;
       attribute float soil;
       attribute vec3 tone;
@@ -433,7 +433,7 @@ function material(uniforms,low=0){
         st=uv;col=tone;wp=position;
         float press=reach.w*(1.-smoothstep(.055,.175,distance(wp.xz,reach.xz)));
         wp.y=mix(wp.y,soil+.13*(wp.y-soil),press);
-        ${!low&&uniforms.soilMap?'wp.y+=soilLift(wp.xz);':''}
+        ${uniforms.soilMap?'wp.y+=soilLift(wp.xz);':''}
         gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
       }`,
     fragmentShader:lighting+leafMask+`

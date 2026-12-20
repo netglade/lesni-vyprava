@@ -221,7 +221,7 @@ export function material(uniforms,near,far,kind,low=false){
     uniform vec3 focusEye,pressLeft,pressRight;
     uniform vec2 range;
     flat varying vec2 fadeLOD;
-    ${!low&&uniforms.soilMap?soilSampling:''}
+    ${uniforms.soilMap?soilSampling:''}
     ${partGrass}
     uniform float time,windStrength;
     attribute vec3 tone;
@@ -233,7 +233,7 @@ export function material(uniforms,near,far,kind,low=false){
     varying vec2 tex;
     void main(){
       vec3 root=instanceMatrix[3].xyz;
-      ${!low&&uniforms.soilMap?'root.y+=soilLift(root.xz);':''}
+      ${uniforms.soilMap?'root.y+=soilLift(root.xz);':''}
       float dist=distance(root.xz,focusEye.xz);
       fadeLOD=vec2(smoothstep(range.x-1.5,range.x+1.5,dist),smoothstep(.76*range.y,range.y,dist));
       vec3 blade=position;

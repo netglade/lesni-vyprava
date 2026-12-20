@@ -64,3 +64,23 @@ test('Skenované výhonky nevytvoří kolem houby mezikruží ani další vrstvu
   }
   assert.deepEqual(shoots([]),shoots([f]))
 })
+
+test('Otočení na místě vrátí výhonky do záběru a při sběru se zobrazí celé okolí',()=>{
+  const data=readFileSync(new URL('../dist/art/les.bin',import.meta.url))
+  const models=readModels(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+  const world=generate(661,9),scene=new Scene(),f=world.finds[0]
+  const detail=landscape(scene,world,{shadow(){}},{},{models,maps:{}})
+  const shoots=()=>scene.children.filter(m=>m.material.defines.MOSS)
+    .map(m=>m.instanceMatrix.array.slice(0,16*m.count))
+  detail.move(f)
+  const all=shoots()
+  assert.ok(all.length>0)
+  detail.move(f,false,()=>false)
+  assert.deepEqual(shoots(),[])
+  detail.move(f,false,()=>true)
+  assert.deepEqual(shoots(),all)
+  detail.move(f,false,()=>false)
+  detail.closeTo(f,f)
+  assert.deepEqual(shoots(),all)
+  detail.dispose()
+})

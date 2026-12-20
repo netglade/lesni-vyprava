@@ -1,4 +1,4 @@
-import {soilSampling} from './soil-sampling.js'
+import {soilSampling,fadeRadius} from './soil-sampling.js'
 import {floorSample} from './litter-field.js'
 import {sprigVertex} from './conifers.js'
 import {leafLight} from './leaf-light.js'
@@ -26,7 +26,8 @@ export function makeShade(world){
   // Mushroom shadows affect only red. Subsequent black shadows darken both
   // channels, so green preserves the ground cover without mushroom halos.
   for(const {x,z,scale} of world.finds)shadow(x,z,.18*scale,.29,'0,255,0')
-  for(const {x,z,r} of [...world.trees,...world.rocks]){shadow(x,z,r*3.42,.61);shadow(x,z,r*1.64,.63)}
+  for(const {x,z,r} of world.trees){shadow(x,z,r*3.42,.61);shadow(x,z,r*1.64,.63)}
+  for(const {x,z,r} of world.rocks){shadow(x,z,r*2.785,.445);shadow(x,z,r*1.495,.505)}
   const map=new T.CanvasTexture(c);map.flipY=false
   function finish(){
     // Stamp the noise once after all shadows. Add blue without reading back
@@ -229,6 +230,7 @@ uniform float time;
 attribute vec3 tone;
 #ifdef GROUND
   ${soilSampling}
+  float bedDetail(vec4 bed){return bed.r+.058*bed.g;}
   varying vec4 reliefBed;
   attribute float stand;
   attribute vec2 wear;
@@ -261,19 +263,25 @@ void main(){
   #endif
   // The model atlas has no moving patch or soil map.
   #if defined(GROUND) && !defined(MODEL_STUDIO)
+    float mound=mossHeight(wp.xz);
+    wp.y+=mound;
+    reliefBed.x=min(1.,mound/.058);
     float blend=soilFade(wp.xz);
     if(blend>0.){
       vec2 i=floor(wp.xz*cellsPerMetre+.5);
       vec4 bed=soilVertex(i);
       vec2 dx=vec2(1.,0.),dz=dx.yx;
-      vec2 rise=vec2(soilVertex(i+dx).r-soilVertex(i-dx).r,soilVertex(i+dz).r-soilVertex(i-dz).r);
+      vec2 rise=vec2(bedDetail(soilVertex(i+dx))-bedDetail(soilVertex(i-dx)),
+                     bedDetail(soilVertex(i+dz))-bedDetail(soilVertex(i-dz)));
       wp.y+=blend*bed.r;
-      N.xz-=rise*(.5*cellsPerMetre*blend*N.y);
+      float detail=1.-smoothstep(1.05,${fadeRadius},distance(wp.xz,soilEye));
+      N.xz-=rise*(.5*cellsPerMetre*detail*N.y);
       // A concave crease loses diffuse skylight. Use a longer baseline
       // than the normal, so a gently rounded top stays softly lit.
-      float rim=soilVertex(i+3.*dx).r+soilVertex(i-3.*dx).r+soilVertex(i+3.*dz).r+soilVertex(i-3.*dz).r;
-      float shade=smoothstep(.002,.026,.25*rim-bed.r);
-      reliefBed=vec4(bed.gba,shade)*blend;
+      float rim=bedDetail(soilVertex(i+3.*dx))+bedDetail(soilVertex(i-3.*dx))+
+                bedDetail(soilVertex(i+3.*dz))+bedDetail(soilVertex(i-3.*dz));
+      float shade=smoothstep(.002,.026,.25*rim-bedDetail(bed));
+      reliefBed=mix(reliefBed,vec4(bed.gba,shade),detail);
     }
   #endif
   #ifdef WOOD

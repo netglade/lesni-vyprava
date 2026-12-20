@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.73
+
+- Mech už při přiblížení viditelně nevyrůstá ze země.
+- Kameny vrhají jemnější stín, který se drží blíž u jejich okrajů.
+
 ## v1.0.72
 
 - Klobouky hub, kůra stromů a mokré pěšiny mají opět původní odlesky z verze 1.0.69.
