@@ -107,12 +107,12 @@ async function begin(resume,month=9){
     const {makeForest}=await import('./forest.js')
     trip=resume||{seed:Math.floor(Math.random()*2147483647),month,basket:[],answers:{},elapsed:0,stands:2}
     // Keep the original obstacles around a returning player's saved position.
-    world=generate(trip.seed,trip.month,trip.stands??1)
-    barriers=obstacles(world)
-    for(const id of trip.basket)world.finds[id].taken=true
+    const base=generate(trip.seed,trip.month,trip.stands??1)
+    for(const id of trip.basket)base.finds[id].taken=true
     view?.dispose();view=null;actionTime=null
-    view=await makeForest(canvas,world)
-    barriers.push(...view.obstacles)
+    view=await makeForest(canvas,base)
+    world=view.world
+    barriers=[...obstacles(world),...view.obstacles]
     player={...start,yaw:-.065,pitch:-.274,...trip.player}
     player.y=view.ground(player.x,player.z)+1.32
     forest.classList.remove('photo')

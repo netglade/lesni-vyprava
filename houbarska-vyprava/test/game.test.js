@@ -4,8 +4,8 @@ import {generate,terrainSurface,byId,inSeason,distance,moisture,pathDist,clearin
 import {mushroom,footRadius} from '../dist/mushrooms.js'
 import {obstacles,walkPath,clearLine} from '../dist/walk.js'
 import {orchard} from '../dist/fruit.js'
-import {picking,gripPoint,holdKnife,closeShadows} from '../dist/harvest.js'
-import {Group,DirectionalLight,PerspectiveCamera,Box3,ShaderLib} from '../dist/vendor/three.module.min.js'
+import {picking,gripPoint,holdKnife,closeShadows,harvestContact} from '../dist/harvest.js'
+import {Group,DirectionalLight,PerspectiveCamera,Box3,ShaderLib,Vector3} from '../dist/vendor/three.module.min.js'
 
 test('Obnovená výprava zachová rozložení lesa, hmotnost i poškození jednotlivých hub',()=>{
   const a=generate(661,9)
@@ -113,6 +113,41 @@ test('Přiblížení, fotorežim a pohyb ruky zachovají tutéž plodnici bez v�
   stand.dispose();assert.equal(scene.children.length,0)
 })
 
+
+test('Při sběru se kontakt s porostem pohybuje s oběma rukama i špičkou nože a po řezu odezní',()=>{
+  const f=generate(661,9).finds[0]
+  for(const [yaw,knife,aspect] of [[.72,true,.5],[-2.2,false,16/9]]){
+    const stand=orchard(new Group(),{finds:[f]},()=>.11)
+    const player={x:f.x-Math.sin(yaw),z:f.z+Math.cos(yaw),y:1.2,yaw,pitch:-.5,knife}
+    stand.move(player)
+    const rig={root:new Group(),right:new Group(),left:new Group()},eye=new PerspectiveCamera(67,aspect)
+    rig.root.add(rig.left,rig.right)
+    for(const hand of rig.root.children)hand.scale.setScalar(.001)
+    const pick=picking(rig,stand.items[0],f,player),contact=harvestContact()
+    const {pressLeft,pressRight,bladeTip,reach}=contact.uniforms
+    for(let i=0;i<=100;i++){
+      const t=i/100,{amount}=pick.update(t,eye)
+      rig.root.updateMatrixWorld(true)
+      contact.update(rig,amount)
+      assert.equal(pressLeft.value.y>-90,rig.left.visible)
+      assert.equal(pressRight.value.y>-90,rig.right.visible)
+      assert.equal(bladeTip.value.y>-90,rig.right.visible)
+      if(rig.right.visible){
+        const tip=rig.right.worldToLocal(bladeTip.value.clone())
+        assert.ok(tip.distanceTo(new Vector3(-91,-15.3,0))<1e-7)
+      }
+      if(t>=.42&&t<=.62){
+        assert.equal(reach.value.w,1)
+        assert.ok(distance(bladeTip.value,f)<.14)
+        assert.ok(distance(pressLeft.value,f)<.15&&distance(pressRight.value,f)<.16)
+      }
+      if(!i||i===100)assert.equal(reach.value.w,0)
+    }
+    pick.end();contact.clear()
+    for(const tip of [pressLeft,pressRight,bladeTip])assert.equal(tip.value.y,-100)
+    stand.dispose()
+  }
+})
 
 test('Ani načtení vzdálené plodnice nezmění její natočení, kresbu nebo tvar',()=>{
   const f=generate(9715,9).finds[1]

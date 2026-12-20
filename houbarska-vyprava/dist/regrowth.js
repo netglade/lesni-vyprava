@@ -37,10 +37,18 @@ export function regrowth(world,hosts,sites){
   for(const p of [...world.trees,...world.rocks])roots.add(p.x,p.z,p.r)
   for(const p of hosts)if(p.key==='stump'||p.key==='oldoak')roots.add(p.x,p.z,.32*p.s)
   roots.add(sign.x,sign.z,.94)
-  for(const f of world.finds)caps.add(f.x,f.z,.32+.14*f.scale)
+  // Reserve room for woody stems. Low fronds may reach over a cap,
+  // except at the guided pair where the old approach stays open.
+  const low=footprints()
+  for(const f of world.finds){
+    const space=.32+.14*f.scale
+    caps.add(f.x,f.z,space)
+    low.add(f.x,f.z,hypot(f.x-start.x,f.z-start.z)<3?space:.015+.03*f.scale)
+  }
   // Leave the approach to the first caps open, even from a crouch.
   for(const f of world.finds)if(hypot(f.x-start.x,f.z-start.z)<3)for(let i=1;i<=8;i++){
-    caps.add(start.x+(f.x-start.x)*i/8,start.z+(f.z-start.z)*i/8,.19)
+    const x=start.x+(f.x-start.x)*i/8,z=start.z+(f.z-start.z)*i/8
+    caps.add(x,z,.19);low.add(x,z,.19)
   }
   for(const nest of sites)if(nest.kind==='nest'){
     roots.add(nest.x,nest.z,.64)
@@ -50,9 +58,9 @@ export function regrowth(world,hosts,sites){
     }
   }
   const reach=radius+16
-  function free(x,z,r,margin){
+  function free(x,z,r,margin,guard=low){
     return x*x+z*z<reach*reach&&pathDist(x,z)>=margin&&clearing(x,z)>8.7&&
-      !gaps.near(x,z,r)&&!roots.near(x,z,r)&&!caps.near(x,z,r)
+      !gaps.near(x,z,r)&&!roots.near(x,z,r)&&!guard.near(x,z,r)
   }
 
   // A taller survivor and seedlings of different ages grow to one side
@@ -71,7 +79,7 @@ export function regrowth(world,hosts,sites){
       const x=X+d*cos(a),z=Z+d*sin(a),s=h*(j?.28+.6*young()**1.24:1)
       if(hypot(x-start.x,z-start.z)<3.54+.33*s||hypot(x-sign.x,z-sign.z)<1.32+.42*s)continue
       const r=(evergreen?.33:.38)*s
-      if(!free(x,z,r,.74+(evergreen?.34:.48)*s))continue
+      if(!free(x,z,r,.74+(evergreen?.34:.48)*s,caps))continue
       const family=evergreen?conifers:saplings
       family.push({x,z,s})
       roots.add(x,z,r*.68+.042)

@@ -24,13 +24,14 @@ import {handData} from './glove.js'
 import {thicket,thicketSeeds} from './thicket.js'
 import {regrowth} from './regrowth.js'
 import {direction,sunlight} from './sunlight.js'
-import {scans,landscape,barkScans} from './details.js'
+import {scans,planLandscape,mountLandscape,barkScans} from './details.js'
+import {placeFinds} from './foraging.js'
 import {meadow} from './meadow.js'
 import {settleLogs,deadwood} from './deadwood.js'
 import {localCover,grass} from './groundcover.js'
 import {selectLeaves} from './vegetation-lod.js'
 import {environment} from './reflection.js'
-import {equipment,picking,closeShadows,holdKnife} from './harvest.js'
+import {equipment,picking,harvestContact,closeShadows,holdKnife} from './harvest.js'
 import {macroLens} from './lens.js'
 import {litter,sticks} from './features.js'
 import * as T from './vendor/three.module.min.js'
@@ -337,13 +338,29 @@ function pollen(scene,rnd){
     }`,fragmentShader:`varying float alpha;void main(){float a=1.-smoothstep(.1,.5,length(gl_PointCoord-.5));gl_FragColor=vec4(1.,.88,.55,a*alpha);}`})
   const dust=new T.Points(g,m);scene.add(dust);return dust
 }
-export async function makeForest(canvas,world){
+// Keep the plan independent of the camera, rendering quality and basket.
+export function planForest(base,models,rnd=random(base.seed+336)){
+  const growth=insectCover(),layout=planLandscape(base,models,growth)
+  const fungi=brackets(base.seed)
+  fungi.onWood(layout.hosts)
+  settleLogs(layout.hosts,fungi.sites)
+  coniferCover(base,rnd,growth)
+  const seeds=thicketSeeds(base,growth)
+  const {sites}=insectHabitats(base,layout.occupied,growth,layout.hosts)
+  const plan=regrowth(base,layout.hosts,sites)
+  const finds=placeFinds(base,plan,layout,sites,seeds)
+  return {world:{...base,finds},layout,fungi,seeds,sites,plan}
+}
+
+export async function makeForest(canvas,baseWorld){
   const [[leaves,moss,surface,bark,barkN,ground,groundN,gloves,glovesN,shoots,fibreMap],library,hands]=await Promise.all([textures(),scans(),handData()])
   const {maps}=library
   if(!renderer)renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(67,1,.028,96)
   scene.environment=await environment();scene.environmentIntensity=.54
-  const rnd=random(world.seed+336)
+  const rnd=random(baseWorld.seed+336)
+  const {world,layout,fungi,seeds,sites,plan}=planForest(baseWorld,library.models,rnd)
+  if(mobile)await new Promise(resolve=>setTimeout(resolve,0))
   const shade=makeShade(world)
   const uniforms={fibreMap:{value:fibreMap},bark:{value:bark},barkN:{value:barkN},ground:{value:ground},groundN:{value:groundN},shade:{value:shade.map},noiseMap:{value:grain()},moss:{value:moss},surface:{value:surface},time:{value:0},autumn:{value:Math.max(0,(world.month-8)/3)},forestMonth:{value:world.month}}
   for(const name of ['trail','trail-n','needles','needles-n','oak',...barkScans.flatMap(k=>[k,k+'-n']),'litter'])uniforms[name.replace('-n','N')]={value:maps[name]}
@@ -352,9 +369,8 @@ export async function makeForest(canvas,world){
   uniforms.steady={value:false}
   uniforms.windLag={value:0}
   uniforms.focusEye={value:new T.Vector3()}
-  uniforms.reach={value:new T.Vector4(0,0,0,0)}
-  uniforms.pressLeft={value:new T.Vector3(0,-100,0)}
-  uniforms.pressRight={value:new T.Vector3(0,-100,0)}
+  const contact=harvestContact()
+  Object.assign(uniforms,contact.uniforms)
   const beds=soilSites(world),soil=nearSoil(scene,world,beds,uniforms)
   const mats={wood:shader('WOOD',uniforms),fir:shader('TIPS',uniforms,shoots),pine:shader('TIPS',uniforms,shoots),crown:shader('LEAF',uniforms,leaves),ground:shader('GROUND',uniforms)}
   if(world.month===9)mats.crown.defines.SEPTEMBER=1
@@ -399,7 +415,7 @@ export async function makeForest(canvas,world){
   const cones=debris(scene,world,uniforms)
   const marker=signpost(scene,shade,maps,uniforms)
   const targets=new Map(waymarks(world).map(({from,host})=>[host,Math.atan2(from.x-host.x,from.z-host.z)]))
-  const stands=new Map(),fungi=brackets(world.seed)
+  const stands=new Map()
   for(const t of world.trees){
     const key=Math.floor(t.x/16)+':'+Math.floor(t.z/16)
     if(!stands.has(key))stands.set(key,[])
@@ -426,19 +442,12 @@ export async function makeForest(canvas,world){
       nextBreak=performance.now()+100
     }
   }
-  const growth=insectCover()
-  const objects=landscape(scene,world,shade,{...uniforms,soilGrid:{value:soilGrid}},library,growth,duff)
-  fungi.onWood(objects.hosts)
-  settleLogs(objects.hosts,fungi.sites)
+  const objects=mountLandscape(scene,world,shade,{...uniforms,soilGrid:{value:soilGrid}},library,layout,duff)
   const shelves=fungi.mesh(scene,uniforms)
-  coniferCover(world,rnd,growth)
   sticks(world,group,shade,null,duff);litter(scene,world,uniforms)
   flush()
-  const seeds=thicketSeeds(world,growth)
-  const {sites}=insectHabitats(world,objects.occupied,growth,objects.hosts)
   beds.shelter(sites)
   for(const s of sites)if(s.kind==='nest')shade.shadow(s.x,s.z,.63,.64)
-  const plan=regrowth(world,objects.hosts,sites)
   deadwood(scene,world,objects,matsMoss,shade,uniforms,maps,plan,sites)
   objects.plantFerns(plan.ferns)
   const scrub=thicket(scene,world,shade,uniforms,seeds,plan)
@@ -512,12 +521,12 @@ export async function makeForest(canvas,world){
   }
   const selector=sight(fruit.items,camera,lens.unobscured)
   return {
-    obstacles:objects.obstacles,
+    world,obstacles:objects.obstacles,
     ground(x,z){soil.move({x,z});return soil.height(x,z)},
     beginPick(f,player){objects.closeTo(player,f);shadows.on(f);harvest=picking(gear,fruit.items[f.index],f,player)},
     endPick(){if(harvest){objects.closeTo(camera.position);harvest.end();
       thumbPad.set(0,-100,0);thumbJoint.copy(thumbPad)
-      uniforms.reach.value.w=0;uniforms.pressRight.value.set(0,-100,0);uniforms.pressLeft.value.set(0,-100,0);shadows.off();harvest=null;camera.fov=w<h?74:67;camera.updateProjectionMatrix()}},
+      contact.clear();shadows.off();harvest=null;camera.fov=w<h?74:67;camera.updateProjectionMatrix()}},
     render(player,time,quality,progress=0,wind=windAt(time)){
       resize(player.photo?Math.max(1,quality):quality)
       uniforms.steady.value=!player.photo&&!harvest
@@ -552,15 +561,10 @@ export async function makeForest(canvas,world){
       if(harvest){
         const optics=harvest.update(progress,camera,time)
         shadows.fade(optics.amount)
-        const base=gear.root.position
-        uniforms.reach.value.set(base.x,base.y,base.z,optics.amount)
         uniforms.focusEye.value.copy(camera.position)
         gear.root.updateMatrixWorld(true)
         gear.contact(thumbPad,thumbJoint)
-        for(const [hand,pos,offset] of [[gear.left,uniforms.pressLeft.value,-.068],[gear.right,uniforms.pressRight.value,.062]]){
-          if(!hand.visible){pos.set(0,-100,0);continue}
-          pos.set(offset,.013,.012).applyQuaternion(hand.quaternion).add(hand.position).applyMatrix4(gear.root.matrixWorld)
-        }
+        contact.update(gear,optics.amount)
         camera.updateMatrixWorld()
         cull()
         lens.render(scene,camera,optics)

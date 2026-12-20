@@ -212,12 +212,12 @@ export function equipment(scene,glove,normalMap,data,light){
       joint.set(-26-.125*Math.abs(gap),6+.06*gap,36+.74*gap).applyMatrix4(other.matrixWorld)
     },
     rest(){sleeve.quaternion.identity();hand.morphTargetInfluences[0]=0},
-    grip(gap,relax,squeeze){
+    grip(gap,relax,squeeze,leftRise=0,rightRise=0){
       // Pronation rolls the hand around the wrist without raising the elbow.
       sleeve.quaternion.copy(right.quaternion).multiply(palm.quaternion).invert()
-        .multiply(new T.Quaternion().setFromEuler(new T.Euler(-.18,-.21,.04+.045*squeeze)))
+        .multiply(new T.Quaternion().setFromEuler(new T.Euler(-.18,-.21,.04+.045*squeeze+rightRise)))
       support.quaternion.copy(left.quaternion).invert()
-        .multiply(new T.Quaternion().setFromEuler(new T.Euler(-.11,.36,.065-.16*relax)))
+        .multiply(new T.Quaternion().setFromEuler(new T.Euler(-.11,.36,.065-.16*relax-leftRise)))
       const offset=T.MathUtils.clamp(gap-15,-14,34)
       other.morphTargetInfluences[0]=Math.max(0,-offset/14)
       other.morphTargetInfluences[1]=Math.max(0,offset/34)
@@ -253,6 +253,29 @@ export function holdKnife(hand,aspect,time,drop=0){
   hand.position.set(Math.min(.233,.125*aspect)+.135*drop,-.113+.004*sin(time*1.92)-.32*drop,-.33+.055*drop)
   hand.rotation.set(-.42-.41*drop,-.65+.25*drop,-.48-.31*drop,'YXZ')
 }
+// The gloves and blade are modelled in millimetres. Read their world
+// matrices after posing them, including the rotation towards the specimen.
+export function harvestContact(){
+  const reach=new T.Vector4(0,0,0,0),left=V(0,-100,0),right=left.clone(),tip=left.clone()
+  return {
+    uniforms:{reach:{value:reach},pressLeft:{value:left},pressRight:{value:right},bladeTip:{value:tip}},
+    update(rig,amount){
+      const {x,y,z}=rig.root.position
+      reach.set(x,y,z,amount)
+      if(rig.left.visible)left.set(-68,13,12).applyMatrix4(rig.left.matrixWorld)
+      else left.set(0,-100,0)
+      if(rig.right.visible){
+        right.set(62,13,12).applyMatrix4(rig.right.matrixWorld)
+        tip.set(-91,-15.3,0).applyMatrix4(rig.right.matrixWorld)
+      }else{right.set(0,-100,0);tip.copy(right)}
+    },
+    clear(){
+      reach.w=0
+      left.set(0,-100,0);right.copy(left);tip.copy(left)
+    }
+  }
+}
+
 export function picking(rig,item,find,player){
   const {root,right,left}=rig
   const {root:fruit,model}=item
@@ -264,7 +287,16 @@ export function picking(rig,item,find,player){
   const focus=origin.clone().add(V(0,center,0))
   const dist=Math.max(.351,.392+(H-.12)*.77)
   const macro=getLocalPosition(origin,yaw,0,center+dist*.53,dist)
-  macro.y=Math.max(macro.y,elevation(macro.x,macro.z)+.105)
+  // On the uphill side lift the elbows and the eye, keeping the fingertips
+  // and cutting edge on the very same stem rings.
+  const ground=elevation(origin.x,origin.z)
+  function rise(side){
+    const p=getLocalPosition(origin,yaw,side*.24,0,.13)
+    return T.MathUtils.clamp((elevation(p.x,p.z)-ground-.012)*4.6,0,.55)
+  }
+  const leftRise=rise(-1),rightRise=rise(1)
+  const hill=elevation(macro.x,macro.z)
+  macro.y=Math.max(macro.y+.59*Math.max(0,hill-ground),hill+.105)
   const {point,radius}=gripPoint(model,fruit.scale.x,yaw)
   const section=model.children[0].geometry.userData.cut
   const blade=V(section.x,section.height,section.z).multiplyScalar(fruit.scale.x)
@@ -311,8 +343,8 @@ export function picking(rig,item,find,player){
       left.position.x-=.51*(1-reach)+.004*(1-pinch)+.0055*reach
       left.position.y+=.124*(1-reach)+.014*settle+.002
       left.position.z+=.196*(1-reach)-.009*settle-.0015*reach
-      left.quaternion.copy(turn).multiply(new T.Quaternion().setFromEuler(pose.set(-.18+.26*reach,.12+.13*reach,-.27+.373*reach)))
-      rig.grip?.(radius*1000-.7+(1-pinch)*18,1-ease(t,.235,.46),1-ease(t,.337,.49)+.71*retreat)
+      left.quaternion.copy(turn).multiply(new T.Quaternion().setFromEuler(pose.set(-.18+.26*reach,.12+.13*reach,-.27+.373*reach-.65*leftRise)))
+      rig.grip?.(radius*1000-.7+(1-pinch)*18,1-ease(t,.235,.46),1-ease(t,.337,.49)+.71*retreat,leftRise,rightRise)
       if(player.knife&&(t<.14||t>.875)){
         rig.rest?.()
         right.visible=true

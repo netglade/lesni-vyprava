@@ -221,7 +221,7 @@ export function shoots(kind,seed,far=false,month=8){
 export function material(uniforms,near,far,kind,low=false){
   return new T.ShaderMaterial({side:T.DoubleSide,defines:{[kind.toUpperCase()]:1,LOW_DETAIL:low?1:0},uniforms:{...uniforms,range:{value:new T.Vector2(near,far)}},
     vertexShader:`
-    uniform vec3 focusEye,pressLeft,pressRight;
+    uniform vec3 focusEye;
     uniform vec2 range;
     flat varying vec2 fadeLOD;
     ${uniforms.soilMap?soilSampling:''}
@@ -263,8 +263,6 @@ export function material(uniforms,near,far,kind,low=false){
       #endif
       wp=root+tip;
       partGrass(wp,root);
-      float distanceToGlove=min(distance(wp,pressLeft),distance(wp,pressRight));
-      wp.y-=max(.0,wp.y-root.y)*.87*(1.-smoothstep(.046,.145,distanceToGlove));
       albedo=tone*instanceColor;
       tex=uv;
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);

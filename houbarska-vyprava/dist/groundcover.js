@@ -27,21 +27,34 @@ export function footprints(){
   return {add,near}
 }
 
-// The forager kneels and parts blades in the narrow corridor between the
-// camera and the stem. Keep the roots fixed as the tips lean to either side.
+// Press the camera lane open before the hands arrive. The narrower moving
+// contact follows the gloves and the whole knife, including its curved tip.
 export const partGrass=`
 uniform vec4 reach;
+uniform vec3 pressLeft,pressRight,bladeTip;
+float segmentGap(vec2 p,vec2 a,vec2 b){
+  vec2 axis=b-a;
+  float u=clamp(dot(p-a,axis)/max(.00001,dot(axis,axis)),0.,1.);
+  return length(p-a-axis*u);
+}
 void partGrass(inout vec3 p,vec3 root){
-  if(reach.w<=0.)return;
+  if(reach.w<=0.||distance(p.xz,reach.xz)>1.2)return;
   vec2 path=cameraPosition.xz-reach.xz;
-  float t=clamp(dot(p.xz-reach.xz,path)/max(.001,dot(path,path)),.0,1.);
   vec2 side=vec2(-path.y,path.x)*inversesqrt(max(.001,dot(path,path)));
   float lane=dot(root.xz-reach.xz,side);
-  float d=distance(p.xz,reach.xz+path*t);
-  float pressure=reach.w*(1.-smoothstep(.085,.218,d));
-  float h=max(.0,p.y-root.y);
-  p.y-=h*pressure*.91;
-  p.xz+=side*sign(lane)*pressure*h*.61;
+  float d=segmentGap(p.xz,reach.xz,cameraPosition.xz);
+  // Long leaves can cross the camera lane with both ends outside it.
+  d=min(d,segmentGap(mix(root.xz,p.xz,.55),reach.xz,cameraPosition.xz));
+  float pressure=1.-smoothstep(.135,.29,d);
+  if(pressLeft.y> -90.)pressure=max(pressure,1.-smoothstep(.104,.205,distance(p.xz,pressLeft.xz)));
+  if(pressRight.y> -90.)pressure=max(pressure,1.-smoothstep(.093,.19,segmentGap(p.xz,bladeTip.xz,pressRight.xz)));
+  // A frond rooted uphill can sit above the knife even when horizontal.
+  // Let its free end follow the ground down, keeping its base anchored.
+  float floorY=min(root.y,reach.y+.003+.11*distance(p.xz,reach.xz));
+  float rest=mix(root.y,floorY,smoothstep(.0,.12,length(p-root)));
+  float bend=max(.0,p.y-rest)*pressure*smoothstep(.0,.93,reach.w);
+  p.y-=bend*.99;
+  p.xz+=side*sign(lane)*bend*.65;
 }
 `
 
@@ -151,15 +164,17 @@ export function localCover(scene,world,light,inForest=false){
       shader.uniforms.mossGrid=light.mossGrid
       shader.vertexShader=soilSampling+shader.vertexShader
     }
-    shader.uniforms.pressLeft=light.pressLeft;shader.uniforms.pressRight=light.pressRight
+    for(const key of ['pressLeft','pressRight','bladeTip','reach'])shader.uniforms[key]=light[key]
     const varying='varying vec3 patchPoint; varying vec2 veinUV;\n'
-    shader.vertexShader=varying+'attribute float sod; attribute vec2 sorrel; uniform vec3 pressLeft,pressRight;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    shader.vertexShader=partGrass+varying+'attribute float sod; attribute vec2 sorrel;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       veinUV=sorrel;
       patchPoint=(modelMatrix*vec4(transformed,1.)).xyz;
       ${light.soilMap?'float lift=soilLift(patchPoint.xz);patchPoint.y+=lift;':''}
-      float pressure=1.-smoothstep(.056,.116,min(distance(patchPoint,pressLeft),distance(patchPoint,pressRight)));
+      vec3 original=patchPoint;
+      partGrass(patchPoint,patchPoint-vec3(0.,max(.0,position.y-sod),0.));
+      transformed+=patchPoint-original;
       float fade=smoothstep(1.28,2.52,distance(cameraPosition.xz,patchPoint.xz));
-      transformed.y-=pressure*.041;
+      ${inForest?'':'transformed.y-=.041*(1.-smoothstep(.056,.116,distance(patchPoint,pressLeft)));'}
       if(sorrel.x<0.)veinUV.y-=fade;
       else transformed.y=mix(transformed.y,sod,fade);
       ${light.soilMap?'transformed.y+=lift;':''}
@@ -217,7 +232,7 @@ export function grass(scene,world,light,sample=false){
       attribute vec4 root,slope;
       attribute vec3 tone;
       varying vec3 col; varying float coverage;
-      ${sample?'uniform sampler2D shade;':lighting}
+      ${sample?'uniform sampler2D shade;':lighting+partGrass}
       void main(){
         float co=cos(slope.z),si=sin(slope.z);
         vec2 axis=mat2(co,si,-si,co)*position.xz;
@@ -230,7 +245,8 @@ export function grass(scene,world,light,sample=false){
         p.y+=dot(foot,slope.xy)+position.y*root.w;
         ${light.soilMap?'p.y+=soilLift(root.xz+foot);':''}
         ${sample?'':`float sway=sin(1.72*time+root.z*1.31+root.x);
-        p.xz+=vec2(.17,.07)*windStrength*(1.3+.82*sway)*position.y*position.y*root.w;`}
+        p.xz+=vec2(.17,.07)*windStrength*(1.3+.82*sway)*position.y*position.y*root.w;
+        partGrass(p,p-vec3(0.,position.y*root.w,0.));`}
         p.y-=smoothstep(8.,16.,d)*.2;
         float occ=texture2D(shade,root.xz*(1./144.)+.5).r;
         vec3 blade=mix(tone,vec3(.29,.375,.125),fine*.55);

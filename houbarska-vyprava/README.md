@@ -2,6 +2,8 @@
 
 Česká 3D hra o hledání hub. Začínáš u rozcestníku U Tří smrků. Hlavní pěšinu poznáš podle červené turistické značky na kmeni nejbližšího vhodného stromu podél cesty za každou křižovatkou. Vlevo od cesty pod smrky si můžeš hned prohlédnout první dvojici plodnic. Nasbírej nejméně šest jedlých hub a vrať se k rozcestníku. Na výpravu máš neomezený čas.
 
+Za první dvojicí hledej i jednotlivé klobouky na kraji kapradí a v borůvčí. Lišky bývají častěji pohromadě než hřiby. Zhruba čtvrtina nálezů roste na otevřeném místě, polovina u porostu a čtvrtina mezi listy. Když zahlédneš jen kousek klobouku, zkus podřep nebo rostliny obejdi. Při sběru se listy pod rukama a nožem rozhrnou.
+
 ## Jak hrát
 
 Tlačítkem **Hurá do lesa** začneš první výpravu v září. Pokud máš rozehráno, na úvodu najdeš **Pokračovat** a **Nová výprava**. Vítr a ptačí volání zní v nabídce stejně jako v lese. Při změně záběru i vstupu do výpravy zvuk plynule pokračuje. Pokud prohlížeč čeká na první interakci, klikni na les nebo na ikonu reproduktoru vpravo nahoře. Ztlumení si hra pamatuje i po zavření.

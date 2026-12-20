@@ -1,5 +1,11 @@
 # Novinky v Lesní výpravě
 
+## v1.0.77
+
+- Houby rostou častěji jednotlivě, zatímco lišky se dál drží ve skupinkách. První dvojice u rozcestníku zůstává na místě.
+- Čtvrtinu hub najdeš na otevřeném místě, polovinu u podrostu a poslední čtvrtinu hledej mezi listy. Pomůže podřep nebo pohled z jiné strany.
+- Při sběru se kapradí, borůvčí a tráva rozhrnou před rukama i ostřím nože. Na svahu se ruce přizpůsobí sklonu země.
+
 ## v1.0.76
 
 - Od června do listopadu se v lese mění barvy korun, podrostu i světlo mezi stromy.

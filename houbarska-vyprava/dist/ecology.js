@@ -129,6 +129,18 @@ export const inSeason = (s,m)=>s.months[0]<=m && s.months[1]>=m
 // These are probabilities in a teaching game, not abundance estimates.
 // Suitable hosts come first. Topography, soil, light and litter then narrow the search.
 const sizes = {babka:43,smrk:160, hnedy:78, zluc:91, liska:20, liskovka:14, cervena:88, zelena:68,kozak:96,klouzek:55,kremenac:143,bedla:115,tygrovana:62}
+export function fitsHabitat(p,id,t,limit=radius){
+  if(Math.hypot(p.x,p.z)>limit-1.6 || pathDist(p.x,p.z)<1.1 || distance(sign,p)<2.6)return false
+  const wet=moisture(p.x,p.z)
+  if(id==='liskovka' && wet<.51)return false
+  if(['liska','smrk','hnedy'].includes(id) && wet<.29)return false
+  if(id==='bedla' ? clearing(p.x,p.z)>7.95 : clearing(p.x,p.z)<7.4)return false
+  if(t && distance(p,t)>3.2)return false
+  if(['klouzek','zluc','smrk'].includes(id)&&area(p.x,p.z)==='dub')return false
+  if(['tygrovana','zelena'].includes(id)&&!['dub','buk'].includes(area(p.x,p.z)))return false
+  return true
+}
+
 function originalForest(seed,month) {
   // Retain the old random sequence, host indices and specimen keys. The
   // surrounding stands are appended with their own independent generator.
@@ -160,14 +172,7 @@ function originalForest(seed,month) {
     rocks.push({x,z,r:.08+rand()**3*.62,angle:rand()*6.28})
   }
   const valid = (p,id,t) => {
-    if(Math.hypot(p.x,p.z)>radius-1.6 || pathDist(p.x,p.z)<1.1 || distance(sign,p)<2.6)return false
-    const wet=moisture(p.x,p.z)
-    if(id==='liskovka' && wet<.51)return false
-    if(['liska','smrk','hnedy'].includes(id) && wet<.29)return false
-    if(id==='bedla' ? clearing(p.x,p.z)>7.95 : clearing(p.x,p.z)<7.4)return false
-    if(t && distance(p,t)>3.2)return false
-    if(['klouzek','zluc','smrk'].includes(id)&&area(p.x,p.z)==='dub')return false
-    if(['tygrovana','zelena'].includes(id)&&!['dub','buk'].includes(area(p.x,p.z)))return false
+    if(!fitsHabitat(p,id,t,radius))return false
     if(trees.some(tr=>distance(p,tr)<tr.r+.52)||rocks.some(r=>distance(p,r)<r.r+.24)||finds.some(f=>distance(p,f)<.36))return false
     return true
   }

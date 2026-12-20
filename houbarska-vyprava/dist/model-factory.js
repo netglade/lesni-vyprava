@@ -4,7 +4,7 @@ import {scans,material as scanMaterial,barkScans} from './details.js'
 import {textures,Batch,sapling,gravel} from './forest.js'
 import {environment} from './reflection.js'
 import {handData} from './glove.js'
-import {equipment,knife} from './harvest.js'
+import {equipment,harvestContact,knife} from './harvest.js'
 import {weaveBasket,willowSkin,arrangeFinds} from './basket.js'
 import {animalStudy} from './wildlife.js'
 import {bracketStudy} from './brackets.js'
@@ -109,7 +109,7 @@ function instance(geo,mat,color,gain){
 }
 export function buildModel(lib,e,v,seed){
   const {id,group}=e,{maps,models}=lib,rnd=random(seed),root=new T.Group()
-  const u={...lib.shared,focusEye:value(V()),pressLeft:value(V(0,-100,0)),pressRight:value(V(0,-100,0)),reach:value(new T.Vector4(0,0,0,0)),autumn:value(1/3)}
+  const u={...lib.shared,focusEye:value(V()),...harvestContact().uniforms,autumn:value(1/3)}
   if(group==='fungi'){
     const state=e.states[v],cover=['pine','fir'].includes(state)?{needles:true,pine:state==='pine',angle:rnd()*6.28}:null
     root.add(state==='base'?cutBase({id,variant:seed,condition:'normal'}):mushroom(id,seed,state,true,state==='picked',cover))

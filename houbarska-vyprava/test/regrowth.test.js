@@ -1,11 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {generate,clearing,moisture,pathDist,random} from '../dist/ecology.js'
-import {insectCover,insectHabitats,antPath} from '../dist/insect-habitats.js'
-import {landscape,readModels} from '../dist/details.js'
-import {thicket,thicketSeeds} from '../dist/thicket.js'
-import {coniferCover} from '../dist/forest.js'
+import {generate,clearing,moisture,pathDist,distance,start} from '../dist/ecology.js'
+import {antPath} from '../dist/insect-habitats.js'
+import {mountLandscape,readModels} from '../dist/details.js'
+import {thicket} from '../dist/thicket.js'
+import {planForest} from '../dist/forest.js'
 import {Scene} from '../dist/vendor/three.module.min.js'
 import {regrowth,windfalls} from '../dist/regrowth.js'
 import {footprints} from '../dist/groundcover.js'
@@ -13,21 +13,22 @@ import {footprints} from '../dist/groundcover.js'
 const data=readFileSync(new URL('../dist/art/les.bin',import.meta.url))
 const models=readModels(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
 
-function prepare(world){
-  const scene=new Scene(),cover=insectCover(),shade={shadow(){}}
-  const detail=landscape(scene,world,shade,{},{models,maps:{}},cover)
-  coniferCover(world,random(world.seed+336),cover)
-  const seeds=thicketSeeds(world,cover)
-  const {sites}=insectHabitats(world,detail.occupied,cover,detail.hosts)
-  return {scene,detail,sites,seeds,shade,plan:regrowth(world,detail.hosts,sites)}
+function prepare(base){
+  const scene=new Scene(),shade={shadow(){}}
+  const {world,layout,sites,seeds,plan}=planForest(base,models)
+  const detail=mountLandscape(scene,world,shade,{},{models,maps:{}},layout)
+  return {scene,detail,sites,seeds,shade,plan}
 }
 
 test('Porosty nechávají místo cestám, nálezům, padlým kmenům i mravencům',()=>{
   for(const [seed,month,stands] of [[661,9,2],[529,11,1],[142,6,2]]){
     const world=generate(seed,month,stands)
     const {detail,sites,plan}=prepare(world)
-    const gap=windfalls(detail.hosts,seed),fruit=footprints()
-    for(const f of world.finds)fruit.add(f.x,f.z,.32+.14*f.scale)
+    const gap=windfalls(detail.hosts,seed),fruit=footprints(),wood=footprints()
+    for(const f of world.finds){
+      wood.add(f.x,f.z,.32+.14*f.scale)
+      fruit.add(f.x,f.z,distance(f,start)<3?.32+.14*f.scale:.015+.03*f.scale)
+    }
     for(const nest of sites)if(nest.kind==='nest')for(let i=0;i<=48;i++){
       const p=antPath(nest,i/48)
       fruit.add(p.x,p.z,.12)
@@ -39,6 +40,7 @@ test('Porosty nechávají místo cestám, nálezům, padlým kmenům i mravenců
         const r=s*sizes[kind]
         assert.ok(clearing(x,z)>8.7&&pathDist(x,z)>.69)
         assert.ok(!fruit.near(x,z,r)&&!gap.near(x,z,r))
+        if(kind==='saplings'||kind==='conifers')assert.ok(!wood.near(x,z,r))
         if(kind==='ferns')assert.ok(moisture(x,z)>=.30)
       }
     }
@@ -55,8 +57,8 @@ test('Porosty nechávají místo cestám, nálezům, padlým kmenům i mravenců
 
 test('Borůvčí se zahustí uvnitř ostrůvků a výběžky nezakládají další generaci',()=>{
   const {plan,detail}=prepare(generate(661,9,2))
-  // This expedition had 9,094 bushes before adding the short runners.
-  const bushes=plan.bilberries,original=9094
+  // This expedition has 9,357 bushes before adding the short runners.
+  const bushes=plan.bilberries,original=9357
   assert.ok(bushes.length>1.9*original&&bushes.length<=2*original)
   const patches=footprints(),stems=footprints()
   for(const [i,{x,z,s}] of bushes.entries()){

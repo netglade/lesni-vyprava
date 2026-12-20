@@ -76,7 +76,6 @@ export function material(key,uniforms,maps,localWetness=false){
       varying float decay;
     #endif
     uniform float time,windStrength;
-    uniform vec3 pressLeft,pressRight;
     uniform vec3 focusEye;
     #ifdef FLOOR_CONTACT
       uniform highp sampler2D soilGrid;
@@ -108,7 +107,7 @@ export function material(key,uniforms,maps,localWetness=false){
       #endif
       tex=uv; N=normalize(mat3(instanceMatrix)*normal);
       wp=(instanceMatrix*vec4(position,1.)).xyz;
-      ${uniforms.soilMap&&(plant||key==='twig')?'wp.y+=soilLift(instanceMatrix[3].xz);':''}
+      ${uniforms.soilMap&&(plant||key==='twig')?'float lift=soilLift(instanceMatrix[3].xz);wp.y+=lift;':''}
       h=position.y;
       #ifdef FLOOR_CONTACT
         clearance=wp.y-floorHeight(wp.xz)${uniforms.soilMap?'-soilLift(wp.xz)':''};
@@ -163,16 +162,9 @@ export function material(key,uniforms,maps,localWetness=false){
       #ifdef PLANT
         float sway=sin(time*1.72+wp.z*1.31+wp.x);
         wp.xz+=vec2(.106,.044)*h*h*(.16*sway+windStrength*(1.37+1.13*sway));
-        #if defined(GRASS) || defined(FERN)
-          partGrass(wp,instanceMatrix[3].xyz);
-        #endif
-        #if defined(MOSS) || defined(GRASS) || defined(SORREL)
-          vec3 a=wp-pressLeft,b=wp-pressRight;
-          vec3 away=dot(a,a)<dot(b,b)?a:b;
-          float pressed=1.-smoothstep(.064,.112,length(away*vec3(.76,1.,1.16)));
-          wp.xz+=pressed*max(h,0.)*.63*away.xz/max(.01,length(away.xz));
-          wp.y-=pressed*max(0.,h)*.71;
-        #endif
+        vec3 root=instanceMatrix[3].xyz;
+        ${uniforms.soilMap?'root.y+=lift;':''}
+        partGrass(wp,root);
       #endif
       gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
     }`,
@@ -334,8 +326,10 @@ const up=new T.Vector3(0,1,0),V=(x,y,z)=>new T.Vector3(x,y,z)
 function tilt(x,z,span){
   return V(elevation(x-span,z)-elevation(x+span,z),2*span,elevation(x,z-span)-elevation(x,z+span)).normalize()
 }
-export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
-  const rnd=random(world.seed^982198),groups=new Map(),meshes=[],mats={}
+// Plan once, before the final mushroom positions are known. Attach the
+// transforms to the renderer only after soil and root contacts are ready.
+export function planLandscape(world,models,cover){
+  const rnd=random(world.seed^982198),groups=new Map(),shadows=[],solids=[]
   const placed=footprints(),fruit=footprints(),ground=terrainSurface()
   for(const t of world.trees)placed.add(t.x,t.z,t.r*.91)
   for(const f of world.finds)fruit.add(f.x,f.z,0)
@@ -362,7 +356,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
     const t=tone*(.87+.22*rnd()),warm=(rnd()-.5)*.24
     const entry=instance(key,x,z,s,az,dy,gain,t,warm)
     groups.get(id).list.push(entry)
-    if(!living.includes(key))duff?.addObstacle({key,x,z,mat:entry.mat,geometry:models[key][index].near})
+    if(!living.includes(key))solids.push({key,x,z,mat:entry.mat,geometry:models[key][index].near})
     if(key==='timber'||key==='fallen'||key==='oldoak'||key==='stump'){
       const age=woodAge(world.seed,x,z)
       entry.c.g=age
@@ -400,7 +394,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
     const mid=elevation(x,z),rise=elevation(pts[8].x,pts[8].z)-elevation(pts[0].x,pts[0].z)
     if(pts.some((pt,i)=>Math.abs(elevation(pt.x,pt.z)-mid-(i-4)/8*rise)>.135))return
     put(big?'timber':'fallen',x,z,s,a,big?-.085:-.044,0,1)
-    for(const p of pts){shade.shadow(p.x,p.z,p.r*2.7,.50);placed.add(p.x,p.z,p.r);if(big)obstacles.push(p)}
+    for(const p of pts){shadows.push([p.x,p.z,p.r*2.7,.50]);placed.add(p.x,p.z,p.r);if(big)obstacles.push(p)}
   }
   log(-1.68,18.86,.13,.94,true)
   log(-4.3,19.7,.37,1.08,true)
@@ -414,7 +408,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
     if(!free(x,z,.44)||clearing(x,z)<8.6)continue
     const s=i===0?1.23:.51+rnd()*.62
     put((i%2||i===0)?'oldoak':'stump',x,z,s,rnd()*TAU,-.032-.013*s,0,1)
-    shade.shadow(x,z,s*.84,.78);placed.add(x,z,.26*s);obstacles.push({x,z,r:.23*s})
+    shadows.push([x,z,s*.84,.78]);placed.add(x,z,.26*s);obstacles.push({x,z,r:.23*s})
   }
   for(let i=0,n=attempts(1350,37);i<n;i++){
     const x=coord(),z=coord()
@@ -462,7 +456,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
       const high=greens()>.67,idx=high?1+floor(greens()*3):greens()>.5?0:4
       put('grass',X,Z,scale*(.52+.66*greens()),a,-.011,idx,1.43,.88+greens()*.29)
     }
-    shade.shadow(x,z,.29*scale,.24)
+    shadows.push([x,z,.29*scale,.24])
   }
   for(let i=0,n=attempts(11500,36.5);i<n;i++){
     const x=(2*greens()-1)*edge,z=(2*greens()-1)*edge,road=pathDist(x,z)
@@ -484,6 +478,18 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
       if(!nearFind(X,Z,.104)&&pathDist(X,Z)>.61)put('sorrel',X,Z,scale,angle,0,index,1.16)
     }
   }
+  return {groups,shadows,solids,instance,fernVariants,obstacles,hosts,occupied:placed}
+}
+
+export function landscape(scene,world,shade,uniforms,library,cover,duff){
+  return mountLandscape(scene,world,shade,uniforms,library,planLandscape(world,library.models,cover),duff)
+}
+
+export function mountLandscape(scene,world,shade,uniforms,{models,maps},layout,duff){
+  const {groups,shadows,solids,instance,fernVariants,obstacles,hosts,occupied}=layout
+  const meshes=[],mats={}
+  for(const args of shadows)shade.shadow(...args)
+  for(const item of solids)duff?.addObstacle(item)
   mats.sprigs=material('sprigs',uniforms,maps,true)
   const limits={block:[13,31],oldoak:[14,30],stump:[14,30],fallen:[14,31],timber:[15,34],twig:[9.5,9.5],grass:[12,12],fern:[18,18],sorrel:[8.8,8.8]}
   const lodEye={value:new T.Vector3()}
@@ -599,7 +605,7 @@ export function landscape(scene,world,shade,uniforms,{models,maps},cover,duff){
   }
   let last=null
   return {
-    obstacles,hosts,closeTo,plantFerns,occupied:placed,
+    obstacles,hosts,closeTo,plantFerns,occupied,
     move(p,all=false,visible=null,picking=false){
       lodEye.value.set(p.x,p.z,p.photo?1:0)
       const yaw=p.yaw??0,dx=sin(yaw),dz=-cos(yaw)
