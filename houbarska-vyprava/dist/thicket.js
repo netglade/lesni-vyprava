@@ -1,4 +1,4 @@
-import {soilSampling} from './soil-sampling.js'
+import {soilSampling,floorSampling} from './soil-sampling.js'
 import {distribute,regrowth} from './regrowth.js'
 import {partGrass,footprints} from './groundcover.js'
 import * as T from './vendor/three.module.min.js'
@@ -91,10 +91,10 @@ function youngBroadleaf(rnd,twig,leaf){
 // arching tufts all have a dark base, a ridge and a distinct tip silhouette.
 export function shoots(kind,seed,far=false,month=8){
   const rnd=random(seed),pos=[],color=[],uv=[],faces=[]
-  const buds=[]
-  let shootTip
+  const buds=[],bases=[]
+  let shootTip,shootBase
   function point(p,c,u=-1,v=0){
-    if(shootTip)buds.push(...shootTip)
+    if(shootTip){buds.push(...shootTip);bases.push(...shootBase)}
     pos.push(...p);color.push(...c);uv.push(u,v);return pos.length/3-1
   }
   function twig(p,q,r,s){
@@ -189,12 +189,12 @@ export function shoots(kind,seed,far=false,month=8){
     youngBroadleaf(rnd,twig,leaf)
   }else{
     const foot=[0,-.022,0],head=at(foot,TAU*rnd(),.036,.07)
-    if(!far)shootTip=head
+    if(!far)shootBase=shootTip=head
     twig(foot,head,.006,.002)
     for(let i=0;i<5;i++){
       const angle=i*2.4+rnd()*.76,span=.052+.161*rnd(),h=.123+.19*rnd()
       const mid=at(head,angle,span*.68,.40*h),tip=at(mid,angle-.34+.64*rnd(),span*.32,.60*h)
-      // The entire shoot, including both sides of each leaf, shares one probe.
+      // The entire shoot, including both sides of each leaf, shares its two endpoints.
       if(!far)shootTip=tip
       twig(head,mid,.0028,.0019)
       twig(mid,tip,.0019,.00085)
@@ -209,7 +209,10 @@ export function shoots(kind,seed,far=false,month=8){
     }
   }
   const geo=new T.BufferGeometry()
-  if(buds.length)geo.setAttribute('shootTip',new T.Float32BufferAttribute(buds,3))
+  if(buds.length){
+    geo.setAttribute('shootTip',new T.Float32BufferAttribute(buds,3))
+    geo.setAttribute('shootBase',new T.Float32BufferAttribute(bases,3))
+  }
   if(kind==='grass'&&!far){
     // The distant blade omits the second pair of vertices. Ease just that
     // pair onto the chord between its neighbours before the LOD handover.
@@ -226,6 +229,7 @@ export function shoots(kind,seed,far=false,month=8){
 }
 
 export function material(uniforms,near,far,kind,low=false){
+  const followSoil=uniforms.soilGrid&&uniforms.soilMap
   return new T.ShaderMaterial({side:T.DoubleSide,defines:{[kind.toUpperCase()]:1,LOW_DETAIL:low?1:0},uniforms:{...uniforms,range:{value:new T.Vector2(near,far)}},
     vertexShader:`
     uniform vec3 focusEye;
@@ -234,19 +238,36 @@ export function material(uniforms,near,far,kind,low=false){
     ${uniforms.soilMap?soilSampling:''}
     ${partGrass}
     #if defined(BILBERRY) && LOW_DETAIL == 0
-      attribute vec3 shootTip;
+      ${followSoil?floorSampling:''}
+      attribute vec3 shootTip,shootBase;
       void partBush(inout vec3 p,vec3 root){
         if(reach.w<=0.||distance(root.xz,reach.xz)>1.2)return;
         vec2 dir=towardPlayer();
         vec3 bud=root+mat3(instanceMatrix)*shootTip;
-        // All five shoots meet 48 mm above the origin. Bend them from
-        // that junction so an overhanging tip cannot pull a rear leaf down.
-        float joint=.048*length(instanceMatrix[1].xyz);
-        vec3 stem=root+vec3(0.,joint,0.);
+        vec3 stem=root+mat3(instanceMatrix)*shootBase;
+        // A glove can pass through the middle of a shoot while its tip
+        // is clear. Share the result across both twigs and all their leaves.
         float base=plantPressure(stem,root,dir);
-        float branch=max(base,plantPressure(bud,stem,dir));
+        float branch=max(base,plantOpening(bud,stem,dir));
+        float margin=.038*length(instanceMatrix[0].xyz);
+        branch=max(branch,toolPressure(mix(stem,bud,.32),margin));
+        branch=max(branch,toolPressure(mix(stem,bud,.68),margin));
+        branch=max(branch,toolPressure(bud,margin));
+        float joint=stem.y-root.y;
         float h=max(.0,p.y-root.y);
-        bendPlant(p,root,dir,min(h,joint)*base+max(.0,h-joint)*branch);
+        float bend=(min(h,joint)*base+max(.0,h-joint)*branch)*smoothstep(.0,.93,reach.w);
+        if(bend<=0.)return;
+        // Front shoots fold towards the player. A shoot touched behind
+        // the stem leans away from the cuff rather than across the blade.
+        vec2 side=vec2(-dir.y,dir.x),offset=root.xz-reach.xz;
+        float front=smoothstep(-.085,.085,dot(offset,dir));
+        vec2 outward=side*sign(dot(offset,side));
+        p.xz+=bend*mix(.24*outward-.92*dir,.72*outward+.59*dir,front);
+        p.y-=bend*mix(.68,.98,front);
+        ${followSoil?`
+        // Follow the slope under the free end, keeping the root anchored.
+        float ground=floorHeight(p.xz)+soilLift(p.xz);
+        p.y+=(ground-root.y)*smoothstep(.0,.07,bend);`:''}
       }
     #endif
     uniform float time,windStrength;

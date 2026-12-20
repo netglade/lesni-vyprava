@@ -478,7 +478,8 @@ export async function makeForest(canvas,baseWorld,origin=start){
       nextBreak=performance.now()+100
     }
   }
-  const objects=mountLandscape(scene,world,shade,{...uniforms,soilGrid:{value:soilGrid}},library,layout,duff)
+  const groundUniforms={...uniforms,soilGrid:{value:soilGrid}}
+  const objects=mountLandscape(scene,world,shade,groundUniforms,library,layout,duff)
   const shelves=fungi.mesh(scene,uniforms)
   sticks(world,group,shade,null,duff);litter(scene,world,uniforms)
   flush(false)
@@ -490,7 +491,7 @@ export async function makeForest(canvas,baseWorld,origin=start){
   for(const s of sites)if(s.kind==='nest')shade.shadow(s.x,s.z,.63,.64)
   deadwood(scene,world,objects,matsMoss,shade,uniforms,maps,plan,sites)
   objects.plantFerns(plan.ferns)
-  const scrub=thicket(scene,world,shade,uniforms,seeds,plan)
+  const scrub=thicket(scene,world,shade,groundUniforms,seeds,plan)
   const shape=random(world.seed^0x7d36b)
   for(const {x,z,s} of plan.conifers)sapling(group(x,z),x,z,s,shape()*TAU,shape,shade)
   flush()

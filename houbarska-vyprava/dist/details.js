@@ -1,4 +1,4 @@
-import {soilSampling} from './soil-sampling.js'
+import {soilSampling,floorSampling} from './soil-sampling.js'
 import {distribute} from './regrowth.js'
 import {texturePath} from './mobile.js'
 import {footRadius} from './mushrooms.js'
@@ -78,17 +78,8 @@ export function material(key,uniforms,maps,localWetness=false){
     uniform float time,windStrength;
     uniform vec3 focusEye;
     #ifdef FLOOR_CONTACT
-      uniform highp sampler2D soilGrid;
       varying float clearance;
-      float floorHeight(vec2 p){
-        vec2 q=clamp(p*6.+360.,vec2(0.),vec2(719.999));
-        ivec2 i=ivec2(floor(q));
-        vec2 f=fract(q);
-        bool upper=f.x+f.y>1.;
-        float corner=texelFetch(soilGrid,i+ivec2(upper?1:0),0).r;
-        vec2 sides=vec2(texelFetch(soilGrid,i+ivec2(1,0),0).r,texelFetch(soilGrid,i+ivec2(0,1),0).r);
-        return corner+dot(sides-corner,upper?1.-f.yx:f);
-      }
+      ${floorSampling}
     #endif
     #ifdef DETAIL_LOD
       uniform vec3 lodEye;

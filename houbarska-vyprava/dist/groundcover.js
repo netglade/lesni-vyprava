@@ -31,14 +31,18 @@ export function footprints(){
 // Test in 3D so a knife at ground level leaves the fronds above it alone.
 export const harvestPressure=`
 uniform vec4 reach;
-uniform vec3 pressLeft,pressRight,bladeTip;
-float toolPressure(vec3 p){
-  float glove=min(distance(p,pressLeft),distance(p,pressRight));
-  vec3 axis=pressRight-bladeTip;
-  float u=clamp(dot(p-bladeTip,axis)/max(.00001,dot(axis,axis)),0.,1.);
-  float blade=length(p-bladeTip-axis*u);
-  return max(1.-smoothstep(.046,.075,glove),1.-smoothstep(.016,.036,blade));
+uniform vec3 pressLeft,pressRight,bladeTip,sleeveLeft,sleeveRight;
+float segmentGap(vec3 p,vec3 a,vec3 b){
+  vec3 axis=b-a;
+  float u=clamp(dot(p-a,axis)/max(.00001,dot(axis,axis)),0.,1.);
+  return length(p-a-axis*u);
 }
+float toolPressure(vec3 p,float margin){
+  float arm=min(segmentGap(p,pressLeft,sleeveLeft),segmentGap(p,pressRight,sleeveRight));
+  float blade=segmentGap(p,bladeTip,pressRight);
+  return max(1.-smoothstep(.056,.102,arm-margin),1.-smoothstep(.019,.052,blade-margin));
+}
+float toolPressure(vec3 p){return toolPressure(p,0.);}
 vec2 towardPlayer(){
   vec2 path=cameraPosition.xz-reach.xz;
   return path*inversesqrt(max(.001,dot(path,path)));
@@ -54,13 +58,15 @@ float segmentGap(vec2 p,vec2 a,vec2 b){
   float u=clamp(dot(p-a,axis)/max(.00001,dot(axis,axis)),0.,1.);
   return length(p-a-axis*u);
 }
-float plantPressure(vec3 p,vec3 root,vec2 dir){
+float plantOpening(vec3 p,vec3 root,vec2 dir){
   float d=segmentGap(p.xz,reach.xz,cameraPosition.xz);
   // Long leaves can cross the camera lane with both ends outside it.
   d=min(d,segmentGap(mix(root.xz,p.xz,.55),reach.xz,cameraPosition.xz));
   // Clip the lane at the vertex, even if the midpoint is in front.
-  float opening=(1.-smoothstep(.135,.29,d))*inFrontOfStem(p,dir);
-  return max(opening,toolPressure(p));
+  return (1.-smoothstep(.135,.29,d))*inFrontOfStem(p,dir);
+}
+float plantPressure(vec3 p,vec3 root,vec2 dir){
+  return max(plantOpening(p,root,dir),toolPressure(p));
 }
 void bendPlant(inout vec3 p,vec3 root,vec2 dir,float bend){
   vec2 side=vec2(-dir.y,dir.x);
@@ -190,7 +196,7 @@ export function localCover(scene,world,light,inForest=false){
       shader.uniforms.mossGrid=light.mossGrid
       shader.vertexShader=soilSampling+shader.vertexShader
     }
-    for(const key of ['pressLeft','pressRight','bladeTip','reach'])shader.uniforms[key]=light[key]
+    for(const key of ['pressLeft','pressRight','bladeTip','sleeveLeft','sleeveRight','reach'])shader.uniforms[key]=light[key]
     const varying='varying vec3 patchPoint; varying vec2 veinUV;\n'
     shader.vertexShader=partGrass+varying+'attribute float sod; attribute vec2 sorrel;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       veinUV=sorrel;

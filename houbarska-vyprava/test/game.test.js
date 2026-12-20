@@ -122,9 +122,12 @@ test('Při sběru se kontakt s porostem pohybuje s oběma rukama i špičkou no�
     stand.move(player)
     const rig={root:new Group(),right:new Group(),left:new Group()},eye=new PerspectiveCamera(67,aspect)
     rig.root.add(rig.left,rig.right)
+    rig.leftSleeve=new Group();rig.rightSleeve=new Group()
+    rig.left.add(rig.leftSleeve);rig.right.add(rig.rightSleeve)
+    rig.leftSleeve.rotation.z=-.42;rig.rightSleeve.rotation.z=.27
     for(const hand of rig.root.children)hand.scale.setScalar(.001)
     const pick=picking(rig,stand.items[0],f,player),contact=harvestContact()
-    const {pressLeft,pressRight,bladeTip,reach}=contact.uniforms
+    const {pressLeft,pressRight,sleeveLeft,sleeveRight,bladeTip,reach}=contact.uniforms
     for(let i=0;i<=100;i++){
       const t=i/100,{amount}=pick.update(t,eye)
       rig.root.updateMatrixWorld(true)
@@ -132,6 +135,13 @@ test('Při sběru se kontakt s porostem pohybuje s oběma rukama i špičkou no�
       assert.equal(pressLeft.value.y>-90,rig.left.visible)
       assert.equal(pressRight.value.y>-90,rig.right.visible)
       assert.equal(bladeTip.value.y>-90,rig.right.visible)
+      for(const [hand,sleeve,probe,sign] of [[rig.left,rig.leftSleeve,sleeveLeft,-1],[rig.right,rig.rightSleeve,sleeveRight,1]]){
+        assert.equal(probe.value.y>-90,hand.visible)
+        if(hand.visible){
+          const local=sleeve.worldToLocal(probe.value.clone())
+          assert.ok(local.distanceTo(new Vector3(sign*201,52,162))<1e-7)
+        }
+      }
       if(rig.right.visible){
         const tip=rig.right.worldToLocal(bladeTip.value.clone())
         assert.ok(tip.distanceTo(new Vector3(-91,-15.3,0))<1e-7)
@@ -144,7 +154,7 @@ test('Při sběru se kontakt s porostem pohybuje s oběma rukama i špičkou no�
       if(!i||i===100)assert.equal(reach.value.w,0)
     }
     pick.end();contact.clear()
-    for(const tip of [pressLeft,pressRight,bladeTip])assert.equal(tip.value.y,-100)
+    for(const tip of [pressLeft,pressRight,sleeveLeft,sleeveRight,bladeTip])assert.equal(tip.value.y,-100)
     stand.dispose()
   }
 })

@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.109
+
+- Při sběru se podrost odhrnuje i před zápěstím a rukávem. Větvičky borůvčí se na svahu ohýbají spolu s listy a kopírují zem.
+
 ## v1.0.108
 
 - Na svazích se obě ruce i nůž při sběru přizpůsobí sklonu a nerovnostem země.

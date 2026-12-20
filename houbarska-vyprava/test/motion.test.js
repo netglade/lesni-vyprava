@@ -99,14 +99,17 @@ test('Předchozí obraz sleduje kameru a po střihu, změně rozlišení nebo fo
   history.dispose()
 })
 
-test('Každý výhon borůvčí má při sběru vlastní bod dotyku společný pro celou větvičku i listy',()=>{
+test('Výhony borůvčí sdílejí rozvětvení a každý list se odhrnuje spolu se svou větvičkou',()=>{
   for(const month of [6,9,11]){
     const bush=shoots('bilberry',46,false,month)
-    const {position,shootTip,uv}=bush.attributes
+    const {position,shootTip,shootBase,uv}=bush.attributes
+    assert.equal(shootBase.count,position.count)
+    const joint=new Vector3().fromBufferAttribute(shootTip,0)
     assert.equal(shootTip.count,position.count)
     const probes=new Set(),ends=new Set()
     const key=i=>new Vector3().fromBufferAttribute(shootTip,i).toArray().join(',')
     for(let i=0;i<position.count;i++){
+      assert.ok(joint.equals(new Vector3().fromBufferAttribute(shootBase,i)))
       probes.add(key(i))
       if(uv.getX(i)>=0)continue
       const tip=new Vector3().fromBufferAttribute(shootTip,i)

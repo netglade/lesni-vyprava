@@ -205,7 +205,7 @@ export function equipment(scene,glove,normalMap,data,light){
   }
   right.scale.setScalar(.001);left.scale.setScalar(.001)
   root.visible=false
-  return {root,right,left,hand,other,
+  return {root,right,left,hand,other,leftSleeve:support,rightSleeve:sleeve,
     contact(pad,joint){
       if(!left.visible){pad.set(0,-100,0);joint.copy(pad);return}
       const blend=other.morphTargetInfluences
@@ -255,25 +255,30 @@ export function holdKnife(hand,aspect,time,drop=0){
   hand.position.set(Math.min(.233,.125*aspect)+.135*drop,-.113+.004*sin(time*1.92)-.32*drop,-.33+.055*drop)
   hand.rotation.set(-.42-.41*drop,-.65+.25*drop,-.48-.31*drop,'YXZ')
 }
-// The gloves and blade are modelled in millimetres. Read their world
-// matrices after posing them, including the rotation towards the specimen.
+// Follow each glove to the middle of its independently raised sleeve.
+// These points are in the same local millimetres as the lofts in gloves().
 export function harvestContact(){
   const reach=new T.Vector4(0,0,0,0),left=V(0,-100,0),right=left.clone(),tip=left.clone()
+  const leftArm=left.clone(),rightArm=left.clone()
   return {
-    uniforms:{reach:{value:reach},pressLeft:{value:left},pressRight:{value:right},bladeTip:{value:tip}},
+    uniforms:{reach:{value:reach},pressLeft:{value:left},pressRight:{value:right},bladeTip:{value:tip},
+      sleeveLeft:{value:leftArm},sleeveRight:{value:rightArm}},
     update(rig,amount){
       const {x,y,z}=rig.root.position
       reach.set(x,y,z,amount)
-      if(rig.left.visible)left.set(-68,13,12).applyMatrix4(rig.left.matrixWorld)
-      else left.set(0,-100,0)
+      if(rig.left.visible){
+        left.set(-68,13,12).applyMatrix4(rig.left.matrixWorld)
+        leftArm.set(-201,52,162).applyMatrix4(rig.leftSleeve.matrixWorld)
+      }else{left.set(0,-100,0);leftArm.copy(left)}
       if(rig.right.visible){
         right.set(62,13,12).applyMatrix4(rig.right.matrixWorld)
+        rightArm.set(201,52,162).applyMatrix4(rig.rightSleeve.matrixWorld)
         tip.set(-91,-15.3,0).applyMatrix4(rig.right.matrixWorld)
-      }else{right.set(0,-100,0);tip.copy(right)}
+      }else{right.set(0,-100,0);rightArm.copy(right);tip.copy(right)}
     },
     clear(){
       reach.w=0
-      left.set(0,-100,0);right.copy(left);tip.copy(left)
+      left.set(0,-100,0);right.copy(left);tip.copy(left);leftArm.copy(left);rightArm.copy(left)
     }
   }
 }

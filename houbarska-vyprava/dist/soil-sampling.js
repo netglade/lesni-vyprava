@@ -1,6 +1,19 @@
 // Only the fine creases and litter move through the local texture.
 export const resolution=36, span=7, fullRadius=2, fadeRadius=2.67
 export const gridSize=720, mossScale=.072
+// Sample the same triangle and diagonal as the forest floor mesh.
+export const floorSampling=`
+uniform highp sampler2D soilGrid;
+float floorHeight(vec2 p){
+  vec2 q=clamp(p*6.+360.,vec2(0.),vec2(719.999));
+  ivec2 i=ivec2(floor(q));
+  vec2 f=fract(q);
+  bool upper=f.x+f.y>1.;
+  float corner=texelFetch(soilGrid,i+ivec2(upper?1:0),0).r;
+  vec2 sides=vec2(texelFetch(soilGrid,i+ivec2(1,0),0).r,texelFetch(soilGrid,i+ivec2(0,1),0).r);
+  return corner+dot(sides-corner,upper?1.-f.yx:f);
+}
+`
 export const soilSampling=`
 uniform sampler2D mossGrid;
 uniform sampler2D soilMap;
