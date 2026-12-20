@@ -6,7 +6,7 @@
 - Dokončené změny ověř a ulož do lokálního commitu. Název i případný podrobnější popis každého commitu piš anglicky.
 - Do commitu zahrň jen vlastní změny. Pokud stejný soubor upravuje další vlákno, odděl vlastní části a ponech cizí úpravy i připravené změny nedotčené.
 - Bez výslovného souhlasu uživatele s konkrétními změnami nic nepushuj, nevydávej ani nenasazuj. Před schválením ponech změny lokálně. Souhlas s dřívější verzí neplatí pro další změny.
-- Před pushem zkontroluj všechny odchozí commity včetně změn z jiných vláken. Push na `main` automaticky zveřejní vydání pro každý z nich, proto ho proveď jen se souhlasem uživatele s vydáním všech těchto změn. Po schválení spusť `git push origin main` a ověř, že GitHub commity přijal. Pokud push selže, nepřepisuj vzdálenou historii a uveď, co se nepodařilo odeslat.
+- Před pushem zkontroluj všechny odchozí commity včetně změn z jiných vláken. Jeden push na `main` zveřejní všechny změny v jednom vydání, proto ho proveď jen se souhlasem uživatele s vydáním všech těchto změn. Po schválení spusť `git push origin main` a ověř, že GitHub commity přijal. Pokud push selže, nepřepisuj vzdálenou historii a uveď, co se nepodařilo odeslat.
 - Každý commit automaticky zvýší číslo verze hry na úvodní obrazovce a v pauze. První dvě čísla vycházejí z `houbarska-vyprava/package.json`, třetí je počet commitů podle `git rev-list --count HEAD`. Číslo nezvyšuj ručně a generovaný soubor `houbarska-vyprava/dist/version.js` necommituj.
 - Zdrojový kód hry i herní podklady v `houbarska-vyprava/dist/` patří do Gitu. Samostatné exporty a náhledy v kořeni zůstávají lokální.
 
@@ -14,7 +14,8 @@
 
 - Před každým commitem přidej do kořenového `changelog.md` 1–3 stručné české odrážky pro hráče. Z kořene spusť `node houbarska-vyprava/scripts/changelog.mjs "První novinka." "Druhá novinka."` s vlastními texty. Skript sám doplní nadpis příští verze. Commit zůstává anglicky.
 - Těsně před commitem ověř, že číslo nové sekce stále odpovídá počtu commitů na `HEAD` plus jedna. Pokud mezitím commitovalo jiné vlákno, zachovej jeho záznam a přesuň jen vlastní body pod správnou verzi. Do stejného commitu jako úpravy hry zahrň i svůj záznam v `changelog.md`.
-- GitHub Actions po pushi na `main` pro každý nový commit spustí testy, ověří offline HTML a zveřejní vydání s příslušnými body a souborem ke stažení. Nevytvářej druhý commit pro číslo verze, tag ani HTML. Po pushi zkontroluj výsledek workflow a přílohu vydání.
+- Související schválené commity odešli společně. Před pushem z kořene ověř celý popis příkazem `node houbarska-vyprava/scripts/changelog.mjs --notes origin/main`. Při slučování zachovej všechny nové body nad poslední vydanou verzí. Číslo výsledné verze vychází z celé historie včetně sloučených větví, proto může přeskočit několik čísel.
+- GitHub Actions po pushi na `main` otestuje výsledný commit, ověří offline HTML a zveřejní jediné vydání se společným přehledem novinek a souborem ke stažení. Nevytvářej druhý commit pro číslo verze, tag ani HTML. Po pushi zkontroluj výsledek workflow, popis a přílohu vydání.
 - Číslo verze v hlavním menu i v pauze otevírá přehled všech vydání na `https://github.com/netglade/lesni-vyprava/releases`. Odkaz musí fungovat i z offline HTML.
 
 ## Zvuky hry

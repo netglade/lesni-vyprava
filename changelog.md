@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.107
+
+- V přehledu vydání teď najdeš novinky z více úprav pohromadě a jeden soubor ke stažení.
+
 ## v1.0.106
 
 - Chůze a rozhlížení po lese jsou plynulejší i v hustém porostu. Při focení a sběru hub zůstávají stromy i lesní půda v plném detailu.

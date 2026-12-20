@@ -9,45 +9,19 @@ permissions:
   contents: read
 
 jobs:
-  commits:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    outputs:
-      revisions: ${{ steps.list.outputs.revisions }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: list
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]]; then
-            revisions="$GITHUB_SHA"
-          else
-            revisions=$(git rev-list --first-parent --reverse "$BEFORE..$GITHUB_SHA")
-          fi
-          printf '%s\n' "$revisions" | jq -Rc -s 'split("\n") | map(select(length > 0))' | sed 's/^/revisions=/' >> "$GITHUB_OUTPUT"
-
   release:
-    needs: commits
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        revision: ${{ fromJSON(needs.commits.outputs.revisions) }}
-    concurrency: release-${{ matrix.revision }}
+    concurrency: release-${{ github.sha }}
     defaults:
       run:
         working-directory: houbarska-vyprava
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ matrix.revision }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -55,9 +29,15 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - name: Test the game and verify the offline download
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
           version=$(node scripts/changelog.mjs --version)
-          node scripts/changelog.mjs --notes > "$RUNNER_TEMP/notes.md"
+          # On manual dispatch, look back to the previous release, excluding HEAD.
+          if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]]; then
+            BEFORE=$(git describe --first-parent --tags --match 'v[0-9]*' --abbrev=0 HEAD^ || true)
+          fi
+          node scripts/changelog.mjs --notes "$BEFORE" > "$RUNNER_TEMP/notes.md"
           npm ci --ignore-scripts
           npm test
           asset="$RUNNER_TEMP/Lesni-vyprava-$version.html"
