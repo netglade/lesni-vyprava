@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.75
+
+- Na mobilech teď načítání lesa i přechod na další výpravu spotřebují méně paměti. Grafika na počítači zůstává stejná.
+
 ## v1.0.74
 
 - V každém lese najdeš dvě až tři mraveniště. Ke každému tě od pěšiny dovede proud mravenců.

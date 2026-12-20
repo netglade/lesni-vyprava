@@ -92,7 +92,9 @@ export function spray(batch,slot,base,a,length,rise,width,bow,roll,color,twist,k
   const species=kind==='dub'?4:slot,birch=slot===3,hard=slot===1
   const seed=fract(sin(27.27*base.x+19.89*base.y+13.17*base.z+8.29*a+twist)*45367.261)
   // Height is measured on the tree once, never against the camera.
-  if(birch&&base.y+min(0,rise)-batch.baseY<4.96+seed*.57){
+  // On phones the scanned spray stands in for individual folded leaves.
+  // The supporting branch and its attachment point stay in the same place.
+  if(!batch.compact&&birch&&base.y+min(0,rise)-batch.baseY<4.96+seed*.57){
     return birchShoot(batch,base,a,length,rise,width,bow,roll,color,twist,seed)
   }
   const variants=sprays[species],tile=variants[floor(seed*variants.length)]
@@ -100,7 +102,7 @@ export function spray(batch,slot,base,a,length,rise,width,bow,roll,color,twist,k
   const u=(tile%4)*.25,v=(3-floor(tile/4))*.25
   const dx=cos(a),dz=sin(a)
   const depth=hard?.84:birch?1:.93
-  const folded=birch||hard&&width>.28||(!hard&&length>.82&&xf<.55)
+  const folded=!batch.compact&&(birch||hard&&width>.28||(!hard&&length>.82&&xf<.55))
   const columns=folded?3:2
   // Only the two edges of the sheet dip. The ridge follows the same three
   // stations as the actual branch axis and the hanging sprays in canopy.js.
@@ -133,7 +135,7 @@ export function spray(batch,slot,base,a,length,rise,width,bow,roll,color,twist,k
       }
     }
   }
-  if((hard||birch)&&base.y<11&&fract(seed*269)<(birch?.23:.155)){
+  if(!batch.compact&&(hard||birch)&&base.y<11&&fract(seed*269)<(birch?.23:.155)){
     const tile=birch?13:species===4?14:15,count=tile===15?9:6
     const size=(birch?.063:species===4?.126:.098)*(.73+.45*xf)
     const turns=birch?3:2

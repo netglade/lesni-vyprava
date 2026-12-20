@@ -1,5 +1,6 @@
 import {soilSites,nearSoil} from './soil.js'
 import {textures} from './forest-assets.js'
+import {mobile} from './mobile.js'
 export {textures}
 import {windAt} from './wind.js'
 import {Sprigs} from './conifers.js'
@@ -45,7 +46,11 @@ let renderer
 // trunks, tapered roots and branches. Separate chunks let WebGL cull distant groves.
 export class Batch {
   pos=[]; n=[]; uv=[]; tone=[]; faces=[]
-  constructor(bark=false,leaves=false){if(bark)this.barkInfo=[];if(leaves)this.flex=[]}
+  constructor(bark=false,leaves=false,compact=false){
+    if(bark)this.barkInfo=[]
+    if(leaves)this.flex=[]
+    this.compact=compact
+  }
   point(x,y,z,nx,ny,nz,u,v,t,info,flex=.41){
     if(this.flex)this.flex.push(Math.round(180*flex))
     if(this.barkInfo){
@@ -86,17 +91,26 @@ export class Batch {
     if(!this.pos.length)return
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(this.pos,3))
+    const packed=(key,array,Type,n,scale)=>{
+      const data=new Type(array.length)
+      for(let i=0;i<array.length;i++)data[i]=Math.round(array[i]*scale)
+      g.setAttribute(key,new T.BufferAttribute(data,n,true))
+    }
     if(this.flex){
       // UV resolution remains finer than 1/20 of a texel on the 3K map.
-      const packed=(key,array,Type,n,scale)=>{
-        const data=new Type(array.length)
-        for(let i=0;i<array.length;i++)data[i]=Math.round(array[i]*scale)
-        g.setAttribute(key,new T.BufferAttribute(data,n,true))
-      }
       packed('uv',this.uv,Uint16Array,2,65535)
       packed('tone',this.tone,Uint8Array,3,102)
       packed('normal',this.n,Int8Array,3,127)
       g.setAttribute('flex',new T.Uint8BufferAttribute(this.flex,1,true))
+    }else if(this.compact&&this.barkInfo){
+      // Keep joins at full precision. Bark repeats outside [0,1] and birch
+      // colours exceed 1, so only the unit normals use normalized bytes.
+      packed('normal',this.n,Int8Array,3,127)
+      for(const [name,array,size] of [['uv',this.uv,2],['tone',this.tone,3]]){
+        const attr=new T.Float16BufferAttribute(array.length,size)
+        for(let i=0;i<array.length;i++)attr.array[i]=T.DataUtils.toHalfFloat(array[i])
+        g.setAttribute(name,attr)
+      }
     }else{
       for(const [name,array,size] of [['normal',this.n,3],['uv',this.uv,2],['tone',this.tone,3]])
         g.setAttribute(name,new T.Float32BufferAttribute(array,size))
@@ -340,9 +354,9 @@ export async function makeForest(canvas,world){
   function group(x,z){
     const key=Math.floor(x/16)+':'+Math.floor(z/16)
     if(chunks[key])return chunks[key]
-    const crown=new Batch(false,true)
+    const crown=new Batch(false,true,mobile)
     crown.fir=new Sprigs(false);crown.pine=new Sprigs(true)
-    return chunks[key]={wood:new Batch(true),fir:crown.fir,pine:crown.pine,crown}
+    return chunks[key]={wood:new Batch(true,false,mobile),fir:crown.fir,pine:crown.pine,crown}
   }
   // Convert one stand at a time. This bounds the temporary JS arrays, and
   // culling is always per whole stand, never a trunk separate from its crown.
@@ -365,6 +379,9 @@ export async function makeForest(canvas,world){
   const duff=forestDuff(scene,world,uniforms,beds)
   Object.assign(mats.ground.uniforms,duff.contact)
   mats.ground.defines.FLOOR_CONTACT=1
+  // Soil displacement and contact shadows bring the ground to 17 samplers.
+  // Keep the sun shadow and omit only the extra canopy contrast on 16-slot phones.
+  if(mobile&&renderer.capabilities.maxTextures<17)mats.ground.defines.NO_CROWN_COVER=1
   const cones=debris(scene,world,uniforms)
   const marker=signpost(scene,shade,maps,uniforms)
   const targets=new Map(waymarks(world).map(({from,host})=>[host,Math.atan2(from.x-host.x,from.z-host.z)]))
@@ -374,6 +391,9 @@ export async function makeForest(canvas,world){
     if(!stands.has(key))stands.set(key,[])
     stands.get(key).push(t)
   }
+  // Give Safari a chance to reclaim the temporary arrays and repaint the
+  // loading screen between groups of trees, before allocating shadow maps.
+  let nextBreak=mobile?performance.now()+100:Infinity
   for(const stand of stands.values()){
     for(const t of stand){
       const {wood,crown,fir,pine}=group(t.x,t.z)
@@ -382,8 +402,15 @@ export async function makeForest(canvas,world){
       if(targets.has(t))(wood.marks??=[]).push(markCentre(t,rings,targets.get(t)))
       duff.addTree(t,rings[0])
       fungi.onTree(t,rings)
+      // Bound temporary number arrays and keep most indices 16-bit. Split
+      // only between trees so each trunk and its crown are culled together.
+      if(mobile&&Math.max(wood.pos.length,crown.pos.length)>3*48000)flush()
     }
     flush()
+    if(mobile&&performance.now()>=nextBreak){
+      await new Promise(resolve=>setTimeout(resolve,0))
+      nextBreak=performance.now()+100
+    }
   }
   const growth=insectCover()
   const objects=landscape(scene,world,shade,{...uniforms,soilGrid:{value:soilGrid}},library,growth,duff)
@@ -406,6 +433,7 @@ export async function makeForest(canvas,world){
   flush()
   objects.move(start,true);cones.move(start)
   meadow(scene,world,uniforms,objects.occupied,shade)
+  if(mobile)await new Promise(resolve=>setTimeout(resolve,0))
   const canopyTarget=sunlight(renderer,scene,uniforms)
   horizon(group,world,random(world.seed^3789))
   flush()

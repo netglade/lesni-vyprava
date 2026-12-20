@@ -1,5 +1,6 @@
 import {soilSampling} from './soil-sampling.js'
 import {distribute} from './regrowth.js'
+import {texturePath} from './mobile.js'
 import {footRadius} from './mushrooms.js'
 import {partGrass,footprints,coverCells} from './groundcover.js'
 import * as T from './vendor/three.module.min.js'
@@ -25,7 +26,7 @@ async function load(){
   const maps={}
   const binary=data.loadAsync('./art/les.bin')
   await Promise.all([...names,...cutouts.map(n=>n+'-a'),...normalMaps.map(n=>n+'-n')].map(async name=>{
-    const t=await loader.loadAsync('./art/'+name+'.webp')
+    const t=await loader.loadAsync(texturePath(name+'.webp'))
     t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4
     maps[name]=t
   }))

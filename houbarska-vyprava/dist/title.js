@@ -1,4 +1,5 @@
 import {scenes,nextScene,titleAsset} from './title-scenes.js'
+import {mobile,texturePath} from './mobile.js'
 import {random} from './ecology.js'
 import * as T from './vendor/three.module.min.js'
 
@@ -209,7 +210,7 @@ async function loadTitle(canvas){
   const loader=new T.TextureLoader()
   const textures=new Map()
   function texture(name){
-    if(!textures.has(name))textures.set(name,loader.loadAsync('./art/'+name))
+    if(!textures.has(name))textures.set(name,loader.loadAsync(texturePath(name)))
     return textures.get(name)
   }
   const shots=await Promise.all(scenes.map(async shot=>{
@@ -235,7 +236,7 @@ async function loadTitle(canvas){
   const haze=new T.WebGLRenderTarget(768,432,{depthBuffer:false})
   const overlay=new T.WebGLRenderTarget(1,1,{samples:4})
   const plane=new T.PlaneGeometry(2,2)
-  const maxWidth=matchMedia('(pointer:coarse)').matches?2048:3840
+  const maxWidth=mobile?1536:matchMedia('(pointer:coarse)').matches?2048:3840
   function resize(){
     const ratio=Math.min(devicePixelRatio,3840/innerWidth,2160/innerHeight)
     const w=Math.ceil(innerWidth*ratio),h=Math.ceil(innerHeight*ratio)
@@ -326,7 +327,7 @@ export function livingTitle(layer,load,store){
   function showPoster(image=poster){
     const shot=scenes.find(s=>s.id===state.last)
     image.style.setProperty('--crop',shot.crop+'%')
-    image.src=T.DefaultLoadingManager.resolveURL('./art/'+titleAsset(shot.id,'poster'))
+    image.src=T.DefaultLoadingManager.resolveURL(texturePath(titleAsset(shot.id,'poster')))
   }
   function enter(){
     stop()
