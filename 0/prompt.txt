@@ -1,0 +1,47 @@
+Kolega analyzoval co se seká na mobilu a došel k tomuto: 
+No single bug makes it slow. The game draws a desktop-class scene on every frame, and a phone has much less GPU power, memory and memory bandwidth. The code already has a mobile path (smaller textures, fewer god-ray samples, pauses during loading), so the problems below are what's left after that.\
+\
+I measured in desktop Chromium pretending to be an iPhone (393×852 screen, pixel ratio 3); the game's mobile code path did switch on. Draw calls, memory and uploads are real numbers. Frame rate isn't, because it ran on the PC's GPU, not an iPhone's.\
+\
+\*\*Measured\*\*\
+\
+\-   The 3D view renders at 669×1448 pixels (the pixel ratio is capped at 1.7 in \`dist/forest.js:520\`).\
+\-   About 300–370 draw calls and about 44 shader switches per frame, with 4 full-screen passes.\
+\-   About 370 MB of textures, all uncompressed, across 69 textures.\
+\-   JavaScript memory is still about 480 MB after forcing garbage collection.\
+\-   Loading took 14–17 s even on this desktop CPU.\
+\
+\*\*Causes, biggest first\*\*\
+\
+1\.  \*\*Post-processing is expensive.\*\* Every frame runs 4 full-screen passes (\`dist/lens.js:338-345\`):\
+\
+&#x20;   \-   the scene into a high-precision render target with a depth texture;\
+&#x20;   \-   god rays (15 shadow lookups per pixel at half resolution);\
+&#x20;   \-   a "film" pass at full resolution with roughly 30 texture reads per pixel (ambient occlusion, mist, sharpening, smoothing against the previous frame);\
+&#x20;   \-   a final copy.\
+\
+&#x20;   iPhone GPUs pay extra every time a frame switches render targets, so they suffer most from this kind of chain.\
+\
+2\.  \*\*Wasted antialiasing.\*\* \`antialias:true\` in \`dist/forest.js:361\` makes Safari allocate a 4× antialiased screen buffer. The scene is drawn into an offscreen target without antialiasing, so that buffer only ever receives the final copy. It costs memory and bandwidth for nothing.\
+\
+3\.  \*\*Cut-out foliage with \`discard\`.\*\* Tree crowns, sprigs, ferns, grass and the dithered fade between detail levels (\`dist/vegetation-lod.js\`) all throw away pixels in the shader. On Apple GPUs that switches off the trick that skips hidden pixels. A dense forest means many layers of foliage per pixel, each running heavy shaders. The ground shader needs 17 textures (\`dist/forest.js:415-417\`), and up to 16 shadow lookups per pixel near the player.\
+\
+4\.  \*\*The GPU is read back on the CPU while aiming at a mushroom.\*\* \`readRenderTargetPixels\` (\`dist/lens.js:303\`) runs from \`projectAction()\` every frame once the dot is over a mushroom within reach. The cache only helps if the camera hasn't moved. While walking toward a mushroom the CPU therefore waits for the whole GPU frame every frame, which roughly halves throughput at the key moment. I found this in the code; my test never aimed at a mushroom, so it isn't measured.\
+\
+5\.  \*\*Memory pressure.\*\* No compressed textures: a 1024² texture takes 5.3 MB in raw form and there are about 35 of them. The shade map in \`dist/light.js:14\` is 3072² on phones too: 48 MB on the GPU plus a 36 MB canvas. Add the 480 MB of JavaScript memory and an iPhone gets close to Safari's per-tab limit. That brings garbage-collection pauses, and Safari may reload the tab. The code already mentions this limit (\`dist/app.js:248\`).\
+\
+6\.  \*\*Uploads while walking.\*\* Each time a 1 m ground cell enters or leaves, \`dist/soil.js:193\` re-uploads the whole index buffer of a 20 m tile (about 170 KB) to change 36 indices. \`dist/soil.js:210\` and \`:248\` also re-upload whole attribute arrays and the soil texture. Measured: about 70 index uploads, 266 attribute uploads and 52 texture uploads per 2 s of walking. That shows up as stutter.\
+\
+7\.  \*\*Load time.\*\* The whole forest is generated in JavaScript on the main thread (\`makeForest\`), and the game downloads about 85 MB of assets.\
+\
+\
+\*\*Fixes, best payoff first\*\*\
+\
+\-   \`antialias:false\` in \`dist/forest.js:361\`: a one-line change.\
+\-   Remove the per-frame readback: check every N frames, or test hidden mushrooms on the CPU.\
+\-   Make the shade map smaller on phones (1536² takes 12 MB).\
+\-   On phones, merge the final copy into the film pass, drop the frame smoothing, and use fewer ambient-occlusion and mist samples.\
+\-   In \`dist/soil.js\`, upload only the changed part of the index buffer (\`addUpdateRange\`) instead of the whole buffer.\
+\-   Bigger jobs: compressed textures (KTX2/ASTC, about 4× less memory), a lower pixel-ratio cap on phones, and generating the forest in a Worker.
+
+Zakomponuj to do úvah.
