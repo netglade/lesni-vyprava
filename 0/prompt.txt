@@ -1,0 +1,57 @@
+[229] tool exec call: for(let v of ['osm','pred'])await eval(load('shot10'))(8,v)
+
+[230] tool exec result: Script completed
+Wall time 0.0 seconds
+Output:
+
+[231] tool exec call: for(let v of ['osm','pred'])await eval(load('shot10'))(1,v)
+
+[232] tool exec result: Script completed
+Wall time 0.0 seconds
+Output:
+
+[233] assistant: Na 21 stejných záběrech jsem porovnal, kolik oblohy mezi větvemi prosvítá. Největší rozdíl je u borovic, kde podíl oblohy vzrostl zhruba z 8 na 13 %. Zahustím hlavně mezery mezi trsy a u smrků doplním krátké výhony podél větví.
+
+[234] tool exec call: await eval(load('run'))(`cp scripts/podlozi/vrstva.webp dist/art/vrstva.webp
+cp -R /private/tmp/les-v10-reference/dist /private/tmp/les-v10-reference/test
+rg -n 'horizon|firtips|firtips-a|pinetips|shoot|sprig' dist/horizon.js; sed -n '19,42p' dist/details.js; rg 'mossCover\\(' dist/ -g '*.js' |head -12; ls -la /private/tmp/les-v10-reference`)
+
+[235] tool exec result: Script completed
+Wall time 0.2 seconds
+Output:
+
+103:export function horizon(group,world,rnd){
+  const maps={}
+  const binary=data.loadAsync('./art/les.bin')
+  await Promise.all([...names,...cutouts.map(n=>n+'-a'),...normalMaps.map(n=>n+'-n')].map(async name=>{
+    const t=await loader.loadAsync('./art/'+name+'.webp')
+    t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4
+    maps[name]=t
+  }))
+  return {maps,models:readModels(await binary)}
+}
+export function readModels(file){
+  const models={}
+  const length=new Uint32Array(file,0,1)[0], start=(length+7)&~3
+  const meta=JSON.parse(new TextDecoder().decode(new Uint8Array(file,4,length)))
+  function geometry(m){
+    const g=new T.BufferGeometry()
+    const base=new T.InterleavedBuffer(new Float32Array(file,start+m.vo,m.count*8),8)
+    for(const [name,n,k] of [['position',3,0],['normal',3,3],['uv',2,6]])g.setAttribute(name,new T.InterleavedBufferAttribute(base,n,k))
+    g.setIndex(new T.BufferAttribute(new Uint16Array(file,start+m.io,m.length),1))
+    g.computeBoundingBox();g.computeBoundingSphere()
+    return g
+  }
+  for(const [name,list] of Object.entries(meta))models[name]=list.map(m=>({near:geometry(m),far:m.far?geometry(m.far):null}))
+  return models
+}
+dist/groundcover.js:    return mossCover(X,Z,month)*(1-shade*coverAt(X,Z))*(1-T.MathUtils.smoothstep(r,.24,.61))
+dist/light.js:export function mossCover(x,z,month){
+dist/details.js:      if(d>.13&&mossCover(x,z,world.month)>.32)put('sorrel',x,z,.41+rnd()*.64,rnd()*TAU,0,cycle('sorrel'),1.16)
+dist/details.js:      const density=mossCover(x,z,world.month)*(1-T.MathUtils.smoothstep(d,.29,.84))
+total 0
+drwxr-xr-x@   5 netglade  wheel    160 Dec 19 18:10 .
+drwxrwxrwt  792 root      wheel  25344 Dec 19 18:10 ..
+drwxr-xr-x@  48 netglade  wheel   1536 Dec 19 18:08 dist
+drwxr-xr-x@  59 netglade  wheel   1888 Dec 19 18:09 snimky
+drwxr-xr-x@  48 netglade  wheel   1536 Dec 19 18:10 test
