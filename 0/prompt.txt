@@ -1,0 +1,205 @@
+[255] tool exec call: await eval(load('run'))(`cat scripts/foliage.mjs; cat VYTVARNE-PODKLADY.md; ls -l dist/art/list*; rg -n 'listnace|listovi|foliage' dist/*.js README.md scripts/*.mjs`)
+
+[256] tool exec result: Script completed
+Wall time 0.1 seconds
+Output:
+
+// Repack the photographic sources and bake the forked birch shoots.
+// Run with node scripts/foliage.mjs (ffmpeg and cwebp on PATH).
+import {execFileSync as run} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
+import {random} from '../dist/ecology.js'
+const src=fileURLToPath(new URL('./foliage/',import.meta.url))
+const art=fileURLToPath(new URL('../dist/art/',import.meta.url))
+const cell=768,size=4*cell,padding=10,side=cell-2*padding
+const out=Buffer.alloc(size*size*4)
+function pixels(name,n=side,filter='',format='rgba'){
+  return run('ffmpeg',['-v','error','-i',name,'-vf',filter+'scale='+n+':'+n+':flags=lanczos','-pix_fmt',format,'-f','rawvideo','-'],{maxBuffer:48e6})
+}
+function insert(tile,data,n=side){
+  const inset=(cell-n)/2,x=(tile%4)*cell+inset,y=Math.floor(tile/4)*cell+inset
+  if(data.length!==4*n*n)throw Error('Chybná velikost '+tile)
+  for(let j=0;j<n;j++)data.copy(out,4*((y+j)*size+x),j*4*n,(j+1)*4*n)
+  let a=0,avg=[0,0,0]
+  for(let j=0;j<data.length;j+=4){
+    const t=data[j+3]/255
+    a+=t
+    for(let i=0;i<3;i++)avg[i]+=data[i+j]*t
+  }
+  console.log(tile,'coverage',Math.round(100*a/n/n),avg.map(v=>Math.round(v/a)))
+}
+for(let i=0;i<8;i++){
+  if(i===3)continue
+  const filter='format=rgba,crop=iw/2:ih/2:'+(i%2?'iw/2':'0')+':'+(i%4>1?'ih/2':'0')+','
+  insert(i,pixels(i>=4?src+'listnace.png':art+'vetve.webp',side,filter))
+}
+for(const [i,name] of ['TT_fichte.png','TT7040428-01.PNG','pine_branch.png'].entries()){
+  insert(10+i,pixels(src+name,side,'transpose=clock,'))
+}
+// A real toothed blade supplies the fine colour mottling. Reparameterize
+// both halves about the midrib to give silver birch its broad shoulders,
+// double teeth, attenuated point and relatively long petiole.
+function scanned(set){
+  const f=src+'LeafSet0'+set+'_2K-JPG_'
+  const rgba=pixels(f+'Color.jpg',cell),mask=pixels(f+'Opacity.jpg',cell,'','gray')
+  for(let i=0;i<mask.length;i++)rgba[i*4+3]=mask[i]
+<truncated omitted_approx_tokens="3552" />edu předloh](FOTOGRAFIE.md) sloužily k vizuálnímu porovnání.
+
+### Obnova textur
+
+Do jedné složky rozbal z ambientCG tři uvedené sady 2K JPG se soubory Color, NormalGL a Displacement. Z Poly Haven přidej 2K JPG `fir_tree_01-bark_diff.jpg`, `fir_tree_01-bark_nor_gl.jpg` a `fir_tree_01-bark_disp.jpg`. Z kořene projektu spusť `node scripts/bark.mjs cesta/ke/skenum`. Skript používá ffmpeg a cwebp. Do kanálu alfa normálové mapy ukládá výšku povrchu. Výsledných osm textur je přiloženo v `dist/art`.
+-rw-r--r--@ 1 netglade  staff  2799392 Dec 19 17:21 dist/art/listovi.webp
+dist/canopy.js:41:// foliage query the finished geometry, including the collar at the trunk.
+dist/canopy.js:101:// Nearby twigs share a local gap in the foliage. This variation is separate
+dist/canopy.js:202:// of foliage. The pale new shoots stand nearly upright above each pad.
+dist/forest.js:1:import {spray} from './foliage.js'
+dist/forest.js:31:    assets=Promise.all(['listovi','mech','povrchy','bark','bark-n','ground','ground-n','gloves','gloves-n'].map(async name=>{
+dist/forest.js:32:      const tex=await loader.loadAsync('./art/'+name+(['listovi','mech','povrchy'].includes(name)?'.webp':'.jpg'))
+dist/forest.js:33:      if(name==='listovi')tex.premultiplyAlpha=true
+dist/forest.js:35:      if(!['listovi','povrchy'].includes(name))tex.wrapS=tex.wrapT=T.RepeatWrapping
+scripts/pack-scans.mjs:18:const foliage=new Set(['fern','grass','sprigs','sorrel','firtips','pinetips'])
+scripts/pack-scans.mjs:22:  if(foliage.has(name))pic('-a',93,'.png')
+scripts/foliage.mjs:2:// Run with node scripts/foliage.mjs (ffmpeg and cwebp on PATH).
+scripts/foliage.mjs:6:const src=fileURLToPath(new URL('./foliage/',import.meta.url))
+scripts/foliage.mjs:28:  insert(i,pixels(i>=4?src+'listnace.png':art+'vetve.webp',side,filter))
+scripts/foliage.mjs:126:run('cwebp',['-quiet','-q','91','-alpha_q','91','-m','5','-mt','-o',art+'listovi.webp','--','-'],{input:Buffer.concat([header,out])})
+
+[257] tool exec call: await eval(load('run'))(`ls -lh scripts/foliage; cat dist/foliage.js; sips -g pixelWidth -g pixelHeight scripts/foliage/listnace.png dist/art/listovi.webp; rg -n 'listnace|listnac|ImageGen|větví|čtveřice' scripts --glob '!*.svg' --glob '!*.json' --glob '!*.html' | head -40; sed -n '35,84p' README.md`)
+
+[258] tool exec result: Script completed
+Wall time 0.2 seconds
+Output:
+
+total 45720
+-rw-r--r--@ 1 netglade  staff   2.2M Dec 19 17:21 LeafSet014_2K-JPG_Color.jpg
+-rw-r--r--@ 1 netglade  staff   199K Dec 19 17:21 LeafSet014_2K-JPG_Opacity.jpg
+-rw-r--r--@ 1 netglade  staff   2.2M Dec 19 17:21 LeafSet016_2K-JPG_Color.jpg
+-rw-r--r--@ 1 netglade  staff   208K Dec 19 17:21 LeafSet016_2K-JPG_Opacity.jpg
+-rw-r--r--@ 1 netglade  staff   3.4M Dec 19 17:21 LeafSet024_2K-JPG_Color.jpg
+-rw-r--r--@ 1 netglade  staff   189K Dec 19 17:21 LeafSet024_2K-JPG_Opacity.jpg
+-rw-r--r--@ 1 netglade  staff   2.5M Dec 19 17:21 TT7040428-01.PNG
+-rw-r--r--@ 1 netglade  staff   7.0M Dec 19 17:21 TT_fichte.png
+-rw-r--r--@ 1 netglade  staff   2.1M Dec 19 17:19 listnace.png
+-rw-r--r--@ 1 netglade  staff   2.2M Dec 19 17:21 pine_branch.png
+// Each cell has its cut stem on the left. The last three hold individual
+// upright leaves. UVs, colour and silhouette are independent of view distance.
+const {sin,cos,abs,min,max,sqrt,floor}=Math
+const fract=x=>x-floor(x)
+const sprays=[
+  [0,0,0,10,11], [4,4,5,5,1], [2,2,2,12], [8,9,8,9,3], [6,7]
+]
+// The origin in a scan is not necessarily halfway up the left edge.
+const stem=[.5,.5,.53,.5,.5,.5,.5,.5,.5,.5,.3,.51,.236]
+const gain=[1.11,.82,1.12,1.03,1,1,1,1,1,1,.97,.56,1.43,.98,.69,.84]
+const shade=(color,k)=>[color[0]*k,color[1]*k,color[2]*k]
+
+// Separate little folded leaves at buds on the wood. Their ribs, planes and
+// flutter are independent of the larger sprays and share the same draw call.
+function bud(batch,tile,p,a,len,angle,roll,tint,idx){
+  const rows=tile===15?3:2,col=idx%3,row=floor(idx/3)
+  const u=(tile%4+col/3)*.25,v=(3-floor(tile/4)+row/rows)*.25
+  const ca=cos(a),sa=sin(a),cl=cos(angle),sl=sin(angle)
+  const x=ca*cl,y=sl,z=sa*cl
+  const k=batch.pos.length/3,half=len*(tile===13?.40:tile===14?.34:.455)
+  for(let j=0;j<3;j++){
+    const side=j-1,bank=roll-side*.32
+    const cr=cos(bank),sr=sin(bank)
+    const rx=-sa*cr-ca*sl*sr,ry=cl*sr,rz=ca*cr-sa<truncated omitted_approx_tokens="2329" />o ImageGen](VYTVARNE-PODKLADY.md) zahrnují dřívější titulní ilustraci a sady textur pro vegetaci a povrchy.
+- Fotografické materiály a světelné prostředí od [Poly Haven](https://polyhaven.com/license) pod licencí CC0. [Forest Leaves 02](https://polyhaven.com/a/forest_leaves_02) a [Brown Leather](https://polyhaven.com/a/brown_leather) vytvořil Rob Tuytel, [Pine Bark](https://polyhaven.com/a/pine_bark) Dimitrios Savva a [Forest Slope](https://polyhaven.com/a/forest_slope) Andreas Mischok. Skript `scripts/textures.mjs` slouží k opětovnému stažení textur a jejich normálových map.
+- Three.js r180 včetně HDRLoader používá licenci MIT. Písma Fraunces a Nunito Sans používají SIL Open Font License. Licenční texty jsou ve složce `dist/vendor`.
+
+### Podklady pro podrost, stromy a lesní půdu
+
+Další modely a materiály jsou ze sbírky [Poly Haven pod licencí CC0](https://polyhaven.com/license). Autoři jsou uvedeni podle údajů knihovny. Pro hru se modely převádějí do vlastního balíčku, větve stromů používají výřezy z fotografických textur.
+
+- [Fern 02](https://polyhaven.com/a/fern_02) · Rob Tuytel, Rico Cilliers
+- [Moss 01](https://polyhaven.com/a/moss_01) · Rob Tuytel
+- [Tree Stump 01](https://polyhaven.com/a/tree_stump_01) · Rob Tuytel
+- [Tree Stump 02](https://polyhaven.com/a/tree_stump_02) · Rob Tuytel
+- [Dead Tree Trunk](https://polyhaven.com/a/dead_tree_trunk) · Rob Tuytel
+- [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02) · Jenelle van Heerden, Rico Cilliers
+- [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) · Kless Gyzen
+- [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) · Rob Tuytel, Rico Cilliers
+- [Shrub Sorrel 01](https://polyhaven.com/a/shrub_sorrel_01) · Rico Cilliers
+- [Dry Branches Medium 01](https://polyhaven.com/a/dry_branches_medium_01) · Rico Cilliers
+- [Forest Ground 05](https://polyhaven.com/a/forest_ground_05) · Charlotte Baglioni
+
+[259] tool exec call: let a=await tools.web__run({open:['https://www.burningwell.org/gallery/index.php/textures/plants/leavesAndBranches/TT_fichte','https://www.burningwell.org/gallery/index.php/textures/plants/leavesAndBranches/TT7040428-01','https://www.burningwell.org/gallery/index.php/textures/plants/leavesAndBranches/pine_branch','https://www.burningwell.org/gallery/index.php/textures/plants','https://ambientcg.com/view?id=LeafSet014','https://ambientcg.com/view?id=LeafSet016','https://ambientcg.com/view?id=LeafSet024','https://docs.ambientcg.com/license/'].map(ref_id=>({ref_id})),response_length:'long'});text(a.split(/-{25,}/).map(b=>b.trim().split('\n').filter((s,i)=>i===0||/not accessible|CC0|Owner|author|description|photogram|CC0|public domain|license information|Bark|Alpha|Photogrammetry|Oak|Tree|Spring|Green|Leaves/i.test(s)).slice(0,8).join('\n')).join('\n'))
+
+[260] tool exec result: Script completed
+Wall time 1.8 seconds
+Output:
+
+Internal Error ()
+citeturn153view0 [wordlim: 200] Source: open({"ref_id":"https://www.burningwell.org/gallery/index.php/textures/plants/leavesAndBranches/TT_fichte","lineno":null}); 
+URL https://www.burningwell.org/gallery/index.php/textures/plants/leavesAndBranches/TT_fichte is not accessible via this tool.
+Internal Error ()
+citeturn153view1 [wordlim: 200] Source: open({"ref_id":"https://www.burningwell.org/gallery/index.php/textures/plants/leavesAndBranches/TT7040428-01","lineno":null}); 
+URL https://www.burningwell.org/gallery/index.php/textures/plants/leavesAndBranches/TT7040428-01 is not accessible via this tool.
+Internal Error ()
+citeturn153view2 [wordlim: 200] Source: open({"ref_id":"https://www.burningwell.org/gallery/index.php/textures/plants/leavesAndBranches/pine_branch","lineno":null}); 
+URL https://www.burningwell.org/gallery/index.php/textures/plants/leavesAndBranches/pine_branch is not accessible via this tool.
+Plants & Vegetation (https://www.burningwell.org/gallery/index.php/textures/plants)
+L4:   * ## 【0†Leaves & Branches】
+L8:   * ## 【1†Autumn Leaves and Branches】
+L12:   * ## 【2†Branches without Leaves】
+L16:   * ## 【3†Fern and Palm leaves】
+L24:   * ## 【5†Trees & Wood】
+L67:   * 17 photos are tagged with 【31†spring】
+L70:   * 18 photos are tagged with 【34†tree】
+Leaf Set 014 | ambientCG (https://ambientcg.com/view?id=LeafSet014)
+L23: 【22†Green】 【23†Leaf】 【24†Leaves】 【25†Set】 【26†Spring】
+L39: Surface Photogrammetry
+L60: Yes. All assets are released under the Creative Commons CC0 license, making them free to use without attribution - even in commercial circumstances.
+Leaf Set 016 | ambientCG (https://ambientcg.com/view?id=LeafSet016)
+L23: 【22†Green】 【23†Oak】 【24†Spring】
+L39: Surface Photogrammetry
+L60: Yes. All assets are released under the Creative Commons CC0 license, making them free to use without attribution - even in commercial circumstances.
+Leaf Set 024 | ambientCG (https://ambientcg.com/view?id=LeafSet024)
+L23: 【22†Green】 【23†Leaves】 【24†Light】
+L39: Surface Photogrammetry
+L64: Yes. All assets are released under the Creative Commons CC0 license, making them free to use without attribution - even in commercial circumstances.
+License - ambientCG Docs (https://docs.ambientcg.com/license/)
+L68: # License information【0†¶】
+L73: Creative Commons CC0 1.0 Universal License.
+L77: The Creative Commons CC0 license gives you near limitless freedom to use the materials, models and other assets:
+L79: Creative Commons CC0 License
+L89:     licensed under the Creative Commons CC0 1.0 Universal License.
+
+[261] tool exec call: await eval(load('curlresearch'))(`for name in TT_fichte TT7040428-01 pine_branch; do echo "$name"; curl --silent --show-error --fail --location --max-time 10 "https://www.burningwell.org/gallery/index.php/textures/plants/leavesAndBranches/$name" | grep -Ei 'class="g-fullsize-link"|class="caption">|repository for public domain|Owner:|donated' | head -18; done`,1600)
+
+>>> TRANSCRIPT END
+
+Reviewed Codex session id: 01a28eaa-07bb-70c0-a883-39c178caacb2
+
+Some conversation entries were omitted.
+
+>>> PARENT TURN PERMISSION CONTEXT START
+
+The active permission profile for environment "local" has no explicit denied-read paths/globs.
+
+>>> PARENT TURN PERMISSION CONTEXT END
+
+The Codex agent has requested the following action:
+
+>>> APPROVAL REQUEST START
+
+Assess the exact planned action below. Use read-only tool checks when local state matters.
+
+Planned action JSON:
+
+{
+  "command": [
+    "/bin/zsh",
+    "-lc",
+    "for name in TT_fichte TT7040428-01 pine_branch; do echo \"$name\"; curl --silent --show-error --fail --location --max-time 10 \"https://www.burningwell.org/gallery/index.php/textures/plants/leavesAndBranches/$name\" | grep -Ei 'class=\"g-fullsize-link\"|class=\"caption\">|repository for public domain|Owner:|donated' | head -18; done"
+  ],
+  "cwd": "/Users/netglade/Development/lesni-vyprava",
+  "environment_id": "local",
+  "justification": "Můžu přečíst veřejný katalog a ověřit přímé adresy fotografických CC0 textur pro koruny stromů?",
+  "sandbox_permissions": "require_escalated",
+  "tool": "exec_command",
+  "tty": false
+}
+
+>>> APPROVAL REQUEST END
