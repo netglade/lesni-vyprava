@@ -115,7 +115,15 @@ Délku hraní obsahují pouze události `mushroom_picked` a `expedition_complete
 
 Čas běží v lese, při určování a během animace sběru. Vynechává načítání, nabídky, skrytou kartu a nečinnost přesahující minutu. Uložená výprava si pamatuje, zda došlo k prvnímu nálezu, a sekundu posledního sběru.
 
-Hra nemá dialog se souhlasem. Nepoužívá analytické cookies, rozpoznávání zařízení, přehrávání relací ani identifikátory hráče či výpravy. Všechny akce mají společný zdroj a časovou značku zaokrouhlenou na minutu. Worker sestavuje nový požadavek bez kopírování hlaviček prohlížeče, odkazující URL, souřadnic či uložené hry. Vypíná geolokaci podle IP a zpracování osobních profilů. Počet unikátních hráčů, individuální cesty a návratnost nelze z těchto dat spolehlivě zjistit.
+PostHog v této hře nepoužívá analytické cookies, rozpoznávání zařízení, přehrávání relací ani identifikátory hráče či výpravy. Všechny akce mají společný zdroj a časovou značku zaokrouhlenou na minutu. Worker sestavuje nový požadavek bez kopírování hlaviček prohlížeče, odkazující URL, souřadnic či uložené hry. Vypíná geolokaci podle IP a zpracování osobních profilů. Počet unikátních hráčů, individuální cesty a návratnost nelze z těchto dat spolehlivě zjistit.
+
+## Plynulost a hlášení chyb v Glitchless
+
+Glitchless v plném režimu (`full`) měří na webu hry dobu snímků, záseky, načítání a chyby. Běžné herní události z tabulky výše posílá také pod stejným názvem. Událost `expedition_goal_reached` označí dosažení šesti hub v košíku. Zahájení, dokončení a opuštění hraného úseku výpravy se zaznamená i podle měsíce. Relace obsahuje profil vykreslování, operační systém, prohlížeč a jeho verzi, typ zařízení, velikost obrazovky a hustotu pixelů. Podle možností prohlížeče Glitchless dostává také model a výrobce GPU, jeho třídu, verzi WebGL, počet logických jader a odhad RAM. Pro měření návratnosti ukládá náhodný identifikátor instalace v místním úložišti prohlížeče. Hra Glitchless neposílá souřadnice.
+
+V hlavní nabídce i v pauze najdeš **Sdílení dat** a **Nahlásit chybu**. Přepínač **Sdílet údaje o výkonu** vypne sběr a odesílání do Glitchless a volbu si hra zapamatuje. Hlášení posílá zadaný popis, volitelný snímek herního obrazu a nedávné herní a technické události. V pauze zachytí les, v hlavní nabídce nabídne snímek z jejího pozadí. Do popisu nevkládej osobní údaje. [Pravidla soukromí Glitchless](https://www.glitchless.gg/privacy.html).
+
+Běžné místní hraní a přenosný soubor Glitchless neaktivují. Pro vývojářskou kontrolu otevři místní hru s `?glitchless=1`. Tím zapneš vývojářský překryv a WebMCP a povolíš odesílání syntetických relací do Glitchless Cloud. `?nogd=1` Glitchless vypne a `?test=1` má přednost před vývojářským režimem. Produkční hra servíruje vlastní čitelné moduly z `dist`, takže jejich chyby už odkazují na původní řádky.
 
 ## Grafika a zvuk
 

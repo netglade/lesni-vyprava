@@ -339,6 +339,8 @@ export function macroLens(renderer,light,trees){
   quad.add(mesh)
   return {
     unobscured,
+    // Use the finished post-processing buffers for a report instead of redrawing the forest.
+    redraw(){renderer.render(quad,camera)},
     render(scene,eye,{focus,amount},size){
       const still=focus<0
       // When picking at reduced resolution, keep the expensive blur at scene

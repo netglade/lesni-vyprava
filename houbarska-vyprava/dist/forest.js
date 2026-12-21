@@ -380,12 +380,13 @@ export async function warmFauna(renderer,scene,camera,groups){
   }
 }
 
-export async function makeForest(canvas,baseWorld,origin=start){
+export async function makeForest(canvas,baseWorld,origin=start,observe){
   const [[leaves,moss,surface,bark,barkN,ground,groundN,gloves,glovesN,shoots,fibreMap],library,hands]=await Promise.all([textures(),scans(),handData()])
   const {maps}=library
   // The canvas only receives a full-screen quad. The lens owns the scene depth texture.
   if(!renderer)renderer=new T.WebGLRenderer({canvas,antialias:false,depth:false,powerPreference:'high-performance'})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(67,1,.028,96)
+  observe?.({renderer,scene,camera,THREE:T})
   scene.environment=await environment();scene.environmentIntensity=.54
   const rnd=random(baseWorld.seed+336)
   const {world,layout,fungi,seeds,sites,plan,fronds}=planForest(baseWorld,library.models,rnd)
@@ -572,6 +573,8 @@ export async function makeForest(canvas,baseWorld,origin=start){
   const step=footsteps(world,fronds),brush=saplingBrush(plan)
   return {
     world,obstacles:objects.obstacles,
+    redraw:lens.redraw,
+    context:()=>renderer.getContext(),
     walk(player,dx,dz,dt){
       const moved=Math.hypot(dx,dz)
       if(!moved||dt<=0)return

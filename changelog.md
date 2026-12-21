@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.121
+
+- Chybu můžeš nahlásit z hlavní nabídky i z pauzy a přiložit snímek hry.
+- V nabídce Sdílení dat můžeš vypnout měření plynulosti a průběhu výprav.
+
 ## v1.0.120
 
 - Přidali jsme nastavení pro záznam vývojových relací v Entire.

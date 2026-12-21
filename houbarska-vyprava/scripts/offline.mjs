@@ -32,7 +32,7 @@ function collect(key){
   modules.set(key,txt)
 }
 collect(entry)
-const licenses=['three','fraunces','nunito-sans'].map(name=>read('vendor/LICENSE-'+name+'.txt')).join('\n')
+const licenses=['three','fraunces','nunito-sans','glitchless','webmcp'].map(name=>read('vendor/LICENSE-'+name+'.txt')).join('\n')
 const css=read(style).replace(/url\((vendor\/.+?\.woff2)\)/g,(_,key)=>'url('+uri(key)+')')
 // Every dependency has already been assigned its own local Blob URL when the
 // parent module is constructed. No filesystem reads or loopback requests occur.

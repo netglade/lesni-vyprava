@@ -1,7 +1,9 @@
 import {livingTitle} from './title.js'
 import {mobile} from './mobile.js'
 import {mouseLock,lookAround} from './mouse.js'
-import {record,checkpoint,gameOrigin,testMode} from './events.js'
+import {record as recordPostHog,checkpoint,gameOrigin,testMode} from './events.js'
+import {observeForest,performanceAvailable,performanceEvent,sendBugReport,setPerformanceEnabled,startPerformance,timeGameplay,trackPerformance} from './performance.js'
+import {forestImage,posterImage} from './report-image.js'
 import {reach} from './aim.js'
 import {finishTrip,continueTrip} from './progress.js'
 import {walkPath,obstacles,relativeBearing} from './walk.js'
@@ -39,6 +41,24 @@ function load(k,def){try{return JSON.parse(localStorage.getItem(savePrefix+k))??
 function store(k,value){try{localStorage.setItem(savePrefix+k,JSON.stringify(value))}catch{}}
 history=load('history',{seen:[],record:0,trips:0,biggest:0})
 let saved=load('trip',null)
+let sharePerformance=load('sharePerformance',true)!==false
+let performanceMonth=null
+function record(event,properties){
+  trackPerformance(event,properties)
+  recordPostHog(event,properties)
+}
+function startPerformanceTrip(resume){
+  if(trip.continuing)return
+  performanceMonth=months[trip.month]
+  performanceEvent('levelStart',performanceMonth,{resumed:resume})
+}
+function endPerformanceTrip(completed=false){
+  if(!performanceMonth)return
+  if(completed)performanceEvent('levelComplete',performanceMonth,{durationS:Math.round(trip.elapsed),score:trip.basket.length})
+  else performanceEvent('levelAbandon',performanceMonth)
+  performanceEvent('clearLevel')
+  performanceMonth=null
+}
 muted=load('muted',false)
 function save(){
   if(!view||!loading.hidden||trip.done)return
@@ -64,6 +84,9 @@ function updateButtons(){
   }
   $('.start span').textContent=saved?'Pokračovat':history.trips?'Nová výprava':'Hurá do lesa'
   home.querySelector('[data-do="month"]').hidden=!saved
+  for(const btn of document.querySelectorAll('[data-do="bugReport"]')){
+    btn.hidden=!performanceAvailable||!sharePerformance
+  }
 }
 syncSound()
 updateButtons()
@@ -105,6 +128,7 @@ function close(relock=true){
   }
 }
 function goHome(){
+  endPerformanceTrip()
   mouse.release()
   objective.hidden=true
   save();running=false;forest.hidden=true;home.hidden=false
@@ -116,9 +140,11 @@ async function begin(resume,month=9){
   if(resume&&view&&!trip.done&&resume.seed===world.seed&&resume.month===world.month){
     home.hidden=true;forest.hidden=false
     close()
+    startPerformanceTrip(true)
     record('expedition_resumed',{source:'menu'})
     return
   }
+  endPerformanceTrip()
   clearBasket()
   running=false;modal.close();page='';updateViewer=()=>{}
   title.showPoster(loading.querySelector('img'))
@@ -136,7 +162,9 @@ async function begin(resume,month=9){
     const base=generate(trip.seed,trip.month,trip.stands??1)
     for(const id of trip.basket)base.finds[id].taken=true
     view?.dispose();view=null;actionTime=null
-    view=await makeForest(canvas,base,trip.player)
+    view=await makeForest(canvas,base,trip.player,context=>{
+      observeForest({...context,screenshot:captureForest})
+    })
     world=view.world
     barriers=[...obstacles(world),...view.obstacles]
     player={...start,yaw:-.065,pitch:-.274,...trip.player}
@@ -152,6 +180,7 @@ async function begin(resume,month=9){
     loading.hidden=true;running=true;previous=performance.now()
     mouseHint()
     activity()
+    startPerformanceTrip(!!resume)
     if(resume)record('expedition_resumed',{source:'save'})
     else record('expedition_started',{month,repeat:!!saved||history.trips>0})
     save()
@@ -159,6 +188,7 @@ async function begin(resume,month=9){
     mouse.release()
     objective.hidden=true
     record('forest_load_failed')
+    performanceEvent('error',e,{where:'forest_load'})
     view?.dispose();view=null
     console.error(e);loading.hidden=true;home.hidden=false;forest.hidden=true;running=false
     tell('Les se nepodařilo načíst. Ověř připojení a podporu WebGL 2 v prohlížeči.',7500)
@@ -272,6 +302,7 @@ function render(dt){
 const title=livingTitle($('#living'),load,store)
 function animate(now){
   requestAnimationFrame(animate)
+  timeGameplay(!loading.hidden||running||!!actionTime)
   const dt=(now-previous)/1000
   previous=now
   if(!document.hidden&&(running||actionTime||page==='inspect')){
@@ -386,6 +417,15 @@ canvas.addEventListener('wheel',e=>{
   e.preventDefault()
   player.zoom=clamp(player.zoom*Math.exp(-.00195*e.deltaY),1,4.2)
 },{passive:false})
+function captureForest(){
+  return new Promise(resolve=>requestAnimationFrame(()=>{
+    if(!view||forest.hidden){resolve(null);return}
+    try{
+      view.redraw()
+      resolve(forestImage(view.context()).catch(()=>null))
+    }catch{resolve(null)}
+  }))
+}
 function snapshot(){
   // Copy immediately after drawing, before WebGL invalidates the back buffer.
   drawForest(clock,1)
@@ -448,6 +488,7 @@ window.addEventListener('keydown',e=>{
   if(running||page==='inspect')activity()
   if(!e.repeat&&!muted&&!isPlaying()&&!e.target.closest?.('[data-do="sound"]'))syncSound(true)
   if(modal.open){
+    if(page==='bugReport'&&e.target.tagName==='TEXTAREA')return
     if(page==='atlas'&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
       e.preventDefault()
       if(!e.repeat)dispatch(e.key==='ArrowLeft'?'prev':'next')
@@ -504,6 +545,8 @@ function dispatch(action,value){
     case 'close':back();break
     case 'resume':close();break
     case 'help':help();break
+    case 'performanceSettings':performanceSettings();break
+    case 'bugReport':openReport();break
     case 'atlas':atlas();break
     case 'map':map();break
     case 'basket':basket();break
@@ -517,6 +560,22 @@ document.addEventListener('click',e=>{
   if(b?.dataset.do!=='sound'&&!muted&&!isPlaying())syncSound(true)
   if(b)dispatch(b.dataset.do,b.dataset.value)
 })
+startPerformance(sharePerformance,mobile?'mobilní':'počítač',[
+  ['les_state','Stav hry, pauzy, výpravy a košíku',()=>({
+    screen:page||(running?'les':'hlavní menu'),month:trip?months[trip.month]:null,
+    basket:trip?.basket.length??0,scale:quality
+  })],
+  ['les_start','Vstoupí do výpravy z hlavní nabídky',async()=>{
+    if(home.hidden||modal.open)return {status:'unavailable'}
+    await begin(saved)
+    return {running}
+  }],
+  ['les_toggle_pause','Pozastaví nebo obnoví běžící výpravu',()=>{
+    if(running)pause()
+    else if(page==='pause')close(false)
+    return {running}
+  }]
+])
 record('game_opened')
 preload()
 const safety='Pro skutečný sběr se podle hry neřiď. Neznámé houby neochutnávej a určení ověř s mykologem.'
@@ -561,7 +620,7 @@ function back(){
   if(page==='finish'){goHome();return}
   if(page==='detail'){inspect();return}
   if(page==='month'&&origin==='finish'){finish();return}
-  if(['atlas','map','basket','help'].includes(page)&&origin==='pause'){pause();return}
+  if(['atlas','map','basket','help','performanceSettings','bugReport'].includes(page)&&origin==='pause'){pause();return}
   close()
 }
 function pause(){
@@ -579,9 +638,75 @@ function pause(){
     <div class="row menuLinks">
       ${button('help',icon('help')+'Jak hrát','textBtn')}
       ${homeButton()}
+      ${button('performanceSettings','Sdílení dat','textBtn')}
+      ${button('bugReport','Nahlásit chybu','textBtn')}
     </div>
   </section>${home.querySelector('.corner').outerHTML}`,'single',false)
   updateButtons()
+}
+function performanceSettings(){
+  origin=page
+  show('performanceSettings',`<section class="padded">
+    ${heading('Sdílení dat')}
+    <label class="telemetryOption"><input id="sharePerformance" type="checkbox" ${sharePerformance?'checked':''} ${performanceAvailable?'':'disabled'}> Sdílet údaje o výkonu</label>
+    <p>Glitchless v plném režimu měří plynulost, načítání, chyby a průběh výpravy. Pro porovnání výkonu dostává také údaje o prohlížeči a zařízení včetně modelu grafické karty, počtu logických jader a odhadu paměti, pokud je prohlížeč poskytne.</p>
+    <p>Pro statistiku návratů Glitchless ukládá v tomto prohlížeči náhodný identifikátor instalace. Volbu sdílení si hra pamatuje. Základní statistiky herních událostí hra odesílá samostatně do PostHogu.</p>
+    <p>Při odeslání hlášení Glitchless obdrží tvůj popis, údaje o hře a snímek, pokud ho přiložíš. Do popisu nepiš osobní údaje.</p>
+    <p><a href="https://www.glitchless.gg/privacy.html" target="_blank" rel="noopener noreferrer">Soukromí v Glitchless</a></p>
+  </section>`,'narrow')
+  $('#sharePerformance').onchange=event=>{
+    sharePerformance=event.target.checked
+    store('sharePerformance',sharePerformance)
+    setPerformanceEnabled(sharePerformance)
+    if(sharePerformance&&view&&!forest.hidden&&!trip.done)startPerformanceTrip(true)
+    updateButtons()
+  }
+}
+
+function openReport(){
+  if(!performanceAvailable||!sharePerformance)return
+  origin=page
+  const screenshot=(origin==='pause'?captureForest():posterImage($('#poster'))).catch(()=>null)
+  show('bugReport',`<section class="padded">
+    ${heading('Nahlásit chybu')}
+    <form class="bugReport">
+      <label for="bugNote">Co se stalo?</label>
+      <textarea id="bugNote" rows="4" maxlength="2000" required></textarea>
+      <label class="telemetryOption"><input id="includeShot" type="checkbox" checked> Přiložit snímek hry</label>
+      <img class="bugShot" alt="Náhled snímku hry" hidden>
+      <p>Hlášení odešle popis, případný snímek a poslední herní události do Glitchless. Do popisu nepiš osobní údaje.</p>
+      <p role="status"></p>
+      <button type="submit" class="primary">Odeslat hlášení</button>
+    </form>
+  </section>`,'narrow')
+  const form=$('.bugReport'),preview=form.querySelector('img'),status=form.querySelector('[role="status"]')
+  const note=form.querySelector('textarea'),include=form.querySelector('input'),submit=form.querySelector('button')
+  screenshot.then(image=>{
+    if(!form.isConnected)return
+    if(image){
+      preview.src=image
+      preview.hidden=!include.checked
+      include.onchange=()=>{preview.hidden=!include.checked}
+    }else{
+      include.checked=false;include.disabled=true
+      status.textContent='Snímek se nepodařilo pořídit. Hlášení můžeš poslat bez něj.'
+    }
+  })
+  form.onsubmit=async event=>{
+    event.preventDefault()
+    if(submit.disabled)return
+    const message=note.value.trim()
+    if(!message){note.focus();return}
+    submit.disabled=true
+    const image=include.checked?await screenshot:false
+    if(!form.isConnected)return
+    status.textContent='Odesílám hlášení…'
+    const sent=await sendBugReport(message,image)
+    if(!form.isConnected)return
+    status.textContent=sent?'Hlášení bylo odesláno.':'Hlášení se nepodařilo odeslat.'
+    if(sent){note.disabled=true;include.disabled=true}
+    else submit.disabled=false
+  }
 }
 function help(){
   origin=page
@@ -798,6 +923,7 @@ function completePick(){
   actionTime=null
   trip.basket.push(chosen.index);chosen.taken=true
   record('mushroom_picked',{species:chosen.id,weight_g:chosen.weight,count:trip.basket.length,...checkpoint(trip)})
+  if(trip.basket.length===GOAL)performanceEvent('track','expedition_goal_reached',{month:trip.month})
   if(guide===chosen)guide=null
   scoreUntil=clock+2
   updateScore();save();close(false);mouseHint();render(0)
@@ -861,6 +987,7 @@ function finish(){
   if(!trip.done){
     if(finishTrip(trip,history,total(),largest.weight)){
       record('expedition_completed',{count:trip.basket.length,weight_g:total(),...checkpoint(trip)})
+      endPerformanceTrip(true)
     }
     store('history',history);store('trip',null);saved=null
   }
