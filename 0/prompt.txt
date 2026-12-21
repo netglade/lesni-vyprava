@@ -1,0 +1,94 @@
+[301] tool exec call: await eval(load('run'))(`sed -n '163,236p' dist/light.js; sed -n '309,354p' dist/forest.js; grep -nE 'sun|map|sky|glow|fog|blur|sample|renderTarget' dist/lens.js |head -58; cat /private/tmp/v7qa.mjs; ls -la /private/tmp/ |grep -E 'CC0|scan|atlas|leaves|book|polyha'|head -16; du -h dist/art/vetve.webp; which magick vips cwebp`)
+
+[302] tool exec result: Script completed
+Wall time 0.2 seconds
+Output:
+
+    c+=spec*sun*vec3(.14,.125,.095);
+  #endif
+  #ifdef GRAVEL
+    c=lambert(tint,norm,sunAt(wp,norm),ao,.05);
+  #endif
+  #ifdef WOOD
+    c=treeColour(norm,ao);
+  #endif
+  #if defined(LEAF) || defined(TIPS)
+    vec4 leaf=texture2D(leaves,tex);
+    #ifdef TIPS
+      float mask=texture2D(opacityMap,tex).r;
+    #else
+      float mask=leaf.a;
+    #endif
+    if(mask<.37)discard;
+    c=leaf.rgb*tint;
+    #ifdef LEAF
+      float luma=dot(c,vec3(.24,.62,.14));
+      c=mix(c,vec3(luma*.89,luma,luma*.83),.23);
+      c*=1.08/(1.+.26*luma);
+    #endif
+    #ifdef TIPS
+      c*=vec3(1.38,1.53,1.43);
+    #endif
+    vec3 face=normalize(cross(dFdx(wp),dFdy(wp)));
+    if(face.y<0.)face*=-1.;
+    float direct=sunAt(wp,face);
+    float top=smoothstep(3.,16.,wp.y);
+    float ambient=mix(sqrt(ao),.84+.16*top,smoothstep(.0,2.,wp.y));
+    c=lambert(c,face,direct*(.50+.19*top),ambient,.64);
+    c*=.93+.055*top;
+  #endif
+  gl_FragColor=vec4(pow(max(vec3(.0),exposed(c,wp)),vec3(2.2)),1.);
+  #include <colorspace_fragment>
+}`
+export function shader(label,uniforms,leaves,mask){
+  const flags={[label]:1}
+  const mat=new T.ShaderMaterial({defines:flags,uniforms:{...uniforms,leaves:{value:leaves},opacityMap:{value:mask}},side:T.DoubleSide,vertexShader:vert,fragmentShader:frag})
+  if(label!=='GROUND'){
+    mat.userData.sunCaster=label==='LEAF'?'CROWN':label==='TIPS'?'NEEDLE':'SOLID'
+    mat.userData.shadowMask=mask||leaves
+  }
+  return mat
+}
+export function sky(scene,uniforms){
+  const mat=new T.ShaderMaterial({uniforms,side:T.BackSide,depthWrite:false,vertexShader:`
+    varying vec3 v;
+    void main(){v=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
+    fragmentShader:`
+      uniform vec3 sunVector;
+      varying vec3 v;
+      void main(){
+        vec3 ray=normalize(v);
+        float s=max(0.,dot(sunVector,ray));
+        vec3 col=mix(vec3(.67,.692,.7),vec3(.50,.646,.78),smoothstep(.03,.84,ray.<truncated omitted_approx_tokens="1049" />rer.autoClear=samples===0
+193:        samples++;show()
+198:    dispose(){check.dispose();pixel.dispose();album.dispose();copy.dispose();target.dispose();atmosphere.dispose();fog.dispose();final.dispose();plane.dispose()}
+import http from 'node:http'
+import {readFile} from 'node:fs/promises'
+import path from 'node:path'
+const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.webp':'image/webp','.jpg':'image/jpeg','.hdr':'image/vnd.radiance','.woff2':'font/woff2','.svg':'image/svg+xml','.txt':'text/plain'}
+http.createServer(async(req,res)=>{
+  try{
+    const url=new URL(req.url,'http://localhost'),parts=decodeURIComponent(url.pathname).split('/'),ver=parts[1]
+    if(['fotky','list','povrchy','offline'].includes(ver)){
+      const table={fotky:'/private/tmp/les7-ref.html',list:'/private/tmp/les7-list.html',povrchy:'/private/tmp/les7-mat.html',offline:'../Lesni-vyprava.html'}
+      const bytes=await readFile(table[ver]);res.writeHead(200,{'Content-Type':types['.html'],'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});res.end(bytes);return
+    }
+    if(!['pred','po','galerie'].includes(ver))throw Error()
+    const root=path.resolve(ver==='pred'?'/private/tmp/les-v7-reference/dist':'dist')
+    let file=path.resolve(root,parts.slice(2).join('/'))
+    if(!file.startsWith(root+path.sep)&&file!==root)throw Error()
+    if(file===root)file=ver==='galerie'?'../Lesni-vyprava-srovnani-7.html':'/private/tmp/v7preview.html'
+    const bytes=await readFile(file)
+    res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'})
+    res.end(bytes)
+  }catch{res.writeHead(404);res.end('Nenalezeno')}
+}).listen(3167,'127.0.0.1',()=>console.log('Kontrolní pohledy na http://127.0.0.1:3167/pred/ a http://127.0.0.1:3167/po/'))
+drwxr-xr-x@  83 netglade  wheel      2656 Dec 18 23:40 lesni-scans
+816K	dist/art/vetve.webp
+magick not found
+vips not found
+/opt/homebrew/bin/cwebp
+
+[303] tool wait call: {"cell_id":"g2:520","yield_time_ms":1000}
+
+[304] tool wait result: aborted before dispatch
