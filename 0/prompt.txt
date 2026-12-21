@@ -1,0 +1,118 @@
+[81] tool exec call: text(await tools.write_stdin({session_id:80582,chars:''}));await eval(load('run'))(`rg '✖|ℹ' /private/tmp/les9-tests.log | head -15; cat dist/conifers.js|tail -46; cat /private/tmp/les-v8-gallery.mjs |tail -17|cut -c1-350`)
+
+[82] tool exec result: Script completed
+Wall time 5.1 seconds
+Output:
+
+{"chunk_id":"d945d5","wall_time_seconds":5.001189042,"session_id":80582,"original_token_count":0,"output":""}
+  const g=new T.InstancedBufferGeometry()
+  for(const [name,array,size] of [['position',pos,3],['normal',norm,3],['uv',uv,2],
+      ['tone',tone,3],['node',node,1],['flex',flex,1]]){
+    g.setAttribute(name,new T.Float32BufferAttribute(array,size))
+  }
+  g.setIndex(faces)
+  return g
+}
+
+// The budget is fixed when the stand grows. The short shoots at eye
+// level keep their geometry even when the player walks away and back.
+export class Sprigs {
+  constructor(pine){this.pine=pine;this.groups=new Map()}
+  add(kind,p,a,len,rise,w,bow,roll,c,twist=0,wind=0){
+    let g=this.groups.get(kind)
+    if(!g){
+      const variant=floor(7*abs(sin(p.x*7.7+p.z*1.6+a)))
+      g={data:[],bounds:new T.Box3(),variant}
+      this.groups.set(kind,g)
+    }
+    const dx=cos(a)*len,dz=sin(a)*len,span=hypot(len,rise)
+    const scale=max(.60*span,min(1.27*span,w*2.09))
+    const variation=sin(p.x*19.31+p.z*38.71+p.y*7.01+a*18.62)
+    const rollAngle=kind==='tip'||kind==='pendant'?roll:roll*(this.pine?.71:.48)+.33*variation
+    g.data.push(p.x,p.y,p.z,wind, dx,rise,dz,span, bow,twist*len*.15,cos(rollAngle),sin(rollAngle), c[0]*(1+.07*variation),c[1],c[2]*(1-.08*variation),scale*(1+.16*variation))
+    // An analytic envelope includes every bent axis and all radial tips.
+    const r=1.27*max(span,scale)+abs(bow)+abs(twist*len*.15)
+    g.bounds.expandByPoint(vec(p.x+min(0,dx)-r,p.y+min(0,rise)-r,p.z+min(0,dz)-r))
+    g.bounds.expandByPoint(vec(p.x+max(0,dx)+r,p.y+max(0,rise)+r,p.z+max(0,dz)+r))
+  }
+  flush(material,scene,groves){
+    for(const [kind,{data,variant,bounds}] of this.groups){
+      const g=sprigModel(kind,this.pine,variant)
+      const buffer=new T.InstancedInterleavedBuffer(new Float32Array(data),16)
+      for(const [j,key] of ['sprigRoot','sprigAxis','sprigMid','sprigTint'].entries()){
+        g.setAttribute(key,new T.InterleavedBufferAttribute(buffer,4,j*4))
+      }
+      g.instanceCount=buffer.count
+      g.boundingBox=bounds;g.boundingSphere=bounds.getBoundingSphere(new T.Sphere())
+      const mesh=new T.Mesh(g,material)
+      mesh.matrixAutoUpdate=false
+      scene.add(mesh);groves.push(mesh)
+    }
+    this.groups.clear()
+  }
+}
+ el('#earlier').src=s.src[0];el('#later').src=s.src[1]
+ el('#earlier').alt=s.name+' před úpravou';el('#later').alt=s.name+' po úpravě'
+ el('h2').textContent=s.name;el('p').textContent=s.caption
+ el('#index').textContent=(index+1)+' / '+shots.length
+ Array.from(nav.children).forEach((b,j)=>b.setAttribute('aria-pressed',String(index===j)))
+ const active=nav.children[index]
+ if(active.offsetLeft-nav.offsetLeft+active.offsetWidth>nav.scrollLeft+nav.clientWidth||active.offsetLeft-nav.offsetLeft<nav.scrollLeft)nav.scrollLeft=active.offsetLeft-nav.offsetLeft-nav.clientWidth*.4
+}
+shots.forEach(({name,src},i)=>{const b=document.createElement('button');const img=new Image();img.src=src[1];img.alt='';b.append(img)
+ const label=document.createElement('strong');label.textContent=name;b.append(label);b.onclick=()=>show(i);nav.append(b)})
+el('#old').onclick=()=>divide(100);el('#new').onclick=()=>divide(0);el('#both').onclick=()=>divide(split>10&&split<90?split:50)
+el('#next').onclick=()=>show(index+1);el('#back').onclick=()=>show(index-1)
+range.oninput=()=>divide(+range.value)
+document.onkeydown=e=>{if(e.target===range)return;if(e.key==='ArrowRight')show(index+1);if(e.key==='ArrowLeft')show(index-1)}
+show(0);divide(45)</script><!--${credits.replaceAll('-->','-- >')}--></html>`
+fs.writeFileSync('../Lesni-vyprava-srovnani-8.html',doc)
+console.log('Uloženo záběrů',shots.length)
+
+[83] tool exec call: await eval(load('run'))(`tail -10 /private/tmp/les9-tests.log; ls -lh dist/art/letorosty.webp; head -10 /private/tmp/les9-tests.log; date; ls -l /private/tmp/les9-tests.log`)
+
+[84] tool exec result: Script completed
+Wall time 0.1 seconds
+Output:
+
+✔ První setkání přijdou brzy, další mají delší rozestupy měřené chůzí (119.959958ms)
+✔ Při pohledu do země se setkání odloží a po zvednutí hlavy se zkusí znovu (232.788334ms)
+ℹ tests 59
+ℹ suites 0
+ℹ pass 59
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10053.834917
+-rw-r--r--@ 1 netglade  staff   654K Dec 19 17:50 dist/art/letorosty.webp
+
+> lesni-vyprava@1.0.0 test
+> node --test
+
+✔ Proutěný koš má uzavřený obvod, zvýšený lem a prostor pro houby (271.254375ms)
+✔ Pohled do košíku zachová konkrétní plodnice, jejich poměr velikostí a pořadí sběru (1911.618667ms)
+✔ Do košíku přijde plodnice zakončená plochou řezu, v atlasu zůstává celá (136.290042ms)
+✔ Nízko nasazené větve se v ohybu nepřeklápějí ani na krátkém suku (563.301083ms)
+✔ Barevné mapy kůry mají odpovídající reliéf s výškou v kanálu alfa (4.866917ms)
+✔ Výhony navazují na zakřivená ramena a za vrcholem kmene pokračují tenké větvičky (117.658042ms)
+Sat Dec 19 17:50:56 CET 2026
+-rw-r--r--@ 1 netglade  wheel  5924 Dec 19 17:50 /private/tmp/les9-tests.log
+
+[85] tool js call: {"code":"await game9.reload();await ready9(1);await shoot9([1,2,7,9,10,14,16,17,18,21,23,26,35],'trial2');await game9.getAXState()","timeout_ms":80000,"title":"Ověřuji světlejší přírůstky a řidší vnitřek borových korun v protisvětle"}
+
+[86] tool js result: Wall time: 20.6781 seconds
+Output:
+Browser tab: 27, Title: "Kontrola stromů", URL: "http://127.0.0.1:3169/po/".
+1 AXWebArea Kontrola stromů, URL: 127.0.0.1:3169/po/
+	2 image world
+	3 text Snímek 35 hotov
+
+The focused UI element is 1 AXWebArea Kontrola stromů, URL: 127.0.0.1:3169/po/
+[]
+
+[87] tool exec call: for (let i of [1,26,10])await eval(load('shot9'))(i,'trial2')
+
+[88] tool exec result: Script completed
+Wall time 0.1 seconds
+Output:
