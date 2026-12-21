@@ -1,0 +1,94 @@
+[293] tool exec call: // @exec: {"yield_time_ms": 100}
+const qs={a:"pohled vzhůru koruny stromů bukový les Jizerskohorské bučiny proti světlu",b:"buk letní pohled do korun listí stromy český les bučina klenba Křivoklátsko",c:"pohled do korun stromů smrkový les Šumava obloha zdola smrky",d:"koruny stromů pohled vzhůru český les dub letní dubový les listy koruna",e:"břízy koruny stromů pohled do koruny březový háj český les zezdola",f:"pohled vzhůru mezi borovicemi koruny stromů český ráj borový les pohled do nebe",g:"koruna stromu proti slunci pohled vzhůru léto listy buk les fotografie české švýcarsko",h:"detail listy dub buk bříza větev podhled protisvětlo podzim září les český les prosvítá slunce",i:"pohled do korun stromů smrky Beskydy Boubín prales smíšený les foto",j:"site:commons.wikimedia.org Czechia forest canopy beech trees view upwards Czech Republic looking up forest canopy"}
+store("queries8",qs);for(const [k,q] of Object.entries(qs)){const result=await tools.web__run({image_query:[{q}],response_length:"short"});store('r8'+k,result);text([k,eval(load('refs'))('r8'+k).length])}
+
+[294] tool exec result: Script running with cell ID g2:520
+Wall time 0.1 seconds
+Output:
+
+[295] tool exec call: await eval(load('run'))(`sed -n '25,121p;263,344p' dist/forest.js; sed -n '158,213p' dist/light.js; cat dist/horizon.js|head -85; grep -nE 'pitch|fov' dist/{app,forest}.js|head -22; ls -la /private/tmp/v7*; ls -la /private/tmp/les-v7-gallery.mjs`,{max_output_tokens:3400});text(load('refs'));text(load('make7list')?.slice(0,200))
+
+[296] tool exec result: Script completed
+Wall time 0.2 seconds
+Output:
+
+Warning: truncated output (original token count: 4038)
+Total output lines: 338
+
+const vec=(x,y,z)=>new T.Vector3(x,y,z)
+let assets, renderer
+function textures(){
+  if(!assets){
+    const loader=new T.TextureLoader()
+    assets=Promise.all(['vetve','mech','povrchy','bark','bark-n','ground','ground-n','gloves','gloves-n'].map(async name=>{
+      const tex=await loader.loadAsync('./art/'+name+(['vetve','mech','povrchy'].includes(name)?'.webp':'.jpg'))
+      if(name==='gloves')tex.colorSpace=T.SRGBColorSpace
+      if(!['vetve','povrchy'].includes(name))tex.wrapS=tex.wrapT=T.RepeatWrapping
+      tex.anisotropy=4
+      return tex
+    })).catch(e=>{assets=null;throw e})
+  }
+  return assets
+}
+export function preload(){handData().catch(()=>{});textures().catch(()=>{});scans().catch(()=>{});environment()}
+
+// Combine each grove into a small number of indexed buffers, including all
+// trunks, tapered roots and branches. Separate chunks let WebGL cull distant groves.
+class Batch {
+  pos=[]; n=[]; uv=[]; tone=[]; faces=[]
+  constructor(bark=false){if(bark)this.barkInfo=[]}
+  point(x,y,z,nx,ny,nz,u,v,t,info){
+    if(this.barkInfo){
+      if(info){
+        // Keep a whole number of tiles around the trunk, including the
+        // shared root ring. Branches already use metric bark coordinates.
+        if(info[0]>0)u*=t.repeat??1
+        this.barkInfo.push(Math.round(255*info[0]),Math.round(255*info[1]),Math.round(255*info[2]),Math.round(255*info[3]))
+      }else this.barkInfo.push(0,0,255,0)
+    }
+    this.pos.push(x,y,z);this.n.push(nx,ny,nz);this.uv.push(u,v);this.tone.push(...t)
+  }
+  quad(a,b,c,d){this.faces.push(a,b,d,b,c,d)}
+  // Three stations along the rib. The side shoots hang below it at
+  // different angles, so the apparent thickness changes around the tree.
+  spray(slot,base,angle,length,rise,width,bow,roll,color,twist){
+    const u=(slot%2)*.5,v=slot>=2?0:.5,X=cos(angle),Z=sin(angle)
+    const k=this<truncated omitted_approx_tokens="2543" />yer
+dist/app.js:33:  saved={...trip,player:{x,z,yaw,pitch}}
+dist/app.js:86:    player={...start,yaw:-.065,pitch:-.274,...trip.player}
+dist/app.js:141:    const pitch=route.points.length?-.265:route.to===sign?-.07:Math.atan2((target.y??elevation(target.x,target.z)+.08)-player.y,distance(target,player))
+dist/app.js:143:    player.pitch+=(pitch-player.pitch)*Math.min(1,dt*6.4)
+dist/app.js:145:      if(Math.abs(a)<.002&&Math.abs(player.pitch-pitch)<.002){
+dist/app.js:147:        player.pitch=clamp(pitch,-1.47,1.35)
+dist/app.js:161:  player.pitch=clamp(player.pitch+dt*1.42*(held('ArrowUp')-held('ArrowDown')),-1.47,1.35)
+dist/app.js:280:  player.pitch=clamp(player.pitch+dy*.0045/(player.zoom||1),-1.47,1.35)
+dist/forest.js:380:    camera.aspect=w/h;camera.fov=w<h?74:67;camera.updateProjectionMatrix()
+dist/forest.js:388:      uniforms.reach.value.w=0;uniforms.pressRight.value.set(0,-100,0);uniforms.pressLeft.value.set(0,-100,0);shadows.off();harvest=null;camera.fov=w<h?74:67;camera.updateProjectionMatrix()}},
+dist/forest.js:391:      const {x,y,z,yaw,pitch}=player
+dist/forest.js:397:      camera.rotation.set(pitch,-yaw,0,'YXZ')
+dist/forest.js:420:        if(Math.abs(camera.fov-angle)>.0001){camera.fov=angle;camera.updateProjectionMatrix()}
+-rw-r--r--@ 1 netglade  wheel    3972 Dec 19 17:05 /private/tmp/v7preview.html
+-rw-r--r--@ 1 netglade  wheel    1610 Dec 19 16:38 /private/tmp/v7qa.mjs
+-rw-r--r--@ 1 netglade  wheel  158990 Dec 19 16:56 /private/tmp/v7targets.json
+-rw-r--r--@ 1 netglade  wheel  9116 Dec 19 17:04 /private/tmp/les-v7-gallery.mjs
+
+(k)=>load(k).split(/-{30,}/).filter(x=>x.includes('Image URL:')).map(l=>({url:l.match(/\((https:[^\n]+)\)\n/)?.[1],img:l.split('Image URL: ')[1].split('#')[0].split('\n')[0],caption:l.split('#')[1]?.slice(0,51)}))
+async (ids,v='po',cols=3,other=false)=>{await eval(load('run'))(`node --input-type=module <<'JS'
+import fs from 'node:fs'
+const ids=[${ids.join(',')}],v='${v}'
+fs.writeFileSync('/private/tmp/les7-list
+
+[297] tool send_message call: {"target":"stromy","message":"REDACTED"}
+
+[298] tool wait call: {"cell_id":"g2:520","yield_time_ms":1000}
+
+[299] tool wait result: Script running with cell ID g2:520
+Wall time 1.0 seconds
+Output:
+
+["a",12]
+["b",12]
+["c",11]
+["d",10]
+["e",12]
+["f",11]
