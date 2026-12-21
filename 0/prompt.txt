@@ -1,0 +1,31 @@
+[25] tool exec call: text([load("getref9"),load("refpage9"),load("edit"),load("stage10"),load("release")]);for(const l of ['a','b']){store("r10"+l,load("tree10"+l));text(eval(load('refs'))("r10"+l).map(({url,caption},i)=>[l+i,url?.slice(0,100),caption]))}await eval(load('run'))(`sed -n '89,170p' dist/canopy.js; sed -n '41,131p' dist/conifers.js; rg -n 'letorosty|anisotropy|glovesN|meshes.push|duff|const uniforms|bedding' dist/forest.js; cat /private/tmp/v10qa.mjs`)
+
+[26] tool exec result: Script completed
+Wall time 0.1 seconds
+Output:
+
+["code=>eval(load(\"refs\"))(\"r9\"+code[0])[Number(code.slice(1))]","async ids=>{const ref=eval(load('getref9'));const list=ids.split(' ');store('currentIDs9',list);await eval(load('write'))('/private/tmp/les9-ref.html','<!doctype html><meta name=\"referrer\" content=\"no-referrer\"><meta charset=utf-8><title>Fotografické podklady</title><style>body{display:grid;grid-template-columns:repeat(4,1fr);margin:0;background:#191d1b}figure{position:relative;margin:0;height:21vw}img{object-fit:contain;display:block;width:100%;height:100%}b{position:absolute;background:#fff;padding:1px 5px;bottom:2px;left:2px;color:#111;font:700 13px system-ui}</style>'+list.map(id=>'<figure><img referrerpolicy=\"no-referrer\" src=\"'+ref(id).img.replaceAll('&','&amp;').replaceAll('\"','&quot;')+'\"><b>'+id+' · '+ref(id).url?.split('/')[2]+'</b></figure>').join(''))}","async(file,op)=>{const a=await tools.exec_command({cmd:\"cat \"+file,workdir:load('path'),max_output_tokens:50000});if(a.exit_code) throw Error(a.output);const s=op(a.output);if(s===a.output)throw Error('No change');const v=await tools.exec_command({cmd:\"cat > \"+file+\" <<'END_EDIT_FILE'\\n\"+s.trimEnd()+\"\\nEND_EDIT_FILE\",workdir:load('path')});if(v.exit_code)text(v.output)}","cp dist/{conifers,canopy,leaf-light}.js /private/tmp/les-v10-reference/test/; cp dist/art/letorosty.webp /private/tmp/les-v10-reference/test/art/","set -e\nnode scripts/offline.mjs\nnode --experimental-vm-modules scripts/check-offline.mjs\nzip -qr ../Lesni-vyprava-zdroje.zip dist README.md VYTVARNE-PODKLADY.md FOTOGRAFIE.md scripts test package.json package-lock.json server.js -x '*.DS_Store'\nunzip -tq ../Lesni-vyprava-zdroje.zip\nls -lh ../Lesni-vyprava.html ../Lesni-vyprava-zdroje.zip"]
+[["a0","https://ekolist.cz/cz/publicistika/priroda/smrk-nebo-buk"," Spruce Trunk Perspective\n\nA towering spruce tree r"],["a1","https://www.brdy.org/brdska-priroda/351-279?start=18"," Majesti<truncated omitted_approx_tokens="2901" />cene,gloves,glovesN,hands),lens=macroLens(renderer,uniforms),shadows=closeShadows(scene,sun,renderer)
+352:      cover.move(player);objects.move(player);scrub.move(player);matsMoss.move(player);duff.move(player)
+394:      route.dispose();duff.dispose();matsMoss.dispose();animals.dispose();fruit.dispose()
+import http from 'node:http'
+import {readFile} from 'node:fs/promises'
+import path from 'node:path'
+const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.webp':'image/webp','.jpg':'image/jpeg','.hdr':'image/vnd.radiance','.woff2':'font/woff2','.svg':'image/svg+xml','.txt':'text/plain'}
+http.createServer(async(req,res)=>{
+  try{
+    const url=new URL(req.url,'http://localhost'),parts=decodeURIComponent(url.pathname).split('/'),ver=parts[1]
+    if(['fotky','list','povrchy','offline'].includes(ver)){
+      const table={fotky:'/private/tmp/les10-ref.html',list:'/private/tmp/les10-list.html',povrchy:'/private/tmp/les10-mat.html',offline:'../Lesni-vyprava.html'}
+      const bytes=await readFile(table[ver]);res.writeHead(200,{'Content-Type':types['.html'],'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});res.end(bytes);return
+    }
+    if(!['pred','po','galerie','test'].includes(ver))throw Error()
+    const root=path.resolve(ver==='pred'?'/private/tmp/les-v10-reference/dist':ver==='test'?'/private/tmp/les-v10-reference/test':'dist')
+    let file=path.resolve(root,parts.slice(2).join('/'))
+    if(!file.startsWith(root+path.sep)&&file!==root)throw Error()
+    if(file===root)file=ver==='galerie'?'../Lesni-vyprava-srovnani-10.html':'/private/tmp/v10preview.html'
+    const bytes=await readFile(file)
+    res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream','Cache-Control':'no-store'})
+    res.end(bytes)
+  }catch{res.writeHead(404);res.end('Nenalezeno')}
+}).listen(3170,'127.0.0.1',()=>console.log('Kontrolní pohledy na http://127.0.0.1:3170/pred/ a http://127.0.0.1:3170/po/'))
