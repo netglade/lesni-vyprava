@@ -1,0 +1,104 @@
+[69] tool exec call: await eval(load('run'))(`grep -n 'shadow\\|visible\\|camera' dist/harvest.js | tail -29; sed -n '1,150p' dist/duff.js | tail -38; grep -n 'position\\|addTree\\|opacity\\|mossBeds\\|barkInfo' dist/epiphytes.js | tail -21; cat dist/emblem.svg | head -c 360; ls -l /private/tmp/lesni-v5*`)
+
+[70] tool exec result: Script completed
+Wall time 0.1 seconds
+Output:
+
+242:  root.position.copy(origin);root.rotation.set(0,-yaw,0,'YXZ');root.visible=true
+247:    update(t,camera,time=0){
+253:      camera.position.lerpVectors(initial,macro,inOut)
+254:      camera.position.y+=.095*sin(inOut*PI)+.013*lift*exit
+255:      camera.position.x-=cos(yaw)*.014*inOut*sin(t*PI)
+258:      camera.lookAt(look)
+259:      camera.fov=mix(camera.aspect<1?74:67,camera.aspect<1?55:44,inOut);camera.updateProjectionMatrix()
+260:      right.visible=t>.158&&t<.828
+261:      left.visible=t>.144&&t<.86
+281:        right.visible=true
+282:        holdKnife(right,camera.aspect,time,t<.14?ease(t,0,.135):1-ease(t,.88,1))
+283:        right.position.applyQuaternion(camera.quaternion).add(camera.position).sub(origin).applyQuaternion(inverse)
+284:        right.quaternion.premultiply(camera.quaternion).premultiply(inverse)
+289:      stamp.visible=t<.71;model.visible=t<.86
+290:      return {focus:camera.position.distanceTo(look),amount:inOut*exit}
+293:      root.visible=false;rig.rest?.();model.position.set(0,0,0);model.quaternion.copy(original)
+294:      stamp.scale.setScalar(1);model.visible=stamp.visible=true
+300:// shadows independent of the broad, static canopy shadows.
+304:  receiver.visible=false;receiver.castShadow=false;receiver.renderOrder=1
+305:  Object.assign(sun.shadow.camera,{left:-.57,right:.57,top:.57,bottom:-.57,near:.08,far:4.5})
+306:  sun.shadow.camera.updateProjectionMatrix();sun.shadow.mapSize.set(1024,1024)
+307:  sun.shadow.bias=-.00009;sun.shadow.normalBias=.00082;sun.shadow.radius=2
+309:  renderer.shadowMap.enabled=true
+310:  renderer.shadowMap.type=T.PCFSoftShadowMap
+313:      sun.shadow.intensity=0;receiver.material.opacity=0
+317:      receiver.visible=true
+324:    fade(a){sun.shadow.intensity=.84*a;receiver.material.opacity=.54*a},
+325:    off(){receiver.visible=false;sun.castShadow=false;sun.position.set(4,6,-5);sun.target.position.set(0,0,0)},
+326:    dispose(){sun.shadow.dis<truncated omitted_approx_tokens="150" />.55)
+    for(let i=0;i<twigs;i++){
+      const d=rnd()*.232
+      twig(x+X*d,z+Z*d,a+(rnd()-.5)*3.2,.106+.19*rnd(),.0022+.0044*rnd(),rnd)
+    }
+    if(rnd()<.18+.48*wet){
+      const d=.12+.21*rnd(),side=(rnd()-.5)*.52
+      for(let i=0,n=1+floor(2.6*rnd());i<n;i++){
+        const u=d+rnd()*.096,v=side+rnd()*.137
+        sedge(x+u*X-v*Z,z+u*Z+v*X,rnd,wet)
+      }
+    }
+  }
+  if(!pos.length)return null
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  g.setAttribute('soil',new T.Float32BufferAttribute(soil,1))
+  g.setAttribute('tone',new T.Uint8BufferAttribute(tone,3,true))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(faces);g.computeBoundingSphere()
+  return g
+}
+37:  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+50:    const p=blend(geo.attributes.position),n=blend(geo.attributes.normal).normalize()
+81:      const {position,uv}=src.attributes,scale=h*1.52/max(.007,src.boundingBox.max.y)
+82:      for(let j=0;j<position.count;j++){
+83:        const p=at(scale*position.getX(j),scale*position.getY(j)-.009,scale*position.getZ(j))
+130:  for(const [name,data,size] of [['position',pos,3],['normal',normal,3],['anchor',anchor,3],['tone',tone,3],['uv',uv,2],['trait',trait,2]]){
+162:        vec3 p=position;
+176:          tex=position.xz*scale*2.35+root.xz*.61+root.y*.23;
+241:    const attrs=node.geometry?.attributes,info=attrs?.barkInfo
+243:    const pos=attrs.position
+278:export function mossBeds(scene,uniforms,library,seed){
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 78" fill="none" stroke="#f6ce7b" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+ <defs>
+  <g id="branch">
+   <path d="M92 67Q57 69 22 42M44 56Q38 49 37 40M62 63Q55 56 53 45M76 65Q70 59 69 54M64 63Q55 68 42 68M40 54Q31 54 22 52" stroke-width="1.5"/>
+   <g fill="#f6ce7b" stroke="none"-rw-r--r--@ 1 netglade  wheel  34923152 Dec 19 15:50 /private/tmp/lesni-v5-zaloha.zip
+
+[71] tool exec call: const edit=eval(load('edit'))
+await edit('dist/forest.js',s=>`import {forestDuff} from './duff.js'\n`+s.replace('  const stands=new Map(),fungi=brackets(world.seed)','  const duff=forestDuff(scene,world,uniforms)\n  const stands=new Map(),fungi=brackets(world.seed)').replace('      fungi.onTree(t,rings)','      duff.addTree(t,rings[0])\n      fungi.onTree(t,rings)').replace('matsMoss.move(player)','matsMoss.move(player);duff.move(player)').replace('matsMoss.dispose();animals.dispose()','duff.dispose();matsMoss.dispose();animals.dispose()').replace('  for(const m of groves)m.geometry.computeBoundingBox()',`  for(const m of groves){
+    m.geometry.computeBoundingBox()
+    // Leave room for swaying tips and the subpixel offsets of the photo lens.
+    m.geometry.boundingBox.expandByScalar(.13)
+  }
+  const frustum=new T.Frustum(),viewProjection=new T.Matrix4()
+  function cull(){
+    camera.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    for(const m of groves){
+      const box=m.geometry.boundingBox
+      m.visible=frustum.intersectsBox(box)&&box.distanceToPoint(camera.position)<68
+    }
+  }`).replace('      for(const m of groves)m.visible=m.geometry.boundingBox.distanceToPoint(camera.position)<68\n','').replaceAll('        lens.render(scene,camera,','        cull()\n        lens.render(scene,camera,'))
+await edit('/private/tmp/v6preview.html',s=>s.replace('width:min(100vw,177.7777778vh);height:min(100vh,56.25vw)','width:1280px;height:720px').replace('[1.2,-1.7,-.11,.04,1.32,1]',`[1.2,-1.7,-.11,.04,1.32,1],
+[419,-.45,2.1,.24,1.17,1.42,'root'],
+[53,3.8,2.08,.22,1.03,1.21,'root'],
+[354,-.88,2.8,.29,1.19,1.22,'root'],
+[106,1.47,2.53,.29,1.43,1.18,'root'],
+[17,-.91,2.78,.27,1.14,1.33,'root'],
+[3.5,23.2,-.77,.44,1.4,1.16],
+[-35,-16.5,.4,.06,1.54,1.22],
+[52,5.77,1.77,.48,1.55,1.24]`).replace('0123456789abc','0123456789abcdefghijk'))
+await eval(load('run'))(`node --check dist/forest.js; npm test > /private/tmp/les-v6-tests.log 2>&1; tail -19 /private/tmp/les-v6-tests.log`,{yield_time_ms:250})
+
+[72] tool exec result: Script completed
+Wall time 0.7 seconds
+Output:
+
+{"output":"","session":78975}
