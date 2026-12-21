@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.120
+
+- Přidali jsme nastavení pro záznam vývojových relací v Entire.
+
 ## v1.0.119
 
 - Doplnili jsme interní pravidla pro plynulé vykreslování a ovládání hry.
