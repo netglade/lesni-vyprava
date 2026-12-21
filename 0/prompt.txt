@@ -1,0 +1,50 @@
+[90] tool exec call: await eval(load('shot9'))(23,'trial2');await eval(load('shot9'))(21,'trial2');await eval(load('shot9'))(35,'trial2')
+
+[91] tool exec result: Script completed
+Wall time 0.0 seconds
+Output:
+
+[92] tool exec call: text(await tools.clock__curr_time()); text(load("make9list"));await eval(load('run'))(`cat dist/conifers.js; sed -n '135,194p' dist/light.js; sed -n '33,71p' dist/forest.js; rg -n 'v8|Verze 8|korun|jehlič' README.md|head -18|cut -c1-350`)
+
+[93] tool exec result: Script completed
+Wall time 0.1 seconds
+Output:
+
+{"current_time":"2026-12-19 16:51:40 UTC"}
+async (ids,v='po',cols=3,other=false)=>{await eval(load('run'))(`node --input-type=module <<'JS'
+import fs from 'node:fs'
+const ids=[${ids.join(',')}],v='${v}'
+fs.writeFileSync('/private/tmp/les9-list.html','<!doctype html><meta charset=utf-8><title>Kontrolní pohledy</title><style>body{margin:0;display:grid;grid-template-columns:repeat(${cols},1fr);background:#101612;color:ivory;font:600 16px system-ui}figure{position:relative;margin:0}img{width:100%;display:block}b{position:absolute;left:2px;top:3px;padding:3px 6px;background:#102014}</style>'+ids.map(i=>[${other?"'pred','po'":"v"}].map(n=>'<figure><img src="data:image/jpeg;base64,'+fs.readFileSync('/private/tmp/les-v9-reference/snimky/'+n+'-'+i+'.jpg','base64')+'"><b>'+i+' '+n+'</b></figure>').join('')).join(''))
+JS`)} 
+import * as T from './vendor/three.module.min.js'
+import {random} from './ecology.js'
+
+const {cos,sin,min,max,abs,hypot,floor,PI}=Math
+const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
+
+// The shadow and colour passes must bend the same branch. The spine is
+// specified by three knots. Each lateral shoot is rooted at one station
+// (node), in the plane normal to the chord. Positions are never eye-relative.
+export const sprigVertex=`
+  attribute vec4 sprigRoot,sprigAxis,sprigMid,sprigTint;
+  attribute float node;
+  mat3 frame(){
+    vec3 v=normalize(sprigAxis.xyz);
+    vec3 s=normalize(vec3(-v.z,0.,v.x)),u=cross(s,v);
+    return mat3(v,u*sprigMid.z+s*sprigMid.w,s*sprigMid.z-u*sprigMid.w);
+  }
+  vec3 sprigPosition(mat3 basis){
+    vec3 side=normalize(vec3(-basis[0].z,0.,basis[0].x));
+    vec3 bend=vec3(0.,sprigMid.x,0.)+side*sprigMid.y;
+    vec3 stem=sprigRoot.xyz+node*sprigAxis.xyz+(1.-abs(2.*node-1.))*bend;
+    return stem+basis*(position*vec3(sprigAxis.w,sprigTint.w,sprigTint.w));
+  }
+`
+
+// A shared botanical model per stand and growth habit. Coordinates are
+// relative to the branch attach<truncated omitted_approx_tokens="2669" /> s du
+25:Zvedni pohled šipkou nahoru nebo tažením až téměř kolmo k obloze. V březovém háji se nad tmavými převislými pruty střídají lehčí vrstvy zeleně. Dole mají listy bříz vlastní prostorově prohnuté čepele a řapíky. Výš v korunách tvoří výhony prohnuté plochy s průhlednými výřezy. Způsob vykreslení každé větve zůstává stejný při příchodu i při odchodu
+31:Na kůře a odumřelém dřevě můžeš pozorovat i choroše. Tvar a stanoviště vycházejí z popisů České mykologické společnosti. Na břízách najdeš světlý [březovník obecný](https://www.myko.cz/myko-atlas/Piptoporus-betulinus/), hlavně na bucích a břízách šedý [troudnatec kopytovitý](https://www.myko.cz/myko-atlas/Fomes-fomentarius/). Na jehličnanech hle
+33:Terén, cesty a hlavní porosty tvoří základ mapy. Při nové výpravě se mění jednotlivé stromy, kameny, podrost, nálezy a tvar plodnic. První skupinku u cesty hra udržuje na dosah pro snazší seznámení s ovládáním. Mimo cestu vybírá druhy podle měsíce, porostu, vybraných hostitelských stromů, paseky a u části druhů i místní vlhkosti. Některé rostou 
+57:Každý pohled spojuje záběr z fotorežimu ve 4K (3840 × 2160) s větvemi z téhož lesa. WebGL rozhýbává jehličí a listy podle výšky a místních poryvů větru. Hloubková mapa určuje, které výhony zůstanou za kmeny. Z mezer v korunách se počítá rozptyl světla. Animace běží nejvýše třicetkrát za sekundu, při otevření atlasu či nápovědy se pozastaví a pře
+65:Při vstupu do lesa se z geometrie stromů, pařezů, kamenů a kapradin vypočítá mapa stínů. Kmeny a nízké větve v ní mají přednost. Hustotu vyššího patra koruny doplňuje proměnlivá maska, takže opar a světlo zůstávají čitelné i na méně výkonné grafice. Větve se dělí na menší výhony s různým sklonem. Jehličí a listy na nich používají průhledné textu
