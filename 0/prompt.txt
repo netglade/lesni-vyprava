@@ -1,0 +1,89 @@
+[25] tool exec call: await eval(load('run'))(`head -85 dist/ecology.js; sed -n '171,264p' dist/ecology.js;head -18 dist/forest.js;grep -nE '\\.01\\+|shade|2048|100,|WOOD|uvb|root|flecks|damp|\\.486|fract\\(' dist/light.js;grep -nE '\\b35\\b|NAMES|area\\(|aimAt|target.y|basket|\\btarget\\(' dist/app.js;cat dist/sunlight.js|head -54`,{max_output_tokens:4400})
+
+[27] tool exec call: await eval(load('run'))(`node --input-type=module <<'JS'
+import {generate} from './dist/ecology.js';import {readFileSync} from 'node:fs';const samples=JSON.parse(readFileSync('/private/tmp/v4-nalezy.json'));for(const [i,s] of samples.entries()){const w=generate(i*3347+128,6+i%6);const ix=s.findIndex(({tree,...old},j)=>{const {tree:k,...now}=w.finds[j];return JSON.stringify(now)!==JSON.stringify(old)});if(ix!==-1)console.log(i,ix,JSON.stringify(s[ix]),JSON.stringify(w.finds[ix]))}
+JS
+sed -n '84,153p' dist/ecology.js;cat dist/light.js|sed -n '3,27p;125,177p';grep -nE '\\b34\\b|\\b35\\b|ecology' test/game.test.js;cat server.js`)
+
+[29] assistant: Hratelný les má teď průměr 112 metrů místo 70, tedy zhruba 2,6krát větší plochu. Přibyla okružní pěšina, dvě mlaziny, vlhký žleb a borový hřbet. Při kontrole starších výprav jsem u pěti z 24 lesů našel posunuté nálezy. Doladím generování, aby uložené košíky dál odpovídaly původním houbám.
+
+[31] tool exec result: Script completed
+Wall time 0.9 seconds
+Output:
+
+{ dif: 0, n: 3377 }
+import * as T from './vendor/three.module.min.js'
+import {mushroom} from './mushrooms.js'
+import {elevation} from './ecology.js'
+
+// Prepare each specimen beyond visual range and keep it through the entire
+// approach and harvest. A separate eviction radius prevents boundary churn.
+const far=19, buffer=3, release=26
+export function orchard(scene,world,random,plane,shadowMat){
+  const up=new T.Vector3(0,1,0),normal=new T.Vector3()
+  const items=world.finds.map(f=>{
+    const {x,z}=f,root=new T.Group(),angle=random()*Math.PI*2
+    root.position.set(x,elevation(x,z)-Math.min(.015,f.scale*.010),z)
+    root.visible=false
+    scene.add(root)
+    return {f,root,angle:f.index===0?.03:angle,model:null,foot:null}
+  })
+  function load(item){
+    const {f,root,angle}=item,{x,z}=f
+    const model=mushroom(f.id,f.variant,f.condition,true)
+    model.rotation.y=angle
+    const foot=new T.Mesh(plane,shadowMat)
+    foot.position.y=.015
+    normal.set(elevation(x-.1,z)-elevation(x+.1,z),.2,elevation(x,z-.1)-elevation(x,z+.1)).normalize()
+    foot.quaternion.setFromUnitVectors(up,normal)
+    root.add(model,foot)
+    item.model=model;item.foot=foot
+  }
+  function unload(item){
+    if(!item.model)return
+    item.model.children[0].geometry.dispose()
+    item.root.clear();item.foot=item.model=null
+  }
+  return {
+    items,
+    move(p){
+      let next=null,best=(far+buffer)**2
+      for(const item of items){
+        const {f,root}=item,d=(p.x-f.x)**2+(p.z-f.z)**2
+        if(f.taken||d>release*release){root.visible=false;unload(item);continue}
+        if(d>far*far){
+          root.visible=false
+          if(!item.model&&d<best){next=item;best=d}
+          continue
+        }
+        if(!item.model)load(item)
+        // The last few pixels ease out only at the distant draw boundary.
+        root.scale.setScalar(f.scale*1.085*(1-T.MathUtils.smoothstep(Math.sqrt(d),15,far)))
+        root.visible=true
+      }<truncated omitted_approx_tokens="575" />;shadows.off();harvest=null;camera.fov=w<h?74:67;camera.updateProjectionMatrix()}},
+    render(player,time,quality,progress=0){
+      resize(player.photo?Math.max(1,quality):quality)
+      const {x,y,z,yaw,pitch}=player
+      camera.position.set(x,y,z)
+      uniforms.focusEye.value.copy(camera.position)
+      cover.move(player);objects.move(player);scrub.move(player)
+      for(const m of grassChunks)m.visible=m.geometry.boundingSphere.center.distanceToSquared(camera.position)<530
+      camera.rotation.set(pitch,-yaw,0,'YXZ')
+      if(player.photo){photoTime??=time;time=photoTime}else photoTime=undefined
+6:  uniform sampler2D depth,colorMap;
+8:  float linearDepth(vec2 p){float z=texture2D(depth,p).r;return (.028*96.)/(96.-z*(96.-.028));}
+116:  const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),type:hdr?T.HalfFloatType:T.UnsignedByteType})
+118:  const atmosphere=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:hdr?T.HalfFloatType:T.UnsignedByteType})
+119:  const album=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:hdr?T.HalfFloatType:T.UnsignedByteType})
+121:  const uniforms={weight:{value:1},photo:{value:album.texture},colorMap:{value:target.texture},depth:{value:target.depthTexture},focus:{value:.4},aperture:{value:0},pixel:{value:new T.Vector2()},
+123:  const create=(fragmentShader,defines={})=>new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms,vertexShader:vert,fragmentShader,defines})
+131:  // Probe one depth texel only after the CPU ray has hit a mushroom. This
+133:  const pixel=new T.WebGLRenderTarget(1,1,{depthBuffer:false}),result=new Uint8Array(4)
+134:  uniforms.probe={value:new T.Vector3()}
+136:    uniform vec3 probe;
+138:      float z=linearDepth(probe.xy);
+139:      gl_FragColor=vec4(step(probe.z-.004,z),0.,0.,1.);
+142:  function unobscured(u,v,d){
+143:    const p=uniforms.probe.value,now=performance.now()
+149:    renderer.readRenderTargetPixels(pixel,0,0,1,1,result)
+161:    unobscured,
