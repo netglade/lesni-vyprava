@@ -1,0 +1,95 @@
+[325] tool exec call: await eval(load('make8list'))([2,3,4,5,7,8,9,10,11,13,15,16,17,18,19,20],'pred',4);await eval(load('refpage8'))('i4 i5 i6 i8 i9 i10 i11 b1 b3 b5 b7 b8 e1 e4 e5 e7');text(load('getref8'));await eval(load('run'))(`cat dist/lens.js |head -116; grep -nE 'spray\\(|needles\\(' dist/forest.js; grep -nE 'vetve|spray|crown' dist/{title,thicket}.js scripts/uvod/les.mjs`,{max_output_tokens:1700})
+
+[326] tool exec result: Script completed
+Wall time 1.0 seconds
+Output:
+
+code=>eval(load('refs'))('r8'+code[0])[Number(code.slice(1))]
+import * as T from './vendor/three.module.min.js'
+
+const vert='varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}'
+const common=`
+  varying vec2 v;
+  uniform sampler2D depth,colorMap;
+  uniform vec2 pixel;
+  float linearDepth(vec2 p){float z=texture2D(depth,p).r;return (.028*96.)/(96.-z*(96.-.028));}
+  float dither(vec2 p){return fract(52.982*.99996*fract(dot(p,vec2(.06711056,.00583715))));}
+`
+// March through the stationary shadow volume at half resolution. Integrating a
+// shifted ray per pixel keeps the god rays aligned with gaps in the branches.
+const shafts=common+`
+  uniform mat4 world,sunMatrix;
+  uniform vec2 fov;
+  uniform vec3 sunVector;
+  uniform sampler2D sunDepth;
+  void main(){
+    vec3 ray=mat3(world)*vec3((v*2.-1.)*fov,-1.);
+    float len=clamp(linearDepth(v)*length(ray),.0,41.);
+    ray=normalize(ray);
+    vec3 eye=world[3].xyz;
+    vec3 begin=(sunMatrix*vec4(eye,1.)).xyz*.5+.5;
+    vec3 stride=(sunMatrix*vec4(ray,0.)).xyz*.5;
+    float facing=max(.0,dot(ray,sunVector)),phase=.065+.51*pow(facing,4.)+1.66*pow(facing,22.);
+    float dl=len/float(SAMPLES);
+    float t=dither(gl_FragCoord.xy)*dl;
+    float scatter=0.;
+    for(int i=0;i<SAMPLES;i++){
+      vec3 s=begin+stride*t;
+      float lit=step(s.z-.00017,texture2D(sunDepth,s.xy).r);
+      float y=eye.y+ray.y*t;
+      scatter+=lit*exp(-.063*t)*(1.-smoothstep(3.,7.,y));
+      t+=dl;
+    }
+    vec2 h=pixel*1.35;
+    vec3 c=(texture2D(colorMap,v+h).rgb+texture2D(colorMap,v-h).rgb+
+      texture2D(colorMap,v+vec2(h.x,-h.y)).rgb+texture2D(colorMap,v+vec2(-h.x,h.y)).rgb)*.25;
+    gl_FragColor=vec4(max(c-.21,vec3(0.)),scatter*dl*phase*.037);
+  }
+`
+const film=common+`
+  uniform sampler2D atmosphere;
+  uniform float focus,aperture,weight;
+  float horizon(float center,vec2 d,float span){
+    vec2 delta=vec2(center-linearDepth(v+d),center-linearDepth(v-d))/span;<truncated omitted_approx_tokens="500" />r*(2.+float(i)*.56))*.09;
+    }
+    rgb+=mist.a*vec3(1.,.835,.568)*smoothstep(.25,1.22,dist)+mist.rgb*.106;
+    rgb*=1.-.235*smoothstep(.17,.78,length(v-.5));
+    // Soft shoulder for sunlit bark, a little cool skylight in deep shade.
+    rgb*=vec3(1.023,1.063,1.057);
+    rgb+=vec3(.001,.002,.0034);
+    rgb=mix(rgb,.38+.618*(1.-exp(-(rgb-.38)*1.62)),step(vec3(.38),rgb));
+    rgb+=vec3((seed-.5)*.0031);
+    gl_FragColor=vec4(rgb,weight);
+    #include <colorspace_fragment>
+  }`
+
+export function macroLens(renderer,light){
+  const quad=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  const hdr=renderer.extensions.has('EXT_color_buffer_float')
+  const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),type:hdr?T.HalfFloatType:T.UnsignedByteType})
+61:  spray(slot,base,angle,length,rise,width,bow,roll,color,twist){
+78:  needles(base,angle,len,rise,roll,c,slot){
+dist/title.js:6:// resolution and draw only the nearby crowns, light and pollen over it.
+dist/title.js:87:// branches occlude the light more than distant crowns. The low resolution
+dist/title.js:91:  uniform sampler2D crowns,depthMap;
+dist/title.js:96:    float z=min(texture2D(crowns,q).r,texture2D(depthMap,q).r);
+dist/title.js:189:    loader.loadAsync(asset('hloubka.webp')),texture('vetve'),texture('firtips'),texture('firtips-a'),plate.decode()
+dist/title.js:197:  const crowns=new T.WebGLRenderTarget(768,432)
+dist/title.js:205:    crowns:{value:crowns.texture},haze:{value:haze.texture}
+dist/title.js:227:    uniforms.size.value.set(crowns.width,crowns.height)
+dist/title.js:228:    renderer.setRenderTarget(crowns)
+dist/title.js:243:    for(const resource of [depthMap,leaves,fir,alpha,crowns,haze,plane,rays.material,light.material,dust.geometry,dust.material,renderer])resource.dispose()
+scripts/uvod/les.mjs:2:// the moving crowns. Run from the project directory with Playwright and Chrome.
+scripts/uvod/les.mjs:52:        for(const name of ['fir','crown','pine']){
+
+[327] tool js call: {"code":"await sheet8();await sheet8('fotky')","title":"Hledám opakující se tvary a ploché shluky listí proti obloze"}
+
+[328] tool js result: Wall time: 3.5619 seconds
+Output:
+Timed out waiting for load in tab 22.
+
+[329] tool js call: {"code":"nodeRepl.write(await refsTab8.url());await nodeRepl.emitImage(await refsTab8.screenshot({fullPage:true}));await shootV8(allV8.slice(19),'pred')","timeout_ms":50000,"title":"Dokončuji vzorek 36 záběrů včetně pohledu kolmo vzhůru"}
+
+[330] tool js result: Wall time: 12.5019 seconds
+Output:
+http://127.0.0.1:3168/fotky/[]
