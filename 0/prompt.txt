@@ -1,0 +1,518 @@
+[80] assistant: Agent message from /root/stromy:
+Message Type: FINAL_ANSWER
+Task name: /root
+Sender: /root/stromy
+Payload:
+Hotové jsou modely stromů, kořeny navazující na terén i vzdálený les s 1 916 celými stromy. Oba testy stromů prošly. U čtyř vygenerovaných lesů jsem ověřil geometrii a normály. Vzhled přímo ve hře ještě zbývá zkontrolovat.
+
+[81] tool js call: {"code":"await click5('Zpět do lesa');await key5('j');await go5('p')","title":"Přesouvám testovací kameru na severní okraj světa"}
+
+[82] tool js result: Wall time: 0.8105 seconds
+Output:
+- generic "Český les. Pohyb klávesami WASD, rozhlížení tažením nebo šipkami, E prozkoumá nález."
+- status: Kolečko přiblíží obraz · Enter uloží snímek · P ukončí focení
+
+[83] tool js call: {"code":"await show5('Lesni-vyprava-5-sever')","title":"Prověřuji, zda mají stromy za okrajem lesa souvislé koruny"}
+
+[84] tool js result: Wall time: 0.0619 seconds
+Output:
+
+[85] tool exec call: await eval(load('pose'))(55,4,1.55,.09)
+await eval(load('run'))(`head -24 dist/details.js;sed -n '109,119p' dist/trees.js;cat dist/horizon.js|tail -20;grep -n 'stipe\\|78' dist/mushrooms.js|tail -11;head -30 README.md`,{max_output_tokens:1300})
+
+[86] tool exec result: Script completed
+Wall time 0.1 seconds
+Output:
+
+Warning: truncated output (original token count: 1924)
+Total output lines: 96
+
+import {partGrass,footprints} from './groundcover.js'
+import * as T from './vendor/three.module.min.js'
+import {random,moisture,pathDist,clearing,elevation,distance,glen,radius,sign} from './ecology.js'
+import {lighting} from './light.js'
+const {cos,sin,floor,max}=Math
+const TAU=Math.PI*2
+const living=['fern','sprigs','grass','sorrel']
+const names=['block','oldoak','stump','fallen','timber','twig',...living,'needles','trail','litter','oak','knot','firtips','pinetips']
+const cutouts=[...living,'firtips','pinetips']
+const normalMaps=['fern','block','oldoak','stump','fallen','timber','needles','trail','oak','knot']
+let assets
+export function scans(){
+  if(!assets)assets=load().catch(e=>{assets=null;throw e})
+  return assets
+}
+async function load(){
+  const loader=new T.TextureLoader(),data=new T.FileLoader().setResponseType('arraybuffer')
+  const maps={}
+  const binary=data.loadAsync('./art/les.bin')
+  await Promise.all([...names,...cutouts.map(n=>n+'-a'),...normalMaps.map(n=>n+'-n')].map(async name=>{
+    const t=await loader.loadAsync('./art/'+name+'.webp')
+    t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4
+    maps[name]=t
+  }))
+  for(let j=0;j<n;j++){
+    const a=phase+step*(j+(rnd()-.5)*.21)
+    const power=(.43+.56*rnd())*strength
+    const half=step*(.245+.116*rnd())
+    const reach=min(.45+.46*rnd(),(.16+r*2.89)*(.44+.6*rnd())*(.52+.64*power),max(.15,road-.65-r))
+    lobes.push({a,power,half,reach,normals:[]})
+  }
+  const rings=curve.map((dy,i)=>{
+    const u=dy/h,center=at(u),ring=[]
+    const girth=(.033+.967*max(0,1-u)**.784)*(1+.018*sin(u*13+phase))
+    const flare=[.128,.088,.048,.022,0][min(4,i)]
+    const type=rnd()<.16?kinds[floor(5*rnd())]:area(x,z)
+    const r=(.134+rnd()*.249)*(type==='briza'?.74:1)
+    const h=8.9+5.23*rnd()+r*11+1.29*patch+(type==='smrk'?2.1:0)
+    tree(group(x,z),x,z,d,type,h,r,season<truncated omitted_approx_tokens="339" />sbu, zbarvení a stav. Zkus v atlasu přepnout mezi mladou plodnicí, dospělou houbou, kloboukem s listem a požerkem. U hřibu žlutomasého a hřibu hnědého lze navíc zvolit nedohub. Podívej se i na rourky. Mladé či napadené plodnice zůstávají v lese.
+
+**Hra slouží k procvičování. Skutečné houby podle ní neurčuj ani nekonzumuj.** Zastoupení druhů, četnost nálezů, hmotnosti i hranice měsíců jsou herní zjednodušení. Atlas zahrnuje třináct vybraných druhů a pouze některé záměny. U lištičky pomerančové se hodnocení jedlosti liší, proto ji hra nechává v lese. Modely mají zvýrazněné znaky a jsou při chůzi mírně zvětšené. U houby ve skutečném lese může být důležité i to, co se skrývá pod zemí. Animace nože ukazuje sběr po herním určení druhu.
+
+Podkladem k heslům je [atlas České mykologické společnosti](https://www.myko.cz/myko-atlas/). Odkaz na příslušné heslo je u každého druhu v atlasu a v souboru `dist/atlas.js`. K napadení plodnic viz [hřib žlutomasý](https://www.myko.cz/myko-atlas/Xerocomellus-chrysenteron/), [nedohub zlatovýtrusý](https://www.myko.cz/myko-atlas/Hypomyces-chrysospermus/) a [přehled rizik](https://www.myko.cz/houby/jedovate-houby/).
+
+## Místní spuštění
+
+Je potřeba současný prohlížeč s WebGL 2 a zapnutou hardwarovou akcelerací. Přenosná verze `Lesni-vyprava.html` obsahuje celou hru v jediném souboru. Otevři ji v prohlížeči, který dovoluje spouštění místních skriptů. Po úpravě zdrojů ji můžeš znovu vytvořit příkazem `node scripts/offline.mjs`, který ji uloží o úroveň výše.
+
+Pro spuštění zdrojové verze stačí Node.js 20 nebo novější. V adresáři projektu spusť `npm start` a otevři [místní hru](http://127.0.0.1:3148/). Pro jiný port nastav proměnnou `PORT`. Soubor `dist/index.html` na rozdíl od přenosné verze potřebuje HTTP server. Server využívá pouze vestavěné moduly Node.js.
+
+[87] tool js call: {"code":"const jump5=async()=>{await key5('j');await hud5()};await jump5()","title":"Zkouším výhled nad borovým hřbetem"}
+
+[88] tool js result: Wall time: 0.4988 seconds
+Output:
+- generic "Český les. Pohyb klávesami WASD, rozhlížení tažením nebo šipkami, E prozkoumá nález."
+
+[89] tool js call: {"code":"await show5()","title":"Hledám holé kmeny a místa, kde prosvítá okraj terénu"}
+
+[90] tool js result: Wall time: 0.0788 seconds
+Output:
+
+[91] assistant: V prohlížeči jsem ověřil, že se „Prozkoumat houbu“ objeví při zásahu klobouku a po odklonu pohledu zmizí. Zkusil jsem i celý sběr. V proutěném košíku zůstal stejný 68gramový hřib i s požerkem. Na východním okraji už jsou vidět koruny do dálky, ale půda za pěšinou je ještě moc holá. Tam doplním podrost.
+
+[92] tool exec call: await eval(load('run'))(`sed -n '25,60p' dist/details.js;sed -n '103,110p' dist/trees.js;cat dist/light.js | sed -n '179,200p';ls test;head -18 test/models.test.js;grep -nE 'get|scene|stipe' dist/mushrooms.js|tail -11;grep -nE 'smrk|thick|new T' dist/thicket.js |tail -12;ls -l dist/art/les.bin`)
+
+[93] tool exec result: Script completed
+Wall time 0.1 seconds
+Output:
+
+  return {maps,models:readModels(await binary)}
+}
+export function readModels(file){
+  const models={}
+  const length=new Uint32Array(file,0,1)[0], start=(length+7)&~3
+  const meta=JSON.parse(new TextDecoder().decode(new Uint8Array(file,4,length)))
+  function geometry(m){
+    const g=new T.BufferGeometry()
+    const base=new T.InterleavedBuffer(new Float32Array(file,start+m.vo,m.count*8),8)
+    for(const [name,n,k] of [['position',3,0],['normal',3,3],['uv',2,6]])g.setAttribute(name,new T.InterleavedBufferAttribute(base,n,k))
+    g.setIndex(new T.BufferAttribute(new Uint16Array(file,start+m.io,m.length),1))
+    g.computeBoundingBox();g.computeBoundingSphere()
+    return g
+  }
+  for(const [name,list] of Object.entries(meta))models[name]=list.map(m=>({near:geometry(m),far:m.far?geometry(m.far):null}))
+  return models
+}
+
+function material(key,uniforms,maps){
+  const plant=living.includes(key),bump=normalMaps.includes(key)
+  const defines={}
+  if(plant)defines.PLANT=1
+  if(key==='fern')defines.FERN=1
+  if(key==='twig')defines.TWIG=1
+  if(bump)defines.BUMP=1
+  if(key==='sprigs')defines.MOSS=1
+  if(key==='sorrel')defines.SORREL=1
+  if(key==='grass')defines.GRASS=1
+  if(key==='fallen'||key==='timber')defines.LOG=1
+  const mat=new T.ShaderMaterial({defines,side:T.DoubleSide,
+    uniforms:{...uniforms,albedo:{value:maps[key]},alphaTex:{value:maps[key+'-a']},relief:{value:maps[key+'-n']}},
+    vertexShader:`
+    varying vec3 wp,N;
+    varying vec2 tex;
+    varying vec3 variation;
+    varying float h;
+  const n=4+floor(2.6*rnd()),step=turn/n,lobes=[]
+  const v0=.19*rnd(),sides=5*n
+  const lean=turn*rnd(),knot=.035+.051*rnd()
+  const curve=[0,r*.44+.089,r*1.12+.128,r*2.07+.173]
+  const lower=max(curve[3]+.19,.114*h)
+  for(const u of [0,.115,.26,.42,.565,.69,.8,.91,1])curve.push(mix(lower,h,u))
+  for(let j=0;j<n;j++){
+    const a=phase+step*(j+(rnd()-.5)*.21)
+    float direct=sunAt(wp,face);
+    float top=smooths<truncated omitted_approx_tokens="126" />GROUND'){
+    mat.userData.sunCaster=label==='LEAF'?'CROWN':label==='TIPS'?'NEEDLE':'SOLID'
+    mat.userData.shadowMask=mask||leaves
+  }
+  return mat
+}
+export function sky(scene,uniforms){
+  const mat=new T.ShaderMaterial({uniforms,side:T.BackSide,depthWrite:false,vertexShader:`
+    varying vec3 v;
+    void main(){v=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
+basket.test.js
+game.test.js
+scene.test.js
+trees.test.js
+wildlife.test.js
+head: test/models.test.js: No such file or directory
+14:  return pixelColors.get(hex);
+148:  return surfaces.get(roughness);
+151:// r/edge/rise describe the cap. A profile starts at the top of the stipe and
+236:  return t => path.getPoint(clamp(t), lookup);
+272:    const normals = geometry.getAttribute('normal');
+293:    if (edge.has(key)) return edge.get(key);
+459:    // Terminate inside the stipe even on very wide, shallow or young caps.
+874:  geo.userData.stipe=[firstStipe,lastStipe];
+893:    let source=displayModels.get(key);
+898:        displayModels.get(first).geometry.dispose();displayModels.delete(first);
+107:  const geo=new T.BufferGeometry()
+108:  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+109:  geo.setAttribute('tone',new T.Float32BufferAttribute(color,3))
+110:  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+116:  return new T.ShaderMaterial({side:T.DoubleSide,uniforms:{...uniforms,range:{value:new T.Vector2(near,far)}},
+162:export function thicket(scene,world,shade,uniforms){
+173:      const base=new T.Matrix4().makeRotationY(rnd()*TAU)
+174:      base.scale(new T.Vector3(size,size*(.85+.29*rnd()),size))
+176:      const c=new T.Color(1+warm*.72,1-warm*.21,.98-warm*.25).multiplyScalar(.84+.42*rnd())
+210:    // Keep an irregular corridor at path edges, even in the thicker stands.
+222:    const mesh=new T.InstancedMesh(shoots(kind,floor(rnd()*999999)),mat,plants.length)
+-rw-r--r--@ 1 netglade  staff  1695596 Dec 19 00:00 dist/art/les.bin
+
+[94] tool exec call: await eval(load('run'))(`node --input-type=module <<'JS'
+import {readModels} from './dist/details.js';import fs from 'node:fs';let b=fs.readFileSync('dist/art/les.bin');const m=readModels(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));for(const k of ['oldoak','fallen','timber','stump'])console.log(k,m[k][0].near.boundingBox)
+JS
+cat dist/sunlight.js|tail -33;head -27 test/trees.test.js;sed -n '843,876p' dist/mushrooms.js`)
+
+[95] tool exec result: Script completed
+Wall time 0.2 seconds
+Output:
+
+oldoak Ri {
+  isBox3: true,
+  min: Ks {
+    x: -0.7843959331512451,
+    y: -0.19281011819839478,
+    z: -0.75874263048172
+  },
+  max: Ks {
+    x: 0.6411310434341431,
+    y: 0.3781428933143616,
+    z: 0.8287491202354431
+  }
+}
+fallen Ri {
+  isBox3: true,
+  min: Ks {
+    x: -1.5391005277633667,
+    y: -0.027082093060016632,
+    z: -0.17070038616657257
+  },
+  max: Ks {
+    x: 1.5119144916534424,
+    y: 0.2626980245113373,
+    z: 0.10672463476657867
+  }
+}
+timber Ri {
+  isBox3: true,
+  min: Ks {
+    x: -1.9244168996810913,
+    y: -0.32755279541015625,
+    z: -0.49890759587287903
+  },
+  max: Ks {
+    x: 2.1269466876983643,
+    y: 0.7263616323471069,
+    z: 0.5537870526313782
+  }
+}
+stump Ri {
+  isBox3: true,
+  min: Ks {
+    x: -0.7177937626838684,
+    y: -0.23297762870788574,
+    z: -0.6727476716041565
+  },
+  max: Ks {
+    x: 0.8038125038146973,
+    y: 0.28852471709251404,
+    z: 0.717495858669281
+  }
+}
+            #ifdef NEEDLE
+              if(texture2D(opacityMap,v).r<.51)discard;
+            #endif
+            gl_FragColor=vec4(0.);
+          }`})
+      mats.set(original,mat)
+    }
+    o.material=mat;o.visible=true
+  }
+  renderer.setRenderTarget(target);renderer.clear()
+  renderer.render(scene,eye);renderer.setRenderTarget(null)
+  for(const [o,m,v] of swaps){o.material=m;o.visible=v}
+  for(const [o,v] of skip)o.visible=v
+  for(const mat of mats.values())mat.dispose()
+  return target
+}
+export const contact=`
+uniform mat4 sunMatrix;
+uniform sampler2D sunDepth;
+uniform float sunPixel;
+uniform vec3 sunVector;
+float sunlightAt(vec3 p,vec3 n){
+  vec3 s=(sunMatrix*vec4(p+n*.013,1.)).xyz*.5+.5;
+  float bias=.00016+.00032*(1.-abs(dot(n,sunVector)));
+  vec2 texel=s.xy/sunPixel-.5;
+  vec2 uv0=(floor(texel)+.5)*sunPixel;
+  vec2 f=fract(texel);
+  vec2 h=vec2(sunPixel,0.);
+  float z=s.z-bias;
+  vec4 v=step(vec4(z),vec4(texture2D(sunDepth,uv0).r,texture2D(sunDepth,uv0+h.xy).r,texture2D(sunDepth,uv0+h.yx).r,texture2D(<truncated omitted_approx_tokens="111" />quad(){},wood(){},
+    point(x,y,z,nx,ny,nz,u,v){
+      this.pos.push(x,y,z)
+      vertices.push({x,y,z,nx,ny,nz,u,v})
+    }
+  }
+  const crown={spray(slot,point){shoots.push(point.clone())}}
+  const fir={needles(point){shoots.push(point.clone())}}
+  addTree({type,h,r,x,z,y:elevation(x,z)},wood,crown,fir,random(1781),.59,{shadow(){}})
+  return {vertices,shoots}
+}
+
+test('Průřezy kořenů navazují na patu stromu i na svahu a větve dosahují až k vrcholu',()=>{
+  for(const species of ['briza','dub','buk','smrk','borovice']){
+    for(const [h,r,x,z] of [[6.5,.115,-17.2,36.4],[15.2,.34,38.2,8.43],[19.1,.42,-35.41,-12.81]]){
+      const {vertices,shoots}=tree(species,h,r,x,z)
+      const trunk=vertices.filter(v=>v.u<2&&v.v===0)
+        S.i.push(idx,idx+1+j,idx+1+(j+1)%5);
+      }
+    }
+    for (let k=0;k<131;k++) {
+      const a=TAU*debris(),t=.68+.255*debris();
+      const pt=stalk(t,a);
+      if (pt.y<.56 || pt.y>f.edge*.184) continue;
+      const n=new THREE.Vector3(cos(a),-.25,sin(a)).normalize();
+      const size=(.23+1.26*debris())*min(1,R/52);
+      fleck(pt,n,size,blend(0x291e13,0x765034,debris()),.7+1.23*debris());
+    }
+    if (!mold && !slug) for (let k=0;k<28;k++) {
+      const t=.112+.71*debris(),a=debris()*TAU;
+      const p=cap(t,a);
+      if (leaf && leaf.shade(p.x,p.z)>.02) continue;
+      const n=cap(t,a+.001).sub(p).cross(cap(t+.001,a).sub(p)).normalize();
+      const c=debris()>.54 ? pigment(0xe4c48a) : pigment(0x54351e);
+      fleck(p,n,R*(.0012+debris()*.0041),c,.7+debris()*2);
+    }
+  }
+  if (sprout && !leaf && !mold) {
+    const a=habit*TAU;
+    S.strip(1,12,(w,t)=>{
+      const p=cap(.24+.175*t+.017*sin(4*t),a+.49*t+(w-.5)*.032);
+      p.y+=R*(.008+.017*pow(2*t-1,2));
+      S.vertex(p,blend(0x51331b,0x986039,w));
+    },false);
+  }
+
+  for (let j=1; j<S.p.length; j+=3) S.p[j]*=tall;
+  const geo = S.finish();
+  geo.userData.stipe=[firstStipe,lastStipe];
+  const mat = material(mold ? .93 : rough);
+  geo.addGroup(0,capCount,0);
+
+[96] tool exec call: await eval(load('edit'))('dist/trees.js',s=>s.replace('  }\n}\n\n// Bare lower limbs','  }\n  return rings\n}\n\n// Bare lower limbs').replace('  bole(t,wood,at,bark,rng,shade)','  const rings=bole(t,wood,at,bark,rng,shade)').replace('else broadCrown(t,wood,crown,at,bottom,phase,rng,bark,season)','else broadCrown(t,wood,crown,at,bottom,phase,rng,bark,season)\n  return rings'))
+await eval(load('write'))('dist/brackets.js',`import * as T from './vendor/three.module.min.js'
+import {random,moisture,elevation,radius,area} from './ecology.js'
+import {lighting} from './light.js'
+
+const {cos,sin,PI,floor,min,max}=Math,tau=2*PI
+const V=(x,y,z)=>new T.Vector3(x,y,z)
+// Radial cross sections from the oldest crust over the growing edge and
+// back under the pore surface. Distances are relative to the outward reach.
+const profiles={
+  hoof:[[0,.87,0x443b32],[.23,.81,0x5e5950],[.44,.69,0x696356],[.51,.58,0x524e48],[.55,.56,0x77746b],[.69,.41,0x797970],[.69,.36,0x4c4943],[.77,.33,0x96948b],[.86,.24,0x70695c],[.90,.17,0x89857d],[.96,.14,0xa69b85],[1,.035,0xb7aa92],[.99,-.036,0xc0ad8e],[.94,-.064,0xa69176],[.69,-.088,0x997e63],[.37,-.093,0x90765b],[0,-.078,0x83684f]],
+  belted:[[0,.52,0x30251e],[.24,.49,0x352c28],[.49,.4,0x43332a],[.56,.34,0x312922],[.63,.32,0x572f18],[.72,.26,0x793619],[.79,.215,0x562a14],[.85,.20,0xa5451a],[.92,.133,0xbf6026],[.97,.085,0xd18c45],[1,.026,0xf2dfa8],[.99,-.018,0xf0dda8],[.95,-.041,0xe9d5a5],[.61,-.085,0xd1bb93],[.27,-.071,0xc7ae8b],[0,-.058,0xae9070]],
+  birch:[[0,.33,0x8e704f],[.27,.32,0xa58461],[.64,.27,0xb59871],[.82,.21,0xc7ad86],[.91,.16,0xc6aa86],[.98,.09,0xd2bc97],[1,.017,0xead8b8],[.988,-.055,0xf5ebd4],[.943,-.089,0xe6d7b9],[.76,-.11,0xe9dec7],[.49,-.13,0xddd2b9],[0,-.095,0xb39d7c]],
+  turkey:[[0,.087,0x44372c],[.28,.071,0x614831],[.39,.06,0x4b4339],[.44,.05,0xac875b],[.50,.057,0x5b4835],[.65,.025,0x594630],[.68,.03,0x968771],[.79,.022,0x514c44],[.87,.024,0x6a695d],[.94,.014,0xa48663],[.966,.018,0xd6c4a4],[1,.016,0xe3d5b6<truncated omitted_approx_tokens="1075" />.076}[type]
+      if(rnd()>odds*(.51+moisture(x,z)))return
+      const kind=type==='briza'&&rnd()<.7?'birch':type==='smrk'||type==='borovice'?'belted':'hoof'
+      const a=rnd()*tau,count=1+floor(3.55*rnd()**1.59)
+      let y=t.y+.45+2.42*rnd()**1.46,dir=a
+      for(let j=0;j<count;j++){
+        const size=min(r*.65,.084+.151*rnd())*(j?.59+.49*rnd():1)
+        const p=barkPoint(t,rings,y,dir)
+        shelf(kind,type,p,dir,size,rnd)
+        dir+=.94*(rnd()-.5);y+=.06+size*(.84+.99*rnd())
+      }
+    },
+    onWood(hosts){
+      const probe=new T.MeshBasicMaterial({side:T.DoubleSide}),ray=new T.Raycaster()
+      for(const {key,x,z,geometry,mat,s} of hosts){
+        const rnd=random(seed^Math.round(x*7883+z*44289))
+        const type=key==='oldoak'?'dub':area(x,z)
+        const log=key==='timber'||key==='fallen'
+        if(rnd()>(log?.47:.28)*(.55+moisture(x,z)))continue
+        const kind=['dub','buk','briza'].includes(type)?'turkey':'belted'
+        const m=new T.Mesh(geometry,probe);m.matrixWorld.copy(mat)
+        const dir=log?(rnd()<.5?1:-1)*PI/2:rnd()*tau
+        const offset=log?(rnd()-.5)*1.54:0,levels=kind==='turkey'?4+floor(9*rnd()):1+floor(2.7*rnd())
+        for(let i=0;i<levels;i++){
+          const a=dir+(log?.12:.49)*(rnd()-.5)
+          const b=log?offset+.069*(i%4-1.5):0
+          const y=(key==='timber'?.31:key==='fallen'?.135:key==='stump'?.115:.17)+.041*(floor(i/4)-.5)+.058*(rnd()-.5)
+          const from=V(b+cos(a)*1.4,y,sin(a)*1.4).applyMatrix4(mat)
+          const inward=V(-cos(a),0,-sin(a)).transformDirection(mat)
+          ray.set(from,inward);ray.far=1.48*s
+          const hit=ray.intersectObject(m,false)[0]
+          if(!hit)continue
+          const dirWorld=Math.atan2(-inward.z,-inward.x)
+          shelf(kind,key,hit.point,dirWorld+(rnd()-.5)*.48,(kind==='turkey'?.042+.058*rnd():.058+.071*rnd())*min(1,s*1.3),rnd)
+        }
+      }
+      probe.dispose()
+    },
+    mesh:(scene,uniforms)=>finish(batch,scene,uniforms)
+  }
+}`)
+
+[97] tool exec result: Script completed
+Wall time 0.3 seconds
+Output:
+
+[98] tool exec call: await eval(load('edit'))('dist/forest.js',s=>"import {brackets} from './brackets.js'\n"+s.replace('  const stands=new Map()','  const stands=new Map(),fungi=brackets(world.seed)').replace('      addTree(t,wood','      const rings=addTree(t,wood').replace('uniforms.autumn.value,shade)\n    }\n    flush()',`uniforms.autumn.value,shade)
+      fungi.onTree(t,rings)
+    }
+    flush()`).replace('  understory(world,group,shade,rnd)','  fungi.onWood(objects.hosts)\n  fungi.mesh(scene,uniforms)\n  understory(world,group,shade,rnd)'))
+await eval(load('run'))(`node --check dist/brackets.js; grep -nE 'hosts|near|move\\(' dist/details.js|tail -11;grep -n 'groves\\|fungi' dist/forest.js;cat test/scene.test.js |head -61`,{max_output_tokens:1000})
+
+[99] tool exec result: Script completed
+Wall time 0.3 seconds
+Output:
+
+267:      if(nearFind(x,z,.28))i=7
+277:      if(pathDist(X,Z)<.39||nearFind(X,Z,.25))continue
+310:    instantiate(src.near,0,range)
+314:  // No nearest-three replacement: even a group of four keeps its moss.
+320:      const o=new T.InstancedMesh(models.sprigs[i].near,mats.sprigs,n+150)
+362:    for(const o of beds.get(f)){scene.remove(o);o.dispose()}
+366:    const nearest=world.finds.filter(f=>f===picked||distance(p,f)<3.94)
+367:    for(const f of beds.keys())if(!nearest.includes(f))dropBed(f)
+368:    for(const f of nearest)if(!beds.has(f))beds.set(f,bed(f))
+372:    obstacles,hosts,closeTo,
+373:    move(p,all=false){
+40:// trunks, tapered roots and branches. Separate chunks let WebGL cull distant groves.
+253:  const groves=terrain(scene,mats.ground)
+265:        if(mesh)groves.push(mesh)
+270:  const stands=new Map(),fungi=brackets(world.seed)
+280:      fungi.onTree(t,rings)
+285:  fungi.onWood(objects.hosts)
+286:  fungi.mesh(scene,uniforms)
+295:  for(const m of groves)m.geometry.computeBoundingBox()
+350:      for(const m of groves)m.visible=m.geometry.boundingBox.distanceToPoint(camera.position)<68
+import {readHands} from '../dist/glove.js'
+import {shoots,thicket} from '../dist/thicket.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {Scene} from '../dist/vendor/three.module.min.js'
+import {readModels,landscape} from '../dist/details.js'
+import {generate,collectible,distance,sign,start} from '../dist/ecology.js'
+import {obstacles,walkPath,clearLine} from '../dist/walk.js'
+
+const data=readFileSync(new URL('../dist/art/les.bin',import.meta.url))
+const models=readModels(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+
+test('Skeny jsou čitelné a vzdálené modely mají méně trojúhelníků',()=>{
+  const counts={fern:4,sprigs:12,grass:11,block:6,sorrel:11,twig:3,stump:1,oldoak:1,fallen:1,timber:1}
+  for(const [name,count] of Object.entries(counts)){
+    assert.equal(models[name].length,count,name)
+    for(const {near,far} of models[name]){
+      // UV seams on the tiny twigs prevent useful simplification. They
+      // disappear at 9.5 metres instead of storing a duplicate mesh.
+      if(name==='twig')assert.equal(far,null)
+      if(['block','stump','oldoak','fallen','timber'].includes(name))assert(far.index.count<near.index.count)
+      for(const g of [near,far].filter(Boolean)){
+        const p=g.attributes.position
+        assert.equal(g.index.count%3,0)
+        assert(g.index.array.every(i=>i<p.count))
+        assert(p.data.array.every(Number.isFinite))
+        assert(g.boundingSphere.radius>0&&g.boundingSphere.radius<5)
+      }
+    }
+  }
+})
+
+test('Navigace k houbám a zpět se vyhne pařezům a ležícím kmenům',()=>{
+  for(let m=6;m<=11;m++){
+    const world=generate(13459*m,m),scene=new Scene()
+    const detail=landscape(scene,world,{shadow(){}},{},{models,maps:{}})
+    assert(detail.obstacles.length>3)
+    const obs=[...obstacles(world),...detail.obstacles]
+    detail.move(start,true);detail.move(start)
+    detail.closeTo(start,world.finds[0])
+    assert(scene.children.every(o=>o.count<=o.instanceMatrix.count))
+    let p=start
+    for(const target of [...world.finds.filter(collectible).filter((_,j)=>j%8===0).slice(0,6),sign]){
+      const route=walkPath(p,target,obs,1.98)
+      assert.ok(route,m+' / '+target.index)
+      for(const q of route){
+        assert(clearLine(p,q,obs,.219))
+        p=q
+      }
+      assert(distance(p,target)<=2.01)
+      detail.move(p)
+    }
+    detail.dispose()
+  }
+})
+
+test('Rukavice mají souvislý povrch a všechny polohy prstů zachovají počet vrcholů',()=>{
+  const data=readFileSync(new URL('../dist/art/hands.bin',import.meta.url))
+  const hands=readHands(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+  for(const [i,g] of hands.entries()){
+
+[100] tool exec call: store('bracketQA',`node --input-type=module <<'JS'
+import {generate,random,elevation} from './dist/ecology.js'
+import {addTree} from './dist/trees.js'
+import {brackets} from './dist/brackets.js'
+import {readModels,landscape} from './dist/details.js'
+import {Scene} from './dist/vendor/three.module.min.js'
+import {readFileSync,writeFileSync} from 'node:fs'
+const world=generate(661,9),fungi=brackets(world.seed),b={pos:[],quad(){},point(){},wood(){},spray(){},needles(){},shadow(){}}
+for(const t of world.trees)fungi.onTree(t,addTree(t,b,b,b,random(world.seed^Math.imul(t.index+1,74287)),.333,b))
+const data=readFileSync('dist/art/les.bin');const models=readModels(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength))
+const scene=new Scene(),logs=landscape(scene,world,b,{},{models,maps:{}})
+console.log('on trees',fungi.sites.length);fungi.onWood(logs.hosts);console.log('total',fungi.sites.length)
+const mesh=fungi.mesh(scene,{});console.log(mesh.geometry.attributes.position.count,mesh.geometry.attributes.normal.getY(0))
+const list=fungi.sites.map(({host,kind,p,a,r},i,arr)=>{
+const d=.96,x=p.x+d*Math.cos(a)-.11*Math.sin(a),z=p.z+d*Math.sin(a)+.11*Math.cos(a)
+const b=Math.atan2(p.y-elevation(x,z)-1.32,d)
+return {i,kind,host,x,z,a:a-Math.PI/2,b,r,n:arr.filter(e=>e.p.distanceTo(p)<.77).length,zoom:1.55,px:p.x,pz:p.z,py:p.y}
+})
+writeFileSync('/private/tmp/choroše.json',JSON.stringify(list))
+console.table(list.filter(e=>e.r>.12&&e.n>=2&&Math.abs(e.b)<.63).map(({i,kind,host,r,n,b})=>({i,kind,host,r,n,b})).slice(0,9))
+JS`)
+await eval(load('run'))(load('bracketQA'),{max_output_tokens:500})
+
+[101] tool exec result: Script completed
+Wall time 1.4 seconds
+Output:
+
+on trees 105
+total 692
+297648 0.998896062374115
+┌─────────┬────┬──────────┬────────────┬─────────────────────┬───┬──────────────────────┐
+│ (index) │ i  │ kind     │ host       │ r                   │ n │ b                    │
+├─────────┼────┼──────────┼────────────┼─────────────────────┼───┼──────────────────────┤
+│ 0       │ 3  │ 'belted' │ 'borovice' │ 0.13415598824823974 │ 2 │ 0.0841497451770779   │
+│ 1       │ 14 │ 'hoof'   │ 'buk'      │ 0.1709548113394994  │ 2 │ -0.6203533984194513  │
+│ 2       │ 17 │ 'hoof'   │ 'dub'      │ 0.13919563475106375 │ 3 │ -0.5587878026138023  │
+│ 3       │ 21 │ 'hoof'   │ 'dub'      │ 0.12565807935105025 │ 2 │ -0.141220036273882   │
+│ 4       │ 23 │ 'belted' │ 'smrk'     │ 0.15435963582771364 │ 4 │ -0.31978561336545824 │
+│ 5       │ 24 │ 'belted' │ 'smrk'     │ 0.15260096365108522 │ 4 │ -0.16812946287145858 │
+│ 6       │ 25 │ 'belted' │ 'smrk'     │ 0.15089089632331615 │ 4 │ 0.18728745197524     │
+│ 7       │ 30 │ 'hoof'   │ 'dub'      │ 0.14935035808081737 │ 2 │ -0.3124859088088212  │
+│ 8       │ 33 │ 'hoof'   │ 'buk'      │ 0.210099167324428   │ 3 │ -0.5400793253922271  │
+└─────────┴────┴──────────┴────────────┴─────────────────────┴───┴──────────────────────┘
