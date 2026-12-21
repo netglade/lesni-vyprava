@@ -18,6 +18,11 @@
 - GitHub Actions po pushi na `main` otestuje výsledný commit a zveřejní jediné vydání se společným přehledem novinek a odkazem na hru online. Při vydávání offline HTML nevytvářej, neověřuj ani nepřikládej. Nevytvářej druhý commit pro číslo verze ani tag. Po pushi zkontroluj výsledek workflow, popis vydání a že k němu není přiložené HTML.
 - Číslo verze v hlavním menu i v pauze otevírá přehled všech vydání na `https://github.com/netglade/lesni-vyprava/releases`.
 
+## Plynulost hry
+
+- Při implementaci hlídej, aby hra neblokovala hlavní vlákno při vykreslování ani při ovládání. U operací, které mohou zdržet snímek, dej přednost asynchronnímu zpracování. Například při čtení z GPU nech hru pokračovat, dokud není výsledek připravený. Pokud se blokování nedá vyhnout, před implementací vysvětli uživateli důvod a očekávaný dopad a vyžádej si jeho výslovný souhlas.
+- Náročné výpočty a přípravu modelů, textur a shaderů proveď předem, pokud tím výrazně neprodloužíš načítání. U nových materiálů ověř, že se při prvním zobrazení během hry už nemusí kompilovat shader. Pokud by příprava při načítání trvala příliš dlouho, upřednostni průběžnou přípravu na pozadí s předstihem. Než cokoli náročného ponecháš až na okamžik prvního použití, vysvětli uživateli důvod a dopad na plynulost a vyžádej si jeho výslovný souhlas.
+
 ## Zvuky hry
 
 - Používej jen přirozené zvuky prostředí a dění ve hře. Hlasitost, směr a načasování přizpůsob tomu, co hráč vidí a odkud zvuk přichází.

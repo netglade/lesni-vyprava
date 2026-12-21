@@ -1,5 +1,9 @@
 # Novinky v Lesní výpravě
 
+## v1.0.119
+
+- Doplnili jsme interní pravidla pro plynulé vykreslování a ovládání hry.
+
 ## v1.0.118
 
 - Listnáče i jehličnany mají po čtyřech zvucích. Záleží na velikosti stromku a na tom, jak blízko projdeš kolem kmínku.
