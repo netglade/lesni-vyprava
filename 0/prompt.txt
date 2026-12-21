@@ -1,0 +1,77 @@
+[305] tool exec call: await eval(load('run'))(`cat dist/branches.js | head -228; sed -n '134,232p' dist/light.js; sed -n '26,58p;264,291p' dist/forest.js; grep -nE 'knot|barkN|oakN|uniforms.oak|maps.oak|maps.knot' dist/*.js | cut -c1-126 `,{max_output_tokens:4470})
+
+[306] tool exec result: Script completed
+Wall time 0.1 seconds
+Output:
+
+Warning: truncated output (original token count: 5039)
+Total output lines: 400
+
+import {Vector3} from './vendor/three.module.min.js'
+import {random,pathDist,elevation} from './ecology.js'
+
+const {PI,sin,cos,min,max,abs,floor,hypot,sqrt,atan2}=Math,turn=PI*2
+const vec=(x,y,z)=>new Vector3(x,y,z)
+const tip=(p,a,r,h)=>vec(p.x+cos(a)*r,p.y+h,p.z+sin(a)*r)
+const lerp=(p,q,t)=>p.clone().lerp(q,t)
+const side=rnd=>rnd()<.5?1:-1
+const clamp=(x,a,b)=>min(b,max(a,x))
+const stemRadius=(t,u)=>t.r*(.021+.979*(1-clamp(u,0,1))**(t.type==='dub'?.68:.80))
+
+// Under the bark, a branch starts inside the annual rings of the trunk.
+// Wrap the broad end round the trunk, then narrow to a raised, asymmetric
+// collar. The lip is longer below a loaded branch than above it.
+function collar(s,socket,w,sides,u0,span,v){
+  const {wood,bark,t,at}=s,{p,a,phase}=socket
+  const dx=cos(a),dz=sin(a),z=(p.y-t.y)/t.h
+  const R=stemRadius(t,z),start=wood.pos.length/3,normal=vec()
+  for(let i=0;i<2;i++){
+    const scale=i?1.32:1.93
+    for(let j=0;j<=sides;j++){
+      const theta=turn*j/sides,x=sin(theta),down=cos(theta)
+      const lobe=1+.09*sin(phase+theta*3)+.069*cos(phase-theta*2)
+      const u=x*min(R*.78,w*scale*lobe)
+      const extend=1+max(0,down)*(i?.46:.85)
+      const height=w*scale*(-down*extend+.115*x*sin(phase))*lobe
+      const h=clamp(z+height/t.h,0,1)
+      const axis=at(h),r=stemRadius(t,h)
+      const wall=sqrt(max(.068*R*R,r*r-u*u))
+      const xz=i?wall+w*(.51+.16*down+.097*cos(phase+theta))+.019*R:wall*.824
+      const ratio=u/r,forward=i?.53:1,lateral=i?x*.87:ratio
+      normal.set(forward*dx-lateral*dz,i?-down*.84:-down*.15,forward*dz+lateral*dx).normalize()
+      wood.point(axis.x+dx*xz-dz*u,axis.y,axis.z+dz*xz+dx*u,
+        normal.x,normal.y,normal.z,u0+span*j/sides,v-(i?.72:2.08)*w,bark)
+      if(i&&j){const k=start+sides+1+j;wood.quad(k-sides-2,k-1,k,k-sides-1)}
+    }
+  }
+}
+
+// A different material belongs <truncated omitted_approx_tokens="3509" />'GROUND',uniforms)}
+  sky(scene,uniforms)
+  const groves=terrain(scene,mats.ground,world.trees)
+  const chunks={}
+  function group(x,z){
+    const key=Math.floor(x/16)+':'+Math.floor(z/16)
+    return chunks[key]??={wood:new Batch(true),fir:new Batch(),pine:new Batch(),crown:new Batch()}
+  }
+  // Convert one stand at a time. This bounds the temporary JS arrays, and
+  // culling is always per whole stand, never a trunk separate from its crown.
+  function flush(){
+    for(const [k,chunk] of Object.entries(chunks)){
+      for(const [name,b] of Object.entries(chunk)){
+        const mesh=b.mesh(mats[name],scene)
+        if(mesh)groves.push(mesh)
+      }
+      delete chunks[k]
+dist/branches.js:167:// A healed knot, a snapped-off branch and an entire dead whorl share the
+dist/details.js:8:const names=['block','oldoak','stump','fallen','timber','twig',...living,'needles','trail','litter','oak','k
+dist/details.js:10:const normalMaps=['fern','block','oldoak','stump','fallen','timber','needles','trail','oak','knot']
+dist/forest.js:261:  const [[leaves,moss,surface,bark,barkN,ground,groundN,gloves,glovesN],library,hands]=await Promise.all([t
+dist/forest.js:268:  const uniforms={bark:{value:bark},barkN:{value:barkN},ground:{value:ground},groundN:{value:groundN},shade
+dist/forest.js:269:  for(const name of ['trail','trail-n','needles','needles-n','oak','oak-n','knot','knot-n','litter'])unifor
+dist/light.js:92:uniform sampler2D moss,surface,leaves,ground,groundN,bark,barkN,trail,trailN,needles,needlesN,oak,oakN,knot,k
+dist/light.js:169:    vec3 knotBark=texture2D(knot,raw*vec2(2.,.84)).rgb;
+dist/light.js:174:    float stone=dot(knotBark,channels);
+dist/light.js:175:    vec3 smoothBark=mix(knotBark,stone*vec3(1.06,1.02,.944),.85)*1.09+vec3(.074,.073,.065);
+dist/light.js:191:    vec2 relief=mix(texture2D(barkN,raw).xy,texture2D(knotN,raw*vec2(2.,.84)).xy,beech);
+dist/light.js:192:    relief=mix(relief,texture2D(oakN,raw*vec2(2.,1.16)).xy,max(broad,birch))*2.-1.;
