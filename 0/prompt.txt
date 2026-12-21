@@ -1,0 +1,69 @@
+[371] tool exec call: await eval(load('run'))(`grep -nE 'crown|group\\(' dist/forest.js; grep -nE 'LEAF|CROWN|leaves|spray|vetve|crown' dist/{features,thicket,horizon}.js; cat scripts/uvod/les.mjs|sed -n '29,72p'; sed -n '102,128p;145,203p' dist/lens.js; ls -l /private/tmp/les-v8-reference/materials/TT704*`,{max_output_tokens:1550})
+
+[372] tool exec result: Script completed
+Wall time 0.1 seconds
+Output:
+
+Warning: truncated output (original token count: 2118)
+Total output lines: 146
+
+220:      sapling(group(x,z),x,z,h,rnd()*TAU,rnd,shade)
+279:  const mats={wood:shader('WOOD',uniforms),fir:shader('TIPS',uniforms,maps.firtips,maps['firtips-a']),pine:shader('TIPS',uniforms,maps.pinetips,maps['pinetips-a']),crown:shader('LEAF',uniforms,leaves),ground:shader('GROUND',uniforms)}
+283:  function group(x,z){
+285:    return chunks[key]??={wood:new Batch(true),fir:new Batch(),pine:new Batch(),crown:new Batch()}
+288:  // culling is always per whole stand, never a trunk separate from its crown.
+308:      const {wood,crown,fir,pine}=group(t.x,t.z)
+309:      const rings=addTree(t,wood,crown,fir,random(world.seed^Math.imul(t.index+1,74287)),uniforms.autumn.value,shade,pine,site)
+dist/features.js:6:// Fallen leaves lie along the local slope. They curl slightly around the midrib.
+dist/features.js:43:  // contain a whole autumn's worth of curled leaves.
+dist/horizon.js:26:  const {wood,crown}=chunk
+dist/horizon.js:78:    const sprays=close?(spruce?4:5):remote||young?3:4
+dist/horizon.js:79:    for(let j=0;j<sprays;j++){
+dist/horizon.js:80:      const side=j%2?1:-1,t=j/(sprays-1)
+dist/horizon.js:86:      if(remote||young)distantSpray(crown,slot,p,az,l,dy,w,roll,color)
+dist/horizon.js:87:      else crown.spray(slot,p,az,l,dy,w,l*(spruce?-.07:.142),roll,color,side*.44)
+dist/horizon.js:90:  // Slim terminal sprays break the silhouette above the final fork.
+dist/horizon.js:94:    distantSpray(crown,slot,at(.933+j*.025),a,length,h*.049,length*.64,a,
+          .replace('2350000/(width*hh)','8294400/(width*hh)')
+          .replace('const selector=sight', 'window.shot={T,renderer,camera,groves,mats,spores};const selector=sight')
+          .replace('quad.add(mesh)','window.depthMap=()=>{mesh.material=create(common+"void main(){float d=linearDepth(v);gl_FragColor=vec4(vec3(min(1.,d/40.)),1.);}");renderer.setRenderTarget(null);ren<truncated omitted_approx_tokens="589" />(scene,eye,{focus,amount}){
+      renderer.getDrawingBufferSize(size)
+      const still=focus<0
+      if(still){
+        const p=eye.position,r=eye.rotation
+        const current=[p.x,p.y.toFixed(5),p.z,r.x,r.y,eye.fov,size.x,size.y].join(',')
+        if(current!==last){last=current;samples=0}
+        if(samples===offsets.length){show();return}
+        album.setSize(size.x,size.y)
+        const [u,v]=offsets[samples]
+        eye.projectionMatrix.elements[8]+=u/(8*size.x)
+        eye.projectionMatrix.elements[9]+=v/(8*size.y)
+      }else if(last){last='';samples=0;album.setSize(1,1)}
+      target.setSize(size.x,size.y)
+      atmosphere.setSize(Math.ceil(size.x*.5),Math.ceil(size.y*.5))
+      uniforms.pixel.value.set(1/size.x,1/size.y)
+      uniforms.focus.value=focus
+      uniforms.aperture.value=Math.min(13,size.y*.013)*amount
+      renderer.setRenderTarget(target);renderer.render(scene,eye)
+      uniforms.world.value=eye.matrixWorld
+      uniforms.fov.value.set(1/eye.projectionMatrix.elements[0],1/eye.projectionMatrix.elements[5])
+      mesh.material=fog;renderer.setRenderTarget(atmosphere);renderer.render(quad,camera)
+      mesh.material=final
+      uniforms.weight.value=still?1/(samples+1):1
+      final.transparent=still
+      if(still){
+        eye.updateProjectionMatrix()
+        renderer.setRenderTarget(album)
+        const prev=renderer.autoClear
+        renderer.autoClear=samples===0
+        renderer.render(quad,camera);renderer.autoClear=prev
+        samples++;show()
+      }else{
+        renderer.setRenderTarget(null);renderer.render(quad,camera)
+      }
+    },
+    dispose(){check.dispose();pixel.dispose();album.dispose();copy.dispose();target.dispose();atmosphere.dispose();fog.dispose();final.dispose();plane.dispose()}
+  }
+}
+-rw-r--r--@ 1 netglade  wheel  2650824 Dec 19 17:15 /private/tmp/les-v8-reference/materials/TT7040428-01.PNG
+-rw-r--r--@ 1 netglade  wheel  1101295 Dec 19 17:15 /private/tmp/les-v8-reference/materials/TT7040437.PNG
