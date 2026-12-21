@@ -1,0 +1,101 @@
+[185] tool exec call: await eval(load("tmpcmd"))(`cat > pack.cjs <<'JS'
+const fs=require('fs'),path=require('path'),cp=require('child_process')
+const work='${load('wt')}/houbarska-vyprava',root=work+'/dist/'
+const src=fs.readFileSync(work+'/scripts/offline.mjs','utf8')
+let s=src.replace("import {gameVersion} from './version.mjs'","const gameVersion=()=>''").replace("const root=fileURLToPath(new URL('../dist/',import.meta.url))","const root="+JSON.stringify(root))
+const orig=cp.execFileSync('git',['show','HEAD:houbarska-vyprava/dist/light.js'],{cwd:work,encoding:'utf8'})
+const old=orig.slice(orig.indexOf('    vec2 wind=breeze(wp,time);'),orig.indexOf('  #endif\\n  gl_Position=projectionMatrix*viewMatrix'))
+let shader=fs.readFileSync(root+'light.js','utf8').replace('uniform float windStrength,windLag;','uniform float windStrength,windLag,comparison;')
+shader=shader.replace('  vec2 tips=v-vec2(1.,.43)*(.018*wind.x*wind.y+.153*drift);','  vec2 tips=comparison<.5?v-vec2(.067,.029)*wind.x*wind.y:v-vec2(1.,.43)*(.018*wind.x*wind.y+.153*drift);')
+shader=shader.replace('  if(light.windLag)','  if(light.comparison)shader.uniforms.comparison=light.comparison\\n  if(light.windLag)')
+shader=shader.replace('    vec3 rest=wp;', '    vec3 rest=wp;\\n    if(comparison>.5){').replace('  gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);','  #if defined(LEAF) || defined(TIPS) || defined(WOOD)\\n    }else{\\n    #if defined(LEAF) || defined(TIPS)\\n'+old+'    #endif\\n    }\\n  #endif\\n  gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);')
+let forest=fs.readFileSync(root+'forest.js','utf8').replace('  uniforms.windLag={value:0}', '  uniforms.windLag={value:0}\\n  uniforms.comparison={value:1}').replace('      uniforms.windLag.value=windAt(time-.58)','      uniforms.windLag.value=windAt(time-.58)\\n      uniforms.comparison.value=player.proposal').replace('const field=w<h?74:67','const field=player.fov')
+const files={'app.js':fs.readFileSync('demo.js','utf8'),'game.css':fs.readFileSync('style.css','utf8').replace('POSTER','data:image/jpeg;base64,'+fs.readFileSync('can.jpg','base64')),'index.html':fs.readFileSync('page.html','utf8'),'light.js':shader,'forest.js':forest}
+s=s.replace("const read=(key,encoding='utf8')=>readFileSync(join(root,key),encoding)","const overrides="+JSON.stringify(files)+"\\nconst read=(key,encoding='utf8')=>overrides[key]??readFileSync(join(root,key),encoding)")
+s=s.replace('(!atlas||!/', '(!/').replace('document.getElementById("notice").hidden=false;', 'document.getElementById("notice").hidden=false;')
+fs.writeFileSync('make.mjs',s)
+cp.execFileSync('node',['make.mjs','Lesni-vyprava-vitr-navrh.html'],{stdio:'inherit'})
+JS
+node pack.cjs; ls -lh *html; grep -n 'export\\|import' ${load("wt")}/houbarska-vyprava/dist/forest.js | head -3`)
+
+[186] tool exec result: Script completed
+Wall time 1.1 seconds
+Output:
+
+/private/tmp/les-vitr-preview.WwQS0o/Lesni-vyprava-vitr-navrh.html 44 modulů, 59 materiálů, 62.9 MiB
+-rw-r--r--@ 1 netglade  wheel    63M Dec 19 23:08 Lesni-vyprava-vitr-navrh.html
+-rw-r--r--@ 1 netglade  wheel   1.3K Dec 19 23:08 page.html
+1:import {textures} from './forest-assets.js'
+2:export {textures}
+3:import {windAt} from './wind.js'
+
+[187] tool exec call: await eval(load('tmpcmd'))(`cat > test.cjs <<'JS'
+const {chromium}=require('/Users/netglade/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'),fs=require('fs')
+;(async()=>{
+ const b=await chromium.launch({channel:'chrome',headless:true})
+ try{
+ const p=await b.newPage({viewport:{width:1100,height:742}}), errors=[]
+ p.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.log(m.text().slice(-2300))}});p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
+ await p.addInitScript(()=>{window.ctxs=[];window.AudioContext=class extends window.AudioContext{constructor(...a){super(...a);window.ctxs.push(this)}}})
+ await p.goto('file://'+__dirname+'/frame.html',{waitUntil:'domcontentloaded'})
+ const f=p.frameLocator('iframe'),loc=q=>f.locator(q),click=q=>loc(q).click({timeout:18000})
+ await loc('#notice[hidden]').waitFor({state:'attached',timeout:85000})
+ const ctx=()=>loc('body').evaluate(()=>window.ctxs.map(c=>c.state))
+ console.log('ready',await ctx())
+ await click('#peak');await p.waitForTimeout(500)
+ await p.screenshot({path:'test.jpg'})
+ console.log('peak',await loc('#gust').textContent(),await loc('#label').textContent(),await loc('#time').inputValue())
+ await click('#before');await p.waitForTimeout(400)
+ await p.screenshot({path:'old.jpg'})
+ console.log('base',await loc('#gust').textContent(),await loc('#label').textContent(),await loc('#time').inputValue())
+ await click('#after')
+ await click('#play')
+ await click('#sound');await p.waitForTimeout(350)
+ console.log('sound',await ctx(),await loc('#sound').textContent(),await loc('#time').inputValue())
+ await click('#sound');await p.waitForTimeout(350)
+ console.log('off',await loc('#sound').textContent())
+ await click('#peak')
+ for(let n=2;n<=5;n++){
+ await click('#places button:nth-child('+n+')');await p.waitForTimeout(300)
+ await p.screenshot({path:'scene'+n+'.jpg'})}
+ console.log('all cams',errors.length)
+ }finally{await b.close()}
+})()
+JS
+echo '<html><body style="margin:0"><iframe style="width:100%;height:100%;border:0" src="Lesni-vyprava-vitr-navrh.html"></iframe></body></html>' > frame.html`)
+store('test',`async()=>await eval(load('tmpcmd'))('node test.cjs > test.log 2>&1; tail -35 test.log',{sandbox_permissions:'require_escalated',justification:'Mohu v bezhlavém Chromu ověřit samostatné místní srovnání pohybu stromů včetně přepínače a zvuku?',yield_time_ms:1})`)
+await eval(load('test'))()
+
+>>> TRANSCRIPT DELTA END
+
+Reviewed Codex session id: 01a29056-aac3-79a2-bb98-ca2b84008a22
+
+>>> PARENT TURN PERMISSION CONTEXT START
+
+The active permission profile for environment "local" has no explicit denied-read paths/globs.
+
+>>> PARENT TURN PERMISSION CONTEXT END
+
+The Codex agent has requested the following next action:
+
+>>> APPROVAL REQUEST START
+
+Assess the exact planned action below. Use read-only tool checks when local state matters.
+
+Planned action JSON:
+
+{
+  "command": [
+    "/bin/zsh",
+    "-lc",
+    "node test.cjs > test.log 2>&1; tail -35 test.log"
+  ],
+  "cwd": "/private/tmp/les-vitr-preview.WwQS0o",
+  "environment_id": "local",
+  "justification": "Mohu v bezhlavém Chromu ověřit samostatné místní srovnání pohybu stromů včetně přepínače a zvuku?",
+  "sandbox_permissions": "require_escalated",
+  "tool": "exec_command",
+  "tty": false
+}
+
+>>> APPROVAL REQUEST END
