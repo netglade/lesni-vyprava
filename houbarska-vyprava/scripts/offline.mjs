@@ -11,7 +11,7 @@ const uri=key=>'data:'+mime[extname(key)]+';base64,'+read(key,'base64')
 const emblem=uri('emblem.svg')
 const atlas=process.argv.includes('--modely')
 const entry=atlas?'modely.js':'app.js',style=atlas?'modely.css':'game.css'
-const files=readdirSync(join(root,'art')).filter(f=>!f.startsWith('.')&&
+const files=readdirSync(join(root,'art')).filter(f=>!f.startsWith('.')&&!f.endsWith('.gz')&&
   (!atlas||!/\.mp3$|(?:^|-)hloubka\.webp$|(?:^|-)koruny\.bin$|(?:^|-)pruchod\.jpg$|^(pesina|hrib|brizy|paseka)\.jpg$/.test(f)))
 const images=Object.fromEntries(files.map(f=>['./art/'+f,[mime[extname(f)],read('art/'+f,'base64')]]))
 const modules=new Map()
@@ -57,7 +57,8 @@ async function launch(assets,sources){
   await import(modules[sources.at(-1)[0]])
 }
 const script='('+launch.toString()+')('+JSON.stringify(images)+','+JSON.stringify([...modules])+').catch(e=>{console.error(e);document.getElementById("notice").hidden=false;document.getElementById("notice").textContent="Hru nelze načíst. Otevři soubor v běžném prohlížeči s podporou WebGL 2."})'
-const html=read(atlas?'modely.html':'index.html').replace(/^.*<link rel="preload".*\n/gm,'')
+const html=read(atlas?'modely.html':'index.html').replace(/^.*<link rel="(?:module)?preload".*\n/gm,'')
+  .replace('<script type="module" src="./startup.js"></script>','')
   .replace('<script defer src="./version.js"></script>','')
   .replace(/(<a class="gameVersion" [^>]+>)[^<]*/,(_,link)=>link+gameVersion())
   .replace(/href="\.\/([^"]+\.(?:png|svg))"/g,(_,key)=>'href="'+uri(key)+'"')

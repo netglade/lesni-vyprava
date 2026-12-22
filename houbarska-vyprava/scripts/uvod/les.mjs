@@ -2,6 +2,7 @@
 // the moving crowns. Run from the project directory with Playwright and Chrome.
 // Pass a frozen dist directory and a destination to regenerate independently.
 import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs'
+import {gzipSync} from 'node:zlib'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {scenes,titleAsset} from '../../dist/title-scenes.js'
@@ -125,7 +126,9 @@ try {
       execFileSync('cwebp',['-quiet','-lossless',join(tmp,'depth.png'),'-o',join(tmp,'depth.webp')])
       // Do not mix a new poster with a stale backdrop if capture failed.
       save('poster',poster)
-      writeFileSync(output('koruny.bin'),Buffer.concat([meta,...parts]))
+      const crowns=Buffer.concat([meta,...parts])
+      writeFileSync(output('koruny.bin'),crowns)
+      writeFileSync(output('koruny.bin.gz'),gzipSync(crowns,{level:9}))
       save('pruchod.jpg',background)
       writeFileSync(output('hloubka.webp'),readFileSync(join(tmp,'depth.webp')))
     }finally{rmSync(tmp,{recursive:true,force:true})}

@@ -1,5 +1,10 @@
 # Novinky v Lesní výpravě
 
+## v1.0.122
+
+- Les v hlavní nabídce se rozhýbe mnohem dřív. Na počítači se potom doostří do 4K.
+- Při pomalém připojení se aktuální záběr dál hýbe, dokud není připravený další.
+
 ## v1.0.121
 
 - Chybu můžeš nahlásit z hlavní nabídky i z pauzy a přiložit snímek hry.

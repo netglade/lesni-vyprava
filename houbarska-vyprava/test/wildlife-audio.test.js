@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readdirSync} from 'node:fs'
 import {FileLoader,Scene} from '../dist/vendor/three.module.min.js'
 import {elevation,generate,start} from '../dist/ecology.js'
-import {forestAmbience,harvestVoice,quietForest,setWind,sound,swarmVoice,wildlifeVoice} from '../dist/audio.js'
+import {forestAmbience,preloadForestAudio,harvestVoice,quietForest,setWind,sound,swarmVoice,wildlifeVoice} from '../dist/audio.js'
 import {gustAt} from '../dist/wind.js'
 import {footsteps,footing,saplingBrush} from '../dist/footsteps.js'
 import {coniferRadius} from '../dist/regrowth.js'
@@ -41,6 +41,8 @@ test.before(async()=>{
   globalThis.AudioContext=class {constructor(){return ctx}}
   load=test.mock.method(FileLoader.prototype,'loadAsync',async path=>path)
   sound(true)
+  assert.deepEqual(load.mock.calls.map(call=>call.arguments[0]),['./art/wind.mp3'])
+  preloadForestAudio()
   await new Promise(resolve=>setImmediate(resolve))
 })
 test.beforeEach(()=>{ctx.played=[];ctx.currentTime=0;sound(true)})

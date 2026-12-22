@@ -1,7 +1,8 @@
 import {livingTitle} from './title.js'
 import {mobile} from './mobile.js'
 import {mouseLock,lookAround} from './mouse.js'
-import {record as recordPostHog,checkpoint,gameOrigin,testMode} from './events.js'
+import {record as recordPostHog,checkpoint} from './events.js'
+import {load,store,opening} from './startup.js'
 import {observeForest,performanceAvailable,performanceEvent,sendBugReport,setPerformanceEnabled,startPerformance,timeGameplay,trackPerformance} from './performance.js'
 import {forestImage,posterImage} from './report-image.js'
 import {reach} from './aim.js'
@@ -10,12 +11,11 @@ import {walkPath,obstacles,relativeBearing} from './walk.js'
 import {icon,setupIcons} from './icons.js'
 import {windAt} from './wind.js'
 import {adaptiveResolution} from './resolution.js'
-import {sound,isPlaying,harvestVoice,setWind,quietForest} from './audio.js'
+import {sound,isPlaying,harvestVoice,setWind,quietForest,preloadForestAudio} from './audio.js'
 const $=q=>document.querySelector(q)
 setupIcons()
 import {conditions,collectible,byId,generate,start,sign,distance,elevation,GOAL,radius,district,months,under} from './ecology.js'
 import {species} from './atlas.js'
-import {preload} from './forest-assets.js'
 const home=$('#home'),forest=$('#forest'),canvas=$('#world'),loading=$('#loading'),modal=$('#dialog'),sheet=$('#sheet')
 const objective=$('#objective')
 $('#goalCount').textContent=GOAL
@@ -35,10 +35,6 @@ const finishRadius=3.15
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
 const total=()=>trip.basket.reduce((sum,id)=>sum+world.finds[id].weight,0)
 const weight=grams=>(grams/1000).toLocaleString('cs-CZ',{minimumFractionDigits:1,maximumFractionDigits:1})+' kg'
-// A production smoke test must never add play time to a real player's save.
-const savePrefix=location.origin===gameOrigin&&testMode()?'vyprava3-test-':'vyprava3-'
-function load(k,def){try{return JSON.parse(localStorage.getItem(savePrefix+k))??def}catch{return def}}
-function store(k,value){try{localStorage.setItem(savePrefix+k,JSON.stringify(value))}catch{}}
 history=load('history',{seen:[],record:0,trips:0,biggest:0})
 let saved=load('trip',null)
 let sharePerformance=load('sharePerformance',true)!==false
@@ -134,6 +130,15 @@ function goHome(){
   save();running=false;forest.hidden=true;home.hidden=false
   close();title.enter();updateButtons();$('#notice').hidden=true
 }
+// Let the opening shot have the connection first. A player can also start
+// a trip immediately, before the first frame or even the poster is ready.
+let preloading=false
+function preloadGame(){
+  if(preloading)return
+  preloading=true
+  preloadForestAudio()
+  if(!mobile)import('./forest-assets.js').then(({preload})=>preload()).catch(()=>{})
+}
 async function begin(resume,month=9){
   if(!loading.hidden||actionTime)return
   // The main menu hides the current forest just like a pause.
@@ -150,6 +155,7 @@ async function begin(resume,month=9){
   title.showPoster(loading.querySelector('img'))
   home.hidden=forest.hidden=true
   loading.hidden=false
+  preloadGame()
   // Use the start gesture before loading the forest consumes user activation.
   lockMouse()
   objective.hidden=!!resume
@@ -299,7 +305,8 @@ function render(dt){
   projectAction();updateNav()
   if((saveDelay+=dt)>2){saveDelay=0;save()}
 }
-const title=livingTitle($('#living'),load,store)
+const title=livingTitle($('#living'),load,store,preloadGame)
+title.enter(opening)
 function animate(now){
   requestAnimationFrame(animate)
   timeGameplay(!loading.hidden||running||!!actionTime)
@@ -577,7 +584,6 @@ startPerformance(sharePerformance,mobile?'mobilní':'počítač',[
   }]
 ])
 record('game_opened')
-preload()
 const safety='Pro skutečný sběr se podle hry neřiď. Neznámé houby neochutnávej a určení ověř s mykologem.'
 const warn=()=>`<p class="safety">${icon('info')}<span>${safety}</span></p>`
 const button=(key,label,style='',value='')=>`<button class="${style}" data-do="${key}" data-value="${value}">${label}</button>`

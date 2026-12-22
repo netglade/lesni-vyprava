@@ -1,19 +1,20 @@
 import {scenes,nextScene,titleAsset} from './title-scenes.js'
-import {mobile,texturePath} from './mobile.js'
+import {mobile,texturePath,setTitlePoster} from './mobile.js'
 import {random} from './ecology.js'
+import {leafAtlas} from './leaf-atlas.js'
 import * as T from './vendor/three.module.min.js'
 
 // The camera never moves. Retain the photographed ground at its full 4K
 // resolution and draw only the nearby crowns, light and pollen over it.
 function readCrowns(file){
   const n=new DataView(file).getUint32(0,true)
-  const {eye,pitch,yaw,fov,layout,atlas}=JSON.parse(new TextDecoder().decode(new Uint8Array(file,4,n)))
+  const {eye,pitch,yaw,fov,layout}=JSON.parse(new TextDecoder().decode(new Uint8Array(file,4,n)))
   let offset=(n+7)&~3
   const camera=new T.PerspectiveCamera(fov,16/9,.028,96)
   camera.position.fromArray(eye)
   camera.rotation.set(pitch,-yaw,0,'YXZ')
   camera.updateMatrixWorld()
-  const meshes=layout.map(({name,vertices,indices})=>{
+  const meshes=layout.map(({vertices,indices})=>{
     const g=new T.BufferGeometry()
     const buffer=new T.InterleavedBuffer(new Float32Array(file,offset,vertices*8),8)
     offset+=vertices*32
@@ -22,9 +23,9 @@ function readCrowns(file){
     const Index=vertices>65535?Uint32Array:Uint16Array
     g.setIndex(new T.BufferAttribute(new Index(file,offset,indices),1))
     offset+=indices*Index.BYTES_PER_ELEMENT
-    return {name,g}
+    return g
   })
-  return {camera,meshes,atlas}
+  return {camera,meshes}
 }
 
 const wind=`
@@ -46,7 +47,7 @@ const wind=`
     gl_Position=projectionMatrix*p;
   }`
 const needles=`
-  uniform sampler2D colour,cutout,depthMap;
+  uniform sampler2D colour,depthMap;
   uniform vec2 size;
   uniform bool shadowPass;
   varying vec2 tex;
@@ -56,13 +57,8 @@ const needles=`
     vec2 uv=gl_FragCoord.xy/size;
     if(distanceZ>texture2D(depthMap,uv).r*40.+.09)discard;
     vec4 leaf=texture2D(colour,tex);
-    #ifdef FIR
-      float mask=texture2D(cutout,tex).r;
-      vec3 albedo=leaf.rgb*tint*vec3(1.38,1.53,1.43);
-    #else
-      float mask=leaf.a;
-      vec3 albedo=leaf.rgb*tint;
-    #endif
+    float mask=leaf.a;
+    vec3 albedo=leaf.rgb*tint;
     if(mask<.29)discard;
     if(shadowPass){gl_FragColor=vec4(vec3(distanceZ/40.),1.);return;}
     vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
@@ -206,31 +202,63 @@ const composite=`
     gl_FragColor=vec4(rgb,weight);
   }`
 
-async function loadTitle(canvas){
-  const loader=new T.TextureLoader()
-  const textures=new Map()
-  function texture(name){
-    if(!textures.has(name))textures.set(name,loader.loadAsync(texturePath(name)))
-    return textures.get(name)
+const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+
+function createTitle(canvas){
+  const files=new AbortController()
+  const bitmapOptions={imageOrientation:'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none'}
+  const images=new T.ImageBitmapLoader().setOptions(bitmapOptions)
+  const textures=new Map(),views=new Map()
+  let disposed=false,compiling
+  async function geometry(id){
+    // Inflate the lossless geometry while it downloads. Keep the original
+    // file for older browsers and self-contained copies of the game.
+    const path='./art/'+titleAsset(id,'koruny.bin')
+    const {signal}=files
+    if(globalThis.DecompressionStream&&location.protocol!=='file:'){
+      try{
+        const response=await fetch(T.DefaultLoadingManager.resolveURL(path+'.gz'),{signal})
+        if(response.ok){
+          const stream=response.body.pipeThrough(new DecompressionStream('gzip'))
+          return await new Response(stream).arrayBuffer()
+        }
+      }catch(error){if(signal.aborted)throw error}
+    }
+    const response=await fetch(T.DefaultLoadingManager.resolveURL(path),{signal})
+    if(!response.ok)throw Error(path+' '+response.status)
+    return response.arrayBuffer()
   }
-  const shots=await Promise.all(scenes.map(async shot=>{
-    const asset=part=>titleAsset(shot.id,part)
-    const [file,depthMap,plate,fir,alpha]=await Promise.all([
-      new T.FileLoader().setResponseType('arraybuffer').loadAsync('./art/'+asset('koruny.bin')),
-      texture(asset('hloubka.webp')),texture(asset('pruchod.jpg')),
-      texture('firtips.webp'),texture('firtips-a.webp')
+  async function readTexture(name,path){
+    const bitmap=path===texturePath('listovi.webp')
+      ?await createImageBitmap(await leafAtlas(),bitmapOptions)
+      :await images.loadAsync(path)
+    const tex=new T.Texture(bitmap)
+    tex.needsUpdate=true
+    if(name.endsWith('hloubka.webp')){
+      tex.generateMipmaps=false
+      tex.minFilter=tex.magFilter=T.NearestFilter
+    }
+    return tex
+  }
+  function texture(name,compact){
+    const path=texturePath(name,compact)
+    if(!textures.has(path))textures.set(path,readTexture(name,path).catch(error=>{
+      textures.delete(path)
+      throw error
+    }))
+    return textures.get(path)
+  }
+  async function maps(id,compact){
+    const [depthMap,plate,leaves]=await Promise.all([
+      texture(titleAsset(id,'hloubka.webp'),compact),
+      texture(titleAsset(id,'pruchod.jpg'),compact),
+      texture('listovi.webp',compact)
     ])
-    const {camera,meshes,atlas}=readCrowns(file)
-    const leaves=await texture(atlas===4?'listovi.webp':'vetve.webp')
-    depthMap.generateMipmaps=false
-    depthMap.minFilter=depthMap.magFilter=T.NearestFilter
-    return {shot,camera,meshes,depthMap,plate,leaves,fir,alpha}
-  }))
-  const loaded=await Promise.all(textures.values())
-  // No GPU resources are allocated if the player already left the menu.
-  if(!canvas.isConnected)return
+    return {depthMap,plate,leaves}
+  }
   const renderer=new T.WebGLRenderer({canvas,powerPreference:'low-power',depth:false})
   renderer.autoClear=false
+  renderer.sortObjects=false
   const screenCamera=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const crowns=new T.WebGLRenderTarget(768,432)
   const haze=new T.WebGLRenderTarget(768,432,{depthBuffer:false})
@@ -244,23 +272,24 @@ async function loadTitle(canvas){
     const width=Math.min(maxWidth,Math.ceil(Math.max(w,h*16/9)/16)*16)
     overlay.setSize(width,width*9/16)
   }
-  function prepare({shot,camera,meshes,depthMap,plate,leaves,fir,alpha}){
+  function prepare(shot,{camera,meshes},{depthMap,plate,leaves}){
     const scene=new T.Scene()
     const uniforms={
-      seconds:{value:0},windStrength:{value:0},depthMap:{value:depthMap},size:{value:new T.Vector2()},
+      seconds:{value:0},windStrength:{value:0},colour:{value:leaves},depthMap:{value:depthMap},size:{value:new T.Vector2()},
       shadowPass:{value:false},sun:{value:new T.Vector2(...shot.sun)},strength:{value:shot.light},
       crowns:{value:crowns.texture},haze:{value:haze.texture},
       plate:{value:plate},overlay:{value:overlay.texture},weight:{value:1},
       crop:{value:new T.Vector2()},span:{value:new T.Vector2()},defocus:{value:shot.focus ? .004 : 0}
     }
-    for(const {name,g} of meshes){
-      const evergreen=name==='fir'
+    for(const g of meshes){
       const material=new T.ShaderMaterial({
         vertexShader:wind,fragmentShader:needles,side:T.DoubleSide,alphaToCoverage:true,
-        defines:{FIR:evergreen,CLOSE_UP:!!shot.focus},
-        uniforms:{...uniforms,colour:{value:evergreen?fir:leaves},cutout:{value:alpha}}
+        defines:{CLOSE_UP:!!shot.focus},uniforms
       })
-      scene.add(new T.Mesh(g,material))
+      // These batches were culled to this exact camera at export time.
+      const mesh=new T.Mesh(g,material)
+      mesh.frustumCulled=false
+      scene.add(mesh)
     }
     const quad=(fragmentShader,transparent)=>new T.Mesh(plane,new T.ShaderMaterial({
       vertexShader:screen,fragmentShader,transparent,uniforms,depthWrite:false,depthTest:false
@@ -292,47 +321,112 @@ async function loadTitle(canvas){
       uniforms.weight.value=weight
       renderer.render(finish,screenCamera)
     }
-    return {draw,dispose(){
+    async function warm(assets){
+      // Compile against the same colour spaces used in draw(). Never write
+      // the upcoming view to the visible canvas during the current shot.
+      renderer.setRenderTarget(crowns)
+      const programs=[scene,rays,light,dust].map(obj=>renderer.compileAsync(obj,camera))
+      renderer.setRenderTarget(null)
+      programs.push(renderer.compileAsync(finish,screenCamera))
+      compiling=Promise.all(programs)
+      await Promise.all([compiling,upload(assets)])
+      if(disposed)return
+      uniforms.shadowPass.value=true
+      uniforms.size.value.set(crowns.width,crowns.height)
+      renderer.setRenderTarget(crowns)
+      renderer.render(scene,camera)
+      renderer.setRenderTarget(null)
+    }
+    function sharpen(maps){
+      // Only the first desktop shot used these compact GPU textures.
+      for(const key of ['depthMap','plate','colour'])uniforms[key].value.dispose()
+      uniforms.depthMap.value=maps.depthMap
+      uniforms.plate.value=maps.plate
+      uniforms.colour.value=maps.leaves
+    }
+    return {draw,warm,sharpen,dispose(){
       scene.children.forEach(m=>{m.geometry.dispose();m.material.dispose()})
       for(const obj of [rays,light,finish,dust])obj.material.dispose()
       dust.geometry.dispose()
     }}
   }
-  const views=new Map(shots.map(data=>[data.shot.id,prepare(data)]))
-  function dispose(){
+  // Decode off the main thread and spread uploads over several frames.
+  const uploaded=new WeakSet()
+  let uploads=Promise.resolve()
+  function upload(maps){
+    // The desktop upgrade and the next shot can finish together.
+    const task=uploads.then(async()=>{
+      for(const tex of Object.values(maps)){
+        if(disposed)return
+        if(uploaded.has(tex))continue
+        renderer.initTexture(tex)
+        uploaded.add(tex)
+        tex.image.close()
+        await nextFrame()
+      }
+    })
+    uploads=task.catch(()=>{})
+    return task
+  }
+  async function load(id,opening=false){
+    if(views.has(id))return views.get(id)
+    const shot=scenes.find(s=>s.id===id)
+    const [file,assets]=await Promise.all([
+      geometry(id),maps(id,opening||mobile)
+    ])
+    if(disposed)return
+    const view=prepare(shot,readCrowns(file),assets)
+    try{await view.warm(assets)}
+    catch(error){view.dispose();throw error}
+    if(disposed){view.dispose();return}
+    views.set(id,view)
+    return view
+  }
+  async function sharpen(id){
+    if(mobile)return
+    const full=await maps(id,false)
+    await upload(full)
+    if(!disposed)views.get(id).sharpen(full)
+  }
+  async function dispose(){
+    disposed=true
+    files.abort()
+    images.abort()
+    for(const pending of textures.values())pending.then(tex=>{
+      tex.dispose()
+      tex.image.close()
+    },()=>{})
+    // Three polls the program handles until compileAsync settles.
+    await compiling?.catch(()=>{})
     for(const view of views.values())view.dispose()
-    for(const resource of [...loaded,crowns,haze,overlay,plane,renderer])resource.dispose()
+    for(const resource of [crowns,haze,overlay,plane,renderer])resource.dispose()
     renderer.forceContextLoss()
   }
-  try{
-    resize()
-    // Upload all textures and geometry and compile every shader before the
-    // animation clock starts. Reuse the same render targets across shots.
-    for(const view of views.values())view.draw(0,1)
-  }catch(error){dispose();throw error}
-  return {resize,views,dispose}
+  return {resize,load,sharpen,dispose}
 }
 
 const hold=12,fade=3
-export function livingTitle(layer,load,store){
+export function livingTitle(layer,load,store,onReady,create=createTitle){
   if(!layer)return {enter(){},frame(){},showPoster(){}}
   const poster=layer.parentElement.querySelector('#poster')
   const reduce=matchMedia('(prefers-reduced-motion: reduce)')
-  let state,canvas,live,current,incoming,failed=false,previous=0,elapsed=0,age=0
+  let state,canvas,live,current,incoming,next,failed=false,previous=0,elapsed=0,age=0
+  function ready(){
+    onReady?.()
+    onReady=null
+  }
   function select(selection){
     state=selection
     store('title',state)
     layer.dataset.scene=state.last
   }
   function showPoster(image=poster){
-    const shot=scenes.find(s=>s.id===state.last)
-    image.style.setProperty('--crop',shot.crop+'%')
-    image.src=T.DefaultLoadingManager.resolveURL(texturePath(titleAsset(shot.id,'poster')))
+    setTitlePoster(image,state.last,path=>T.DefaultLoadingManager.resolveURL(path),failed)
   }
-  function enter(){
+  function enter(selection=nextScene(load('title',state))){
     stop()
     failed=false
-    select(nextScene(load('title',state)))
+    select(selection)
     showPoster()
   }
   function start(){
@@ -340,28 +434,42 @@ export function livingTitle(layer,load,store){
     canvas=surface
     layer.append(surface)
     surface.addEventListener('webglcontextlost',fallback)
-    loadTitle(surface).then(result=>{
-      if(canvas!==surface){result?.dispose();return}
-      live=result
-      current=live.views.get(state.last)
+    live=create(surface)
+    live.load(state.last,true).then(view=>{
+      if(canvas===surface)current=view
     }).catch(error=>{if(canvas===surface)fallback(error)})
+  }
+  function queueNext(){
+    const surface=canvas
+    incoming=nextScene(state)
+    live.load(incoming.last).then(view=>{
+      if(canvas===surface)next=view
+    }).catch(error=>{
+      if(canvas!==surface)return
+      // Keep playing the current shot. Retry only after another hold.
+      console.warn('Další pohled do lesa se nepodařilo načíst.',error)
+      incoming=null
+      elapsed=0
+    })
   }
   function stop(){
     layer.classList.remove('ready')
     canvas?.removeEventListener('webglcontextlost',fallback)
     canvas?.remove()
     live?.dispose()
-    canvas=live=current=incoming=null
+    canvas=live=current=incoming=next=null
     previous=elapsed=age=0
   }
   function fallback(error){
     failed=true
     stop()
     showPoster()
+    ready()
     console.warn('Úvodní obrazovka použije snímek lesa.',error)
   }
   function frame(now,visible,paused,gust){
     if(!visible||reduce.matches){
+      if(visible&&reduce.matches)ready()
       if(canvas){
         stop()
         if(visible)showPoster()
@@ -369,8 +477,10 @@ export function livingTitle(layer,load,store){
       return
     }
     if(paused||document.hidden||failed){previous=0;return}
-    if(!canvas)start()
-    if(!live||(previous&&now-previous<1000/30-1))return
+    if(!canvas){
+      try{start()}catch(error){fallback(error)}
+    }
+    if(!current||(previous&&now-previous<1000/30-1))return
     const dt=previous?Math.min(.2,(now-previous)/1000):0
     elapsed+=dt
     age+=dt
@@ -378,21 +488,29 @@ export function livingTitle(layer,load,store){
     try{
       live.resize()
       current.draw(age,1,gust)
-      layer.classList.add('ready')
+      if(!layer.classList.contains('ready')){
+        layer.classList.add('ready')
+        const active=live
+        active.sharpen(state.last).catch(error=>{
+          if(live===active)console.warn('Úvodní obrazovka zůstane v nižším rozlišení.',error)
+        })
+        queueNext()
+        ready()
+      }
       if(elapsed<hold)return
-      incoming??=nextScene(state)
+      if(!incoming)queueNext()
+      if(!next){elapsed=hold;return}
       const t=Math.min(1,(elapsed-hold)/fade)
-      const next=live.views.get(incoming.last)
       next.draw(elapsed-hold,t*t*(3-2*t),gust)
       if(t>=.5&&state!==incoming)select(incoming)
       if(t===1){
         current=next
-        incoming=null
+        incoming=next=null
         age=elapsed-hold
         elapsed=0
+        queueNext()
       }
     }catch(error){fallback(error)}
   }
-  enter()
   return {enter,frame,showPoster}
 }

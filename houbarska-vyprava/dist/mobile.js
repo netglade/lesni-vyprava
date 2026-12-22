@@ -23,3 +23,13 @@ for(const {id} of scenes)for(const part of ['hloubka.webp','pruchod.jpg','poster
 export function texturePath(file,compact=mobile){
   return './art/'+(compact&&mobileWidths.has(file)?'mobile-'+file.replace(/\.jpg$/,'.webp'):file)
 }
+
+// Start with the small matching still while the moving layer loads. A
+// permanent desktop poster keeps the original 4K photograph.
+export function setTitlePoster(image,id,resolve=path=>path,failed=false){
+  const shot=scenes.find(s=>s.id===id)
+  const compact=mobile||(!failed&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const src=resolve(texturePath(titleAsset(id,'poster'),compact))
+  image.style.setProperty('--crop',shot.crop+'%')
+  if(image.getAttribute('src')!==src)image.src=src
+}

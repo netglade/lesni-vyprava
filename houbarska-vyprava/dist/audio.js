@@ -65,7 +65,8 @@ function mix(){
     buf=ctx.createBuffer(1,ctx.sampleRate*8,ctx.sampleRate)
     const a=buf.getChannelData(0)
     for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1
-    for(const name of [...Object.keys(clips),...recordings])loadClip(name)
+    loadClip('wind')
+    if(forestRequested)preloadForestAudio()
   }
   const t=ctx.currentTime
   master.gain.setTargetAtTime(enabled ? masterLevel : 0,t,enabled ? .35 : .035)
@@ -105,7 +106,12 @@ const clips={
 export const leafBrushes=['sapling-a','sapling','sapling-c','sapling-d']
 export const needleBrushes=['spruce-a','spruce-b','spruce-c','spruce-d']
 const recordings=['step-path','step-leaves','step-needles','step-moss','step-mud',
-  'twig-a','twig-b','brush',...leafBrushes,...needleBrushes,'harvest','midges','wind']
+  'twig-a','twig-b','brush',...leafBrushes,...needleBrushes,'harvest','midges']
+let forestRequested=false
+export function preloadForestAudio(){
+  forestRequested=true
+  if(master)for(const name of [...Object.keys(clips),...recordings])loadClip(name)
+}
 const buffers=new Map()
 async function loadClip(name){
   if(buffers.has(name))return
